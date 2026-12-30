@@ -54,14 +54,25 @@ export const cut = (soft: number, s: Solid, at: Spot, way: Spot): Solid => {
 export const mirror = (s: Solid): Solid => ({ from: [-s.to[0], s.from[1], s.from[2]], to: [-s.from[0], s.to[1], s.to[2]], away: (x, y, z) => s.away(-x, y, z) });
 
 export type Skin = { places: number[]; normals: number[] };
+/** The same skin on the other side of the body. */
+export const mirrored = (k: Skin): Skin => {
+  const turn = (list: number[]) => { const out: number[] = []; for (let i = 0; i < list.length; i += 9) for (const j of [i, i + 6, i + 3]) out.push(-list[j], list[j + 1], list[j + 2]); return out; };
+  return { places: turn(k.places), normals: turn(k.normals) };
+};
 /** Cover a solid with triangles about `size` across. Corners land exactly on hard edges, so cut metal stays crisp and only true curves are smooth. */
 export function cover(s: Solid, size: number): Skin {
   const lo = s.from.map(v => v - size * 2), n = s.to.map((v, i) => ceil((v + size * 2 - lo[i]) / size) + 1), [nx, ny, nz] = n;
   const f = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => (k * ny + j) * nx + i;
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[id(i, j, k)] = s.away(lo[0] + i * size, lo[1] + j * size, lo[2] + k * size);
+  // Look at blocks of the grid first: one that is far from the surface needs no closer look.
+  const B = 5, far = size * B * 2;
+  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
+    const m = (B - 1) / 2, d = s.away(lo[0] + (i + m) * size, lo[1] + (j + m) * size, lo[2] + (k + m) * size), skip = Math.abs(d) > far;
+    for (let c = k; c < min(k + B, nz); c++) for (let b = j; b < min(j + B, ny); b++) for (let a = i; a < min(i + B, nx); a++) f[id(a, b, c)] = skip ? d : s.away(lo[0] + a * size, lo[1] + b * size, lo[2] + c * size);
+  }
   const places: number[] = [], normals: number[] = [], e = size * 0.02, step = [1, nx, nx * ny];
   const slope = (x: number, y: number, z: number): Spot => {
-    const g: Spot = [s.away(x + e, y, z) - s.away(x - e, y, z), s.away(x, y + e, z) - s.away(x, y - e, z), s.away(x, y, z + e) - s.away(x, y, z - e)], l = hypot(...g) || 1;
+    const a = s.away(x + e, y - e, z - e), b = s.away(x - e, y - e, z + e), c = s.away(x - e, y + e, z - e), d = s.away(x + e, y + e, z + e);
+    const g: Spot = [a - b - c + d, c + d - a - b, b + d - a - c], l = hypot(...g) || 1;
     return [g[0] / l, g[1] / l, g[2] / l];
   };
   // Where the surface crosses each line of the grid, and which way it faces there: [t, nx, ny, nz].
@@ -90,7 +101,7 @@ export function cover(s: Solid, size: number): Skin {
     }
     for (let m = 0; m < 3; m++) mid[m] /= hits.length;
     // The spot that best fits all the faces passing through this cell.
-    let a = 0.06, b = 0, c = 0, d = 0.06, g = 0, h = 0.06, u = 0, v = 0, w = 0;
+    let a = 0.015, b = 0, c = 0, d = 0.015, g = 0, h = 0.015, u = 0, v = 0, w = 0;
     for (const [x, y, z, p, r, o] of hits) {
       const off = p * (x - mid[0]) + r * (y - mid[1]) + o * (z - mid[2]);
       a += p * p; b += p * r; c += p * o; d += r * r; g += r * o; h += o * o; u += p * off; v += r * off; w += o * off;
@@ -102,9 +113,13 @@ export function cover(s: Solid, size: number): Skin {
       lo[2] + (k + keep(D * u + (b * c - a * g) * v + (a * d - b * b) * w, 2)) * size]);
   }
   const face = (p: Spot, q: Spot, r: Spot) => {
-    for (const v of [p, q, r]) {
-      places.push(...v);
-      normals.push(...slope(v[0] * 0.7 + (p[0] + q[0] + r[0]) * 0.1, v[1] * 0.7 + (p[1] + q[1] + r[1]) * 0.1, v[2] * 0.7 + (p[2] + q[2] + r[2]) * 0.1));
+    const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]], flat = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = hypot(...flat);
+    if (l < size * size * 1e-4) return;
+    for (const c of [p, q, r]) {
+      const n = slope(c[0] * 0.7 + (p[0] + q[0] + r[0]) * 0.1, c[1] * 0.7 + (p[1] + q[1] + r[1]) * 0.1, c[2] * 0.7 + (p[2] + q[2] + r[2]) * 0.1);
+      places.push(...c);
+      // Beside an edge the slope can belong to the face round the corner. Then the triangle's own direction is right.
+      normals.push(...(n[0] * flat[0] + n[1] * flat[1] + n[2] * flat[2] < l * 0.88 ? flat.map(m => m / l) : n));
     }
   };
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
@@ -114,8 +129,9 @@ export function cover(s: Solid, size: number): Skin {
       if (p === r) continue;
       const b = step[(a + 1) % 3], c = step[(a + 2) % 3], quad = [q, q - b, q - b - c, q - c].map(v => corner.get(v)!);
       if (!p) quad.reverse();
-      face(quad[0], quad[1], quad[2]);
-      face(quad[0], quad[2], quad[3]);
+      // Fold each patch along the line that stays on the surface, or a slanting edge comes out like a saw.
+      const [t, u, v, w] = quad, off = (m: Spot, o: Spot) => Math.abs(s.away((m[0] + o[0]) / 2, (m[1] + o[1]) / 2, (m[2] + o[2]) / 2));
+      if (off(u, w) < off(t, v)) { face(t, u, w); face(u, v, w); } else { face(t, u, v); face(t, v, w); }
     }
   }
   return { places, normals };
