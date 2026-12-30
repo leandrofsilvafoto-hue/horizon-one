@@ -12,7 +12,7 @@ import { around, box, hoop, lit, model, turned } from './models.ts';
 import { groundAt } from './planet.ts';
 import { blocksDoor, fromPlan } from './plans.ts';
 import { onRoad } from './roads.ts';
-import { SHIP, type Building } from './state.ts';
+import { SHIP, levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { scene } from './world.ts';
 
@@ -107,11 +107,11 @@ function mast(g: Game, id: number, clear = 0): Stand | null {
   if (id === SHIP) { const at = fromShip(g.ship.heading, 0, -3.4), foot = groundAt(0, 0) + 5.4; return { ...at, foot, y: max(foot + 1.3, clear) }; }
   const b = buildingById(g.s, id);
   if (!b) return null;
-  const spot = MAST[b.kind] ?? { x: 0, z: 0 }, ground = groundAt(b.x, b.z), roof = ground + roofAt(b.kind, spot.x, spot.z) - 0.04;
+  const spot = MAST[b.kind] ?? { x: 0, z: 0 }, ground = groundAt(b.x, b.z), roof = ground + roofAt(b.kind, spot.x, spot.z, levelOf(b)) - 0.04;
   // It goes up first, and the building rises around it.
   return { ...fromPlan(b, spot), foot: b.built < 1 ? ground : roof, y: max(roof + 1.1, ground + LOWEST, clear) };
 }
-const topOf = (b: Building) => groundAt(b.x, b.z) + (b.kind === 'comms' ? 6 : BLD[b.kind].height);
+const topOf = (b: Building) => groundAt(b.x, b.z) + (b.kind === 'comms' ? 6 : BLD[b.kind].height + (levelOf(b) - 1) * 1.6);
 /** How near the straight line between two places comes to a third, and how far along that is. */
 function pass(a: Top, b: Top, p: { x: number; z: number }): { off: number; t: number } {
   const dx = b.x - a.x, dz = b.z - a.z, t = max(0, min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
@@ -151,7 +151,7 @@ export function showCables(g: Game, d: number, here: Building | null = null): vo
   time.value = (time.value + d) % 1000;
   const s = g.s, live = (id: number) => { const grid = gridOf(g, id); return grid.level < 2 && (grid.stored > 0 || grid.net > 0); };
   const ready = (id: number) => !id || (buildingById(s, id)?.built ?? 0) >= 1;
-  const key = `${here?.id ?? ''}:${s.buildings.length}:${s.roads.length}:` + s.cables.map(c => `${c.a}-${c.b}${live(c.a) ? '+' : ''}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
+  const key = `${here?.id ?? ''}:${s.buildings.length}:${s.buildings.reduce((n, b) => n + levelOf(b), 0)}:${s.roads.length}:` + s.cables.map(c => `${c.a}-${c.b}${live(c.a) ? '+' : ''}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
   if (key !== shown) {
     shown = key;
     // A mast is as tall as its highest line needs.

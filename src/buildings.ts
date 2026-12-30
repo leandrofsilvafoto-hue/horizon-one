@@ -7,20 +7,20 @@ import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
 import { buildingModel, decalMaterial, glassMaterial, type Door } from './models.ts';
 import { groundAt } from './planet.ts';
-import type { Building } from './state.ts';
+import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { kickDust, scene, showPools } from './world.ts';
 
 type Batch = { meshes: T.InstancedMesh[]; door?: { mesh: T.InstancedMesh; at: Door['at'] }; room: number };
 const helper = new T.Object3D();
-let batches = new Map<BuildingKind, Batch>();
+let batches = new Map<string, Batch>();
 const accent = LOOK.accent;
 let shown = '', plotted = '';
 /** The colour each building's lights throw on the ground at night. */
 const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
 
-function makeBatch(kind: BuildingKind, room: number): Batch {
-  const m = buildingModel[kind](accent), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, room };
+function makeBatch(kind: BuildingKind, level: 1 | 2 | 3, room: number): Batch {
+  const m = buildingModel[kind](accent, level), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, room };
   const add = (shape: T.BufferGeometry, material: T.Material, shadow: boolean) => {
     const mesh = new T.InstancedMesh(shape, material, room);
     mesh.castShadow = mesh.receiveShadow = shadow;
@@ -40,10 +40,10 @@ let roof: T.Mesh | null = null, opened: Building | null = null;
 const nowhere = new T.Matrix4().makeScale(0, 0, 0);
 const roofs = new Map<string, number>(), DOWN = new T.Vector3(0, -1, 0);
 /** How high a finished building is at a place in its own plan, in metres above the ground. */
-export function roofAt(kind: BuildingKind, x: number, z: number): number {
-  const key = `${kind}:${x},${z}`, known = roofs.get(key), shape = batches.get(kind)?.meshes[0];
+export function roofAt(kind: BuildingKind, x: number, z: number, level = 1): number {
+  const key = `${kind}${level}:${x},${z}`, known = roofs.get(key), batch = batches.get(kind + level), shape = batch?.meshes[0];
   if (known !== undefined || !shape) return known ?? BLD[kind].height;
-  const fine = (shape.userData.fine ?? shape.geometry) as T.BufferGeometry, glass = batches.get(kind)!.meshes.find(m => m.material === glassMaterial)?.geometry;
+  const fine = (shape.userData.fine ?? shape.geometry) as T.BufferGeometry, glass = batch!.meshes.find(m => m.material === glassMaterial)?.geometry;
   const ray = new T.Raycaster(new T.Vector3(x, 60, z), DOWN), hits = [fine, glass].flatMap(g => g ? ray.intersectObject(new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide }))) : []);
   const top = Math.max(0, ...hits.map(h => h.point.y));
   roofs.set(key, top);
@@ -65,7 +65,7 @@ function liftRoof(b: Building | null): void {
   opened = b;
   if (roof) { roof.geometry.dispose(); roof.removeFromParent(); roof = null; }
   if (!b) return;
-  roof = new T.Mesh(buildingModel[b.kind](accent).solid, unseen);
+  roof = new T.Mesh(buildingModel[b.kind](accent, levelOf(b)).solid, unseen);
   roof.castShadow = true;
   roof.position.set(b.x, groundAt(b.x, b.z), b.z);
   roof.rotation.y = b.angle;
@@ -75,20 +75,20 @@ function liftRoof(b: Building | null): void {
 /** Match the drawn base to the saved one. Does nothing when nothing changed. */
 export function showBuildings(all: Building[], inside: Building | null = null): void {
   liftRoof(inside);
-  const key = all.length + ':' + all.reduce((n, b) => n + b.built + doorOpen(b), 0) + ':' + (inside ? all.indexOf(inside) : '');
+  const key = all.length + ':' + all.reduce((n, b) => n + b.built + doorOpen(b) + levelOf(b) * 7, 0) + ':' + (inside ? all.indexOf(inside) : '');
   if (key === shown) return;
   shown = key;
   const plot = all.length + ':' + all.reduce((n, b) => n + b.built, 0), grown = plot !== plotted;
   plotted = plot;
   if (grown) {  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
     all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' }))); }
-  for (const kind of BUILDINGS) {
-    const list = all.filter(b => b.kind === kind);
-    let batch = batches.get(kind);
-    if (!list.length) { if (batch) { dropBatch(batch); batches.delete(kind); } continue; }
+  for (const kind of BUILDINGS) for (const level of [1, 2, 3] as const) {
+    const name = kind + level, list = all.filter(b => b.kind === kind && levelOf(b) === level);
+    let batch = batches.get(name);
+    if (!list.length) { if (batch) { dropBatch(batch); batches.delete(name); } continue; }
     if (!batch || batch.room < list.length) {
       if (batch) dropBatch(batch);
-      batches.set(kind, batch = makeBatch(kind, Math.ceil(list.length / 8) * 8));
+      batches.set(name, batch = makeBatch(kind, level, Math.ceil(list.length / 8) * 8));
     }
     list.forEach((b, i) => {
       helper.position.set(b.x, groundAt(b.x, b.z), b.z);

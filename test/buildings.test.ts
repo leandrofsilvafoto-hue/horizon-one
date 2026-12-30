@@ -4,9 +4,9 @@ import { BLD, BUILDINGS, ITEMS, TUNE, type BuildingKind } from '../src/data.ts';
 import { chestOf, moveItem } from '../src/chests.ts';
 import { angleBetween, distance, type Point } from '../src/maths.ts';
 import { inside, landingSite, makeGame, stateToSave, type Game } from '../src/game.ts';
-import { PLANS, fromPlan } from '../src/plans.ts';
+import { PLANS, bayOf, fromPlan, planOf } from '../src/plans.ts';
 import { FLIGHT, callShip, portShip } from '../src/port.ts';
-import { hasRoad, roadBefore, roadPoint, roadProblem, takeRoad } from '../src/roads.ts';
+import { hasRoad, roadBefore, roadPoint, roadProblem, roomToGrow, takeRoad } from '../src/roads.ts';
 import { aimRoad, pressAction, pressSecond, rotatePlacing, startPlacing, startRoad, tick, undoRoad } from '../src/simulation.ts';
 import { newBuilding, newState, readSave, type State } from '../src/state.ts';
 import { Bot } from './bot.ts';
@@ -157,8 +157,7 @@ test('a road is laid piece by piece, and each piece carries on smoothly from the
 test('every building needs a road, and turns its front to it', () => {
   for (const kind of BUILDINGS.filter(k => !BLD[k].old)) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
     const g = field();
-    g.s.buildings.push({ ...newBuilding(g.s.nextId++, 'command', -60, -60, 0, 1), level: 3 });
-    if (kind === 'command') g.s.buildings.pop();
+    if (kind === 'reactor') g.s.buildings.push({ ...newBuilding(99, 'command', -150, -150, 0), built: 1, level: 2 }); // it needs one
     g.s.x = x * 40; g.s.z = z * 40; g.s.heading = Math.atan2(x, z) + Math.PI / 2;
     startPlacing(g, kind);
     assert.equal(g.placing!.problem, 'Lay a road first');
@@ -198,4 +197,34 @@ test('an old base gets roads, and its buildings turn to face them', () => {
   assert.ok(s.roads.length > 0);
   const facing = s.buildings.filter(b => hasRoad(s.roads, b)).length;
   assert.ok(facing >= s.buildings.length * 0.9, `${facing} of ${s.buildings.length} face a road`);
+});
+
+test('you can work at every place in every level of every room', () => {
+  const missed: string[] = [];
+  for (const kind of BUILDINGS) for (const level of [1, 2, 3] as const) for (const at of planOf({ kind, level })?.stations ?? []) {
+    const g = field(), b = { ...newBuilding(50, kind, 40, 40, 0.7), built: 1, level: level > 1 ? level as 2 | 3 : undefined };
+    g.s.buildings = [b];
+    Object.assign(g.s, { x: 40 + Math.sin(0.7) * 20, z: 40 + Math.cos(0.7) * 20, oxygen: 1 });
+    if (!new Bot(g).goTo(fromPlan(b, at), () => !!g.use && g.use.kind !== 'zero' && g.use.building === 50 && g.use.station === at.id, 40)) missed.push(`${kind} ${level} ${at.id}`);
+  }
+  assert.deepEqual(missed, []);
+});
+
+test('a garage that gets wider keeps every rover in a bay of its own, and only grows where there is room', () => {
+  const g = field(), rover = (x: number) => ({ x, z: 40, heading: 0, charge: 1, cargo: g.s.pack }), b = { ...newBuilding(1, 'depot', 40, 40, 0), built: 1, level: 2 as const, improving: 0.01 }, c = { ...newBuilding(2, 'command', 40, 70, 0), built: 1, level: 3 as const };
+  g.s.buildings = [b, c, { ...newBuilding(3, 'reactor', 70, 70, 0), built: 1 }];
+  g.s.cables = [{ a: 2, b: 3 }];
+  g.s.rover = { ...rover(0), ...bayOf(b, 1)! };
+  g.s.others = [{ ...rover(0), ...bayOf(b, 0)! }];
+  g.s.x = 40; g.s.z = 55;
+  for (let i = 0; i < 60; i++) tick(g);
+  assert.equal(b.level, 3);
+  const at = [g.s.rover, ...g.s.others].map(r => [0, 1, 2].findIndex(i => distance(bayOf(b, i)!, r) < 0.1));
+  assert.ok(at.every(i => i >= 0) && at[0] !== at[1], `in bays ${at}`);
+
+  const small = { ...b, level: undefined, improving: undefined };
+  g.s.buildings = [small];
+  assert.equal(roomToGrow(g, small), '');
+  g.s.buildings.push({ ...newBuilding(4, 'solar', 40 + 8.6, 40, 0), built: 1 });
+  assert.notEqual(roomToGrow(g, small), '');
 });

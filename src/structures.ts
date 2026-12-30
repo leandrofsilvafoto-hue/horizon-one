@@ -1,11 +1,14 @@
 // The shape of every building, seen from outside. Rooms are in rooms.ts, floor plans in plans.ts, colours in look.ts.
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
 import { lerp } from './maths.ts';
 import { arch, around, as, ball, bent, box, decal, hoop, housing, limbShape, lit, model, part, pipe, tube, turned, type Decal, type Door, type Finish, type Model, type Part, type Rest, type Spot } from './models.ts';
-import { PLANS } from './plans.ts';
+import { garden } from './garden.ts';
+import { ADDED, aerial, cooler } from './improved.ts';
+import { PLANS, planOf } from './plans.ts';
 
 const { sin, cos, PI } = Math;
 const C = LOOK.model;
@@ -28,8 +31,8 @@ const shell = (outer: [number, number][], inner: [number, number][]): [number, n
 const gate = (outline: [number, number][], from: number, to: number, high: number): [number, number][] => { const y = outline[0][1]; return [...outline, [to, y], [to, high], [from, high], [from, y]]; };
 
 /** A door leaf of ribbed sections, and the lit frame around its opening. */
-function doorway(kind: BuildingKind, accent: string, sections: number, number: string): { leaf: Door; frame: Part[]; decals: Decal[] } {
-  const { door, floor } = PLANS[kind]!, { x, z, wide, high } = door!, step = high / sections, top = floor + high;
+function doorway(kind: BuildingKind, accent: string, sections: number, number: string, level = 1): { leaf: Door; frame: Part[]; decals: Decal[] } {
+  const { door, floor } = planOf({ kind, level })!, { x, z, wide, high } = door!, step = high / sections, top = floor + high;
   const leaf = model(Array.from({ length: sections }, (_, i) => [
     box(wide, step - 0.04, 0.1, i % 2 ? C.frame : C.band, 0, -step * (i + 0.5), 0), box(wide, 0.05, 0.06, C.dark, 0, -step * (i + 1) + 0.01, 0),
     ...(i === 1 ? [lit(box(wide * 0.5, 0.05, 0.03, C.window, 0, -step * 1.5, 0.06), 1.6)] : []), ...(i === sections - 1 ? [box(wide, 0.09, 0.03, accent, 0, -step * (i + 0.78), 0.055)] : [])]).flat()).solid;
@@ -43,32 +46,15 @@ function doorway(kind: BuildingKind, accent: string, sections: number, number: s
 /** Louvres on a wall: a dark hollow with slats. Faces +x when side is 1, -x when it is -1. */
 const louvres = (x: number, y: number, z: number, wide: number, high: number, side: number): Part[] => [box(0.06, high, wide, C.dark, x, y, z), ...Array.from({ length: Math.round(high / 0.16) }, (_, i) => box(0.1, 0.05, wide - 0.1, C.metal, x + side * 0.04, y - high / 2 + 0.1 + i * 0.16, z, 0, 0, -side * 0.5))];
 
-/** Shelves of plants for the greenhouse. The ones that show through the glass from outside have fewer leaves. */
-export function growingRacks(outside = false): Part[] {
-  // One broad, cupped leaf, both sides.
-  const [o, l, r, u, v, t] = [[0, 0, 0], [-0.13, 0.13, 0.08], [0.13, 0.13, 0.08], [-0.12, 0.23, 0.15], [0.12, 0.23, 0.15], [0, 0.27, 0.2]], LEAF = [o, r, l, l, r, v, l, v, u, u, v, t, o, l, r, l, v, r, l, u, v, u, t, v].flat();
-  const p: Part[] = [], GREEN: Finish = [0, 0.7, 0, 0.1], leaf = new T.BufferGeometry();
-  leaf.setAttribute('position', new T.Float32BufferAttribute(LEAF, 3));
-  leaf.computeVertexNormals();
-  for (const x of [-2.75, 0, 2.75]) for (const [k, y] of [0.78, 1.62].entries()) {
-    if (x === 0 && k) continue; // the middle bed is low, so you can see across
-    const from = -4.6, to = x ? 3.4 : 1.6, long = to - from, z = (from + to) / 2;
-    p.push(housing(0.96, 0.2, long, 0.04, C.hull, x, y, z), box(0.8, 0.04, long - 0.14, C.tyre, x, y + 0.1, z));
-    if (!k) p.push(...Array.from({ length: 4 }, (_, i) => box(0.8, 0.44, 0.1, C.frame, x, 0.5, lerp(from + 0.3, to - 0.3, i / 3))));
-    if (x) { const s = Math.sign(x); p.push(lit(box(0.09, 0.05, long - 0.4, C.grow, x + s * 0.3, y + 0.7, z), 1.15)); if (!k) p.push(...Array.from({ length: 4 }, (_, i) => box(0.07, 1.9, 0.07, C.frame, x + s * 0.44, 1.3, lerp(from + 0.3, to - 0.3, i / 3)))); }
-    const n = Math.round(long / 0.52);
-    for (let i = 0; i < n; i++) for (const side of [-0.2, 0.2]) {
-      const size = 0.75 + ((i * 7 + k * 3 + (side > 0 ? 5 : 0)) % 5) * 0.13, colour = C.leaf[(i + k + (side > 0 ? 1 : 0)) % C.leaf.length];
-      for (let a = 0; a < 6; a += outside ? 2 : 1) p.push({ shape: leaf.clone().scale(size, size, size), colour, at: [x + side, y + 0.1, lerp(from + 0.35, to - 0.35, i / (n - 1))], turn: [a % 2 ? -0.35 : 0.2, a * 1.047 + i, 0], finish: GREEN });
-      if ((i + k) % 4 === 0) p.push(as([0, 0.4, 0, 0.3], part(new T.SphereGeometry(outside ? 0.08 : 0.06, outside ? 4 : 8, outside ? 3 : 6), [C.fruit, x + side * 1.5, y + 0.26 * size, lerp(from + 0.35, to - 0.35, i / (n - 1)) + 0.1])));
-    }
-  }
-  return p;
-}
-const VAULT: [number, number][] = [[-3.88, 1.15], [-3.72, 2.5], [-2.85, 3.8], [-1.4, 4.6], [1.4, 4.6], [2.85, 3.8], [3.72, 2.5], [3.88, 1.15]];
-export const vault = (out: number): [number, number][] => VAULT.map(([x, y]) => [x + Math.sign(x) * out, y + (y > 1.2 ? out : 0)]);
+/** The dome's outline, [radius, height], from the wall to the top. It gets taller with every level. */
+const domeCurve = (level: number, n = 7): [number, number][] => { const high = [4.5, 5.4, 6][level - 1]; return Array.from({ length: n + 1 }, (_, i) => { const a = i / n * (level === 3 ? 1.32 : PI / 2); return [cos(a) * 5.9, 1.2 + sin(a) * (high - 1.2)]; }); };
+/** A round wall with a way in, from an outline of [radius, height]. half: half the angle left open at the door. */
+const ringWall = (points: [number, number][], half: number, colour: string, sides = 44): Part => turned(points, sides, colour, 0, 0, 0, 0, half, 0, PI * 2 - half * 2);
+/** The porch around a door in a round wall. */
+const porch = (z: number, wide: number, high: number, deep: number): Part => prism(gate([[-wide / 2 - 0.55, 0.2], [-wide / 2 - 0.55, high], [-wide / 2 - 0.1, high + 0.6], [wide / 2 + 0.1, high + 0.6], [wide / 2 + 0.55, high], [wide / 2 + 0.55, 0.2]], -wide / 2, wide / 2, high), deep, 0.04, C.hull, 0, 0, z - deep / 2);
 
-export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
+type Maker = (accent: string, level: 1 | 2 | 3) => Model;
+const SHAPES: Record<BuildingKind, Maker> = {
   solar() {
     // A flower of twelve glass petals, tilted to the sun.
     const tilt = 0.52, high = 2.15, p = [
@@ -153,22 +139,21 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     void lean;
     return { ...model(p, [...d.decals, decal('@HELIX', 1.7, 0.44, [-1.75, 2.72, 2.785], 0, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.44, [s * 3.645, 2, 0.9 * -s - 0.2], 0, s * PI / 2, C.dark))], 1), door: d.leaf };
   },
-  depot(accent) {
-    // A wide armoured garage: leaning walls between heavy ribs, and one big door.
-    const outer: [number, number][] = [[-4.95, 0.25], [-4.95, 3.3], [-3.7, 5.15], [3.7, 5.15], [4.95, 3.3], [4.95, 0.25]], inner: [number, number][] = [[-4.55, 0.25], [-4.55, 3.2], [-3.5, 4.78], [3.5, 4.78], [4.55, 3.2], [4.55, 0.25]];
-    const rib: [number, number][] = [[-5.2, 0.1], [-5.2, 3.42], [-3.84, 5.4], [3.84, 5.4], [5.2, 3.42], [5.2, 0.1]], d = doorway('depot', accent, 6, '01');
-    const p = [housing(10.6, 0.42, 9.3, 0.08, C.dark, 0, 0.08, 0), prism(shell(outer, inner), 8.1, 0.03, C.hull, 0, 0, -0.1), prism(outer, 0.26, 0.03, C.hull, 0, 0, -4.18), prism(gate(outer, -3.2, 3.2, 4.72), 0.3, 0.03, C.hull, 0, 0, 4.12), ...d.frame];
-    const slope = Math.atan2(1.85, 1.25), away: Spot = [4.42, 4.3, 0];
+  depot(accent, level) {
+    // A wide armoured garage: leaning walls between heavy ribs, and one big door. It gets wider for every vehicle.
+    const plan = planOf({ kind: 'depot', level })!, W = plan.room![1] + 0.45, D = plan.door!.wide / 2, roof = W - 1.25, shape = (o: number, foot: number): [number, number][] => [[-W - o, foot], [-W - o, 3.3 + o * 0.48], [-roof - o * 0.56, 5.15 + o], [roof + o * 0.56, 5.15 + o], [W + o, 3.3 + o * 0.48], [W + o, foot]];
+    const outer = shape(0, 0.25), inner: [number, number][] = [[-W + 0.4, 0.25], [-W + 0.4, 3.2], [-roof + 0.2, 4.78], [roof - 0.2, 4.78], [W - 0.4, 3.2], [W - 0.4, 0.25]], rib = shape(0.25, 0.1), d = doorway('depot', accent, 6, '0' + level, level), bays = plan.bays!.map(b => b.x);
+    const p = [housing(W * 2 + 0.7, 0.42, 9.3, 0.08, C.dark, 0, 0.08, 0), prism(shell(outer, inner), 8.1, 0.03, C.hull, 0, 0, -0.1), prism(outer, 0.26, 0.03, C.hull, 0, 0, -4.18), prism(gate(outer, -D - 0.2, D + 0.2, 4.72), 0.3, 0.03, C.hull, 0, 0, 4.12), ...d.frame];
+    const slope = Math.atan2(1.85, 1.25), away: Spot = [W - 0.53, 4.3, 0];
     for (const z of [-4, -1.35, 1.35, 4]) p.push(prism(shell(rib, outer), 0.42, 0.05, C.band, 0, 0, z));
     for (const z of [-2.67, 0, 2.67]) for (const s of [-1, 1]) p.push(
-      housing(0.1, 1.5, 1.9, 0.03, C.hull, s * 4.97, 2.2, z), box(0.08, 0.7, 2, C.band, s * 4.98, 0.72, z), as([0.75, 0.16, 0, 0], box(0.06, 1.7, 1.9, C.solarCell, s * (away[0] - 0.04), away[1], z, 0, 0, s * (PI / 2 - slope))), box(0.05, 0.04, 1.92, C.metal, s * (away[0]), away[1], z, 0, 0, s * (PI / 2 - slope)));
-    // Roof: walkway, cooling units, beacon.
-    p.push(...[-2.67, 0, 2.67].map(z => housing(3.2, 0.12, 2, 0.04, C.hull, -1.5, 5.18, z)), box(1.1, 0.06, 7.4, C.frame, 1.2, 5.2, 0), ...[0.62, 1.78].map(x => box(0.05, 0.05, 7.4, C.metal, x, 5.42, 0)), ...[-3, -1.6, 0, 1.6, 3].flatMap(z => [0.62, 1.78].map(x => box(0.05, 0.3, 0.05, C.metal, x, 5.3, z))),
-      ...[-2.67, 0].flatMap(z => [housing(1.05, 0.6, 1.5, 0.06, C.frame, 2.72, 5.42, z), tube(0.38, 0.38, 0.12, 20, C.dark, 2.72, 5.75, z), ...[0, 1, 2].map(i => box(0.7, 0.03, 0.05, C.metal, 2.72, 5.82, z, 0, i * 1.05, 0))]),
-      ...[-1, 1].flatMap(s => [tube(0.09, 0.12, 0.3, 10, C.dark, s * 3.5, 5.5, 4), lit(tube(0.1, 0.1, 0.18, 10, accent, s * 3.5, 5.7, 4), 4)]),
-      ...[-1, 1].flatMap(s => [housing(0.5, 1.1, 0.24, 0.05, C.dark, s * 4.1, 1.7, 4.32), lit(box(0.26, 0.5, 0.04, s < 0 ? C.statusOk : C.airGlow, s * 4.1, 1.85, 4.45), 1.2), tube(0.12, 0.14, 1, 12, accent, s * 3.75, 0.5, 5), lit(tube(0.125, 0.125, 0.08, 12, C.lamp, s * 3.75, 0.92, 5), 2)]),
-      ...Array.from({ length: 6 }, (_, i) => box(0.7, 0.03, 0.28, i % 2 ? C.frame : accent, -2.6 + i * 1.04, 0.3, 4.5, 0, 0.5, 0)), pipe(0.1, C.metal, [-3.4, 0.4, -4.5], [-3.4, 2, -4.55], [-2.6, 3.4, -4.5], [-1.4, 3.6, -4.4]), pipe(0.1, C.metal, [-3.1, 0.4, -4.5], [-3.1, 1.8, -4.55], [-2.4, 3.1, -4.5], [-1.4, 3.3, -4.4]), housing(1.6, 1.5, 0.5, 0.06, C.frame, 2.2, 1.05, -4.5));
-    return { ...model(p, [...d.decals, decal('@HELIX', 2.8, 0.74, [-1.5, 5.25, 0], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.6, 0.42, [s * 5.03, 2.3, 0], 0, s * PI / 2, C.dark))], 1.1), door: d.leaf };
+      housing(0.1, 1.5, 1.9, 0.03, C.hull, s * (W + 0.02), 2.2, z), box(0.08, 0.7, 2, C.band, s * (W + 0.03), 0.72, z), as([0.75, 0.16, 0, 0], box(0.06, 1.7, 1.9, C.solarCell, s * (away[0] - 0.04), away[1], z, 0, 0, s * (PI / 2 - slope))), box(0.05, 0.04, 1.92, C.metal, s * (away[0]), away[1], z, 0, 0, s * (PI / 2 - slope)));
+    // Roof: plates, a walkway and cooling over every bay, beacons at the corners.
+    for (const [i, x] of bays.entries()) p.push(...[-2.67, 0, 2.67].map(z => housing(3.2, 0.12, 2, 0.04, C.hull, x - 1.5 + (i ? 0.4 : 0), 5.18, z)), box(1.1, 0.06, 7.4, C.frame, x + 1.2, 5.2, 0), ...[0.62, 1.78].map(k => box(0.05, 0.05, 7.4, C.metal, x + k, 5.42, 0)), ...[-3, 0, 3].flatMap(z => [0.62, 1.78].map(k => box(0.05, 0.3, 0.05, C.metal, x + k, 5.3, z))), ...(i === bays.length - 1 ? [-2.67, 0].flatMap(z => cooler(x + 2.6, 5.15, z, 1.05, 1.5)) : []),
+      ...Array.from({ length: 5 }, (_, k) => box(0.6, 0.03, 0.28, k % 2 ? C.frame : accent, x - 1.9 + k * 0.95, 0.3, 4.5, 0, 0.5, 0)), ...(i ? [housing(0.3, 0.5, 0.36, 0.04, accent, x - 2.5, 4.5, 4.34)] : []));
+    p.push(...[-1, 1].flatMap(s => [tube(0.09, 0.12, 0.3, 10, C.dark, s * (roof - 0.2), 5.5, 4), lit(tube(0.1, 0.1, 0.18, 10, accent, s * (roof - 0.2), 5.7, 4), 4), housing(0.5, 1.1, 0.24, 0.05, C.dark, s * (D + 1.1), 1.7, 4.32), lit(box(0.26, 0.5, 0.04, s < 0 ? C.statusOk : C.airGlow, s * (D + 1.1), 1.85, 4.45), 1.2), tube(0.12, 0.14, 1, 12, accent, s * (D + 0.75), 0.5, 4.9), lit(tube(0.125, 0.125, 0.08, 12, C.lamp, s * (D + 0.75), 0.92, 4.9), 2)]),
+      pipe(0.1, C.metal, [-3.4, 0.4, -4.4], [-3.4, 2, -4.45], [-2.6, 3.4, -4.4], [-1.4, 3.6, -4.3]), pipe(0.1, C.metal, [-3.1, 0.4, -4.4], [-3.1, 1.8, -4.45], [-2.4, 3.1, -4.4], [-1.4, 3.3, -4.3]), housing(1.6, 1.5, 0.4, 0.06, C.frame, 2.2, 1.05, -4.42));
+    return { ...model(p, [...d.decals, decal('@HELIX', 2.8, 0.74, [bays[0] - 1.5, 5.25, 0], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.6, 0.42, [s * (W + 0.08), 2.3, 0], 0, s * PI / 2, C.dark))], 1.1), door: d.leaf };
   },
   pad(accent) {
     const p = [
@@ -194,21 +179,50 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
       housing(2.2, 1.5, 0.14, 0.05, C.dark, -2.5, 2.4, 3.24), ...[0, 1, 2, 3].map(i => lit(box(1.9, 0.13, 0.05, C.hot, -2.5, 1.98 + i * 0.28, 3.32), 1.5)));
     return { ...model(p, [...d.decals, decal('@HELIX', 1.8, 0.47, [-2.5, 3.6, 3.25], 0, 0, C.dark), decal('@HELIX', 2.4, 0.63, [1.6, 3.72, -0.3], -PI / 2, 0, C.dark)], 1.3), door: d.leaf };
   },
-  hydro(accent) {
-    // A long greenhouse: clear panes between white ribs, plants showing through.
-    const d = doorway('hydro', accent, 5, '07'), out = vault(0.14), full: [number, number][] = [[-3.92, 0.25], ...out, [3.92, 0.25]], sill = (s: number): [number, number][] => [[s * 3.94, 0.25], [s * 3.94, 1.2], [s * 3.62, 1.2], [s * 3.62, 0.25]];
-    const p = [housing(8.5, 0.42, 12, 0.08, C.dark, 0, 0.08, 0), ...[-1, 1].map(s => prism(sill(s), 11.2, 0.03, C.hull, 0, 0, 0)), ...growingRacks(true).map(q => ({ ...q, at: [q.at[0], q.at[1] + 0.3, q.at[2]] as Spot })), ...d.frame];
-    const skin = shell(vault(0.16), vault(-0.06));
-    for (let i = 0; i < 6; i++) p.push(prism(skin, i % 5 ? 0.16 : 0.4, 0.03, C.hull, 0, 0, -5.4 + i * 2.16));
-    for (const [x, y] of [[-3.78, 2.5], [-2.9, 3.86], [-1.43, 4.68], [0, 4.7], [1.43, 4.68], [2.9, 3.86], [3.78, 2.5]]) p.push(box(0.09, 0.09, 10.8, C.metal, x, y, 0));
-    p.push(prism(full, 0.26, 0.03, C.hull, 0, 0, -5.6), prism(gate(full, -1.2, 1.2, 2.86), 0.3, 0.03, C.hull, 0, 0, 5.56), box(0.5, 0.1, 10.6, C.band, 0, 4.78, 0), ...[-3.2, 0, 3.2].flatMap(z => [housing(0.9, 0.3, 1, 0.05, C.hull, 0, 4.88, z), box(0.7, 0.05, 0.8, C.dark, 0, 5.04, z)]),
-      ...[-1, 1].flatMap(s => Array.from({ length: 5 }, (_, i) => box(0.1, 0.5, 1.7, C.band, s * 3.96, 0.72, -4.32 + i * 2.16))),
-      // Water tanks and pipes at the back.
-      ...[-2, 2].flatMap(x => [turned([[0, 0.25], [0.62, 0.25], [0.66, 0.4], [0.66, 1.9], [0.5, 2.25], [0, 2.35]], 20, C.hull, x, 0, -6.3), tube(0.675, 0.675, 0.12, 20, C.band, x, 0.7, -6.3), lit(tube(0.672, 0.672, 0.06, 20, C.airGlow, x, 1.5, -6.3), 1.8), pipe(0.08, C.metal, [x, 2.3, -6.3], [x * 0.8, 2.9, -6.2], [x * 0.5, 2.7, -5.7])]), ...[-1, 1].flatMap(s => [housing(1.3, 0.8, 0.12, 0.04, C.dark, s * 2.5, 2.2, 5.76), lit(box(1.1, 0.56, 0.04, C.grow, s * 2.5, 2.2, 5.84), 0.9)]));
-    const pane = prism(shell(vault(0.06), vault(0.03)), 10.8, 0, C.hull);
-    return { ...model(p, [...d.decals, decal('@HELIX', 1.9, 0.5, [0, 3.85, 5.72], 0, 0, C.dark)], 0.9), door: d.leaf, glass: pane.shape };
+  hydro(accent, level) {
+    // A glass dome on a low white wall, green inside.
+    const d = doorway('hydro', accent, 5, '07'), curve = domeCurve(level), top = curve[curve.length - 1], open = 0.27;
+    const p = [turned([[0, 0], [6.35, 0], [6.35, 0.16], [6.2, 0.3], [0, 0.3]], 48, C.dark), ringWall([[5.7, 0.3], [6.06, 0.3], [6.06, 1.05], [5.98, 1.2], [5.7, 1.2]], open, C.hull), ringWall([[6.07, 0.34], [6.12, 0.38], [6.12, 0.66], [6.07, 0.7]], open, C.band), lit(ringWall([[6.065, 1], [6.05, 1.06]], open, C.grow), 1.2),
+      ...garden(level, true).map(q => ({ ...q, at: [q.at[0], q.at[1] + 0.3, q.at[2]] as Spot })), porch(5.98, 2.2, 2.72, 0.7), ...d.frame];
+    // Ribs from the wall to the top, and rings across them.
+    for (let i = 0; i < 12; i++) { const a = (i + 0.5) * PI / 6; curve.forEach(([r, y], k) => { if (k) p.push(strut([sin(a) * curve[k - 1][0], curve[k - 1][1], cos(a) * curve[k - 1][0]], [sin(a) * r, y, cos(a) * r], i % 3 === 1 ? 0.085 : 0.05, i % 3 === 1 ? C.hull : C.metal, 5)); }); }
+    for (const k of [2, 4]) p.push(part(new T.TorusGeometry(curve[k][0], 0.05, 5, 48), [C.metal, 0, curve[k][1], 0, PI / 2]));
+    // The crown: a vent on the first two, a lantern with light in it on the third.
+    if (level < 3) p.push(turned([[0, top[1] - 0.06], [1.1, top[1] - 0.12], [1.12, top[1] + 0.06], [0.9, top[1] + 0.24], [0, top[1] + 0.3]], 28, C.hull), hoop(0.62, 0.05, C.dark, 0, top[1] + 0.28, 0));
+    else p.push(...around(8, (_, x, z) => [strut([x * top[0], top[1], z * top[0]], [x * 1.3, top[1] + 1.1, z * 1.3], 0.05, C.hull, 5)]), hoop(1.47, 0.09, C.hull, 0, top[1], 0), turned([[0, top[1] + 1.05], [1.5, top[1] + 1.02], [1.52, top[1] + 1.14], [0.8, top[1] + 1.5], [0, top[1] + 1.6]], 28, C.hull), lit(hoop(1.1, 0.06, C.grow, 0, top[1] + 1, 0), 2.4), lit(ball(0.08, C.signal, 0, top[1] + 1.7, 0), 5));
+    // Water tanks and pumps at the back, one more pair with every level.
+    for (let i = 0; i < level * 2; i++) { const a = PI + (i % 2 ? 1 : -1) * (0.17 + (i >> 1) * 0.3), x = sin(a) * 6.2, z = cos(a) * 6.2; p.push(turned([[0, 0.1], [0.42, 0.1], [0.45, 0.25], [0.45, 1.5], [0.34, 1.75], [0, 1.82]], 18, C.hull, x, 0, z), tube(0.465, 0.465, 0.1, 18, C.band, x, 0.6, z), lit(tube(0.462, 0.462, 0.06, 18, C.airGlow, x, 1.2, z), 1.8)); }
+    const pane = turned([[5.92, 1.18], ...curve.slice(1)], 48, C.hull);
+    return { ...model(p, [...d.decals, bent('@HELIX', 1.9, 0.5, 6.07, [0, 0.86, 0], 0.72), bent('@HELIX', 1.9, 0.5, 6.07, [0, 0.86, 0], -0.72)], 0.8), door: d.leaf, glass: pane.shape };
   },
-  command: accent => buildingModel.habitat(accent), reactor: accent => buildingModel.oxygen(accent),
+  command(accent, level) {
+    // The heart of the base: a round hall with a bridge above it. Each level adds a deck.
+    const d = doorway('command', accent, 5, '00'), open = 0.3, p = [
+      turned([[0, 0], [6, 0], [6, 0.2], [5.8, 0.4], [0, 0.4]], 48, C.dark),
+      ringWall([[5.1, 0.4], [5.55, 0.4], [5.62, 1.2], [5.36, 3.1], [5.1, 3.1]], open, C.hull), turned([[5.05, 3.08], [5.5, 3.02], [5.56, 3.2], [5.2, 3.5], [3.6, 3.95], [0, 4]], 48, C.hull), ringWall([[5.6, 0.42], [5.68, 0.46], [5.7, 1], [5.64, 1.05]], open, C.band), porch(5.6, 2.2, 2.82, 0.8), ...d.frame,
+      lit(ringWall([[5.52, 1.98], [5.47, 2.32]], 0.42, C.window, 44), 1.5), ...around(16, (a, x, z, i) => i ? [box(0.16, 2.7, 0.3, C.frame, x * 5.52, 1.75, z * 5.52, 0.12, a, 0)] : []),
+      ...around(4, (a, x, z) => [housing(1.5, 0.5, 0.9, 0.06, C.band, x * 4.5, 3.72, z * 4.5, 0.2, a, 0), box(1.1, 0.05, 0.05, C.dark, x * 4.72, 3.96, z * 4.72, 0.2, a, 0)], PI / 4)];
+    const deck = (y: number, r: number): Part[] => [turned([[0, y - 0.1], [r * 0.86, y - 0.1], [r, y + 0.35], [r, y + 0.5]], 40, C.band), turned([[r * 0.98, y + 0.5], [r * 1.05, y + 1.25]], 40, C.solarCell), ...around(12, (_, x, z) => [strut([x * r * 0.99, y + 0.45, z * r * 0.99], [x * r * 1.07, y + 1.28, z * r * 1.07], 0.045, C.hull, 5)]), lit(turned([[r * 0.96, y + 0.42], [r * 1.02, y + 0.5]], 40, C.window), 2), turned([[r * 1.04, y + 1.24], [r * 1.14, y + 1.3], [r * 1.1, y + 1.5], [r * 0.7, y + 1.75], [0, y + 1.8]], 40, C.hull)];
+    p.push(...deck(3.9, 2.9));
+    if (level > 1) p.push(...deck(5.75, 2.15), ...[-1, 1].flatMap(s => [strut([s * 4.3, 3.7, -1.4], [s * 2.2, 5.9, -0.6], 0.09, C.hull, 8), ...cooler(s * 2.1, 3.98, -3.4, 0.9, 1)]));
+    if (level > 2) p.push(...deck(7.6, 1.45), ...around(3, (_, x, z) => [strut([x * 0.9, 9.35, z * 0.9], [x * 0.12, 11.4, z * 0.12], 0.05, C.metal, 5)]), hoop(0.75, 0.07, accent, 0, 9.75, 0), lit(hoop(0.5, 0.05, C.airGlow, 0, 10.3, 0), 3));
+    // On the roof: a radar bar, or the spire of the last level.
+    const roof = [5.7, 7.55, 9.4][level - 1];
+    p.push(...(level < 3 ? [tube(0.12, 0.2, 0.7, 14, C.frame, 0, roof + 0.3, 0), housing(2.1, 0.34, 0.2, 0.05, C.hull, 0, roof + 0.8, 0, -0.12, 0.6, 0)] : []), ...aerial(level < 3 ? 1.1 : 0, level < 3 ? roof - 0.15 : 11.2, level < 3 ? -0.7 : 0, 1.7));
+    return { ...model(p, [...d.decals, decal('@HELIX', 1.7, 0.44, [0, 3.14, 5.63], 0, 0, C.dark), decal('@', 0.9, 1.4, [0, 3.72, 4.45], -1.35, 0, C.dark)], 1), door: d.leaf };
+  },
+  reactor(accent, level) {
+    // A containment dome behind a ring wall, with one cooling tower for each level.
+    const p = [turned([[0, 0], [6, 0], [6, 0.2], [5.8, 0.36], [0, 0.36]], 48, C.dark),
+      turned([[0, 0.3], [2.85, 0.3], [2.9, 0.5], [2.9, 2.9], [2.78, 3.6], [2.3, 4.5], [1.5, 5.15], [0.7, 5.42], [0, 5.46]], 44, C.hull, 0, 0, 0.9), ...[0.8, 2.75].map(y => tube(2.98, 2.98, 0.26, 44, C.band, 0, y, 0.9)), lit(tube(2.93, 2.93, 0.16, 44, C.airGlow, 0, 1.85, 0.9), 2.6), ...around(8, (a, x, z) => [box(0.3, 2.9, 0.3, C.frame, x * 2.95, 1.75, 0.9 + z * 2.95, 0, a, 0), strut([x * 2.95, 3.1, 0.9 + z * 2.95], [x * 1.5, 5.12, 0.9 + z * 1.5], 0.09, C.frame, 6)], PI / 8), tube(0.75, 0.8, 0.3, 24, C.dark, 0, 5.5, 0.9), lit(hoop(0.62, 0.06, C.signal, 0, 5.68, 0.9), 3),
+      // Control room in front, with a hazard stripe.
+      housing(3.2, 1.9, 1.5, 0.08, C.hull, 0, 1.25, 4.7), box(3.24, 0.4, 1.54, C.band, 0, 0.55, 4.7), box(1, 1.6, 0.1, C.dark, 0, 1.1, 5.46), lit(box(0.8, 0.08, 0.05, C.lamp, 0, 1.98, 5.5), 4), ...[-1.05, 1.05].map(x => lit(box(0.7, 0.45, 0.05, C.airGlow, x, 1.45, 5.47), 1)), ...Array.from({ length: 8 }, (_, i) => box(0.36, 0.05, 0.3, i % 2 ? C.dark : accent, -1.4 + i * 0.4, 0.37, 5.65, 0, 0.5, 0))];
+    const towers: [number, number, number][] = [[-3.7, -3.1, 1], [3.7, -3.1, 1], [0, -4.1, 1.15]];
+    for (const [x, z, k] of towers.slice(0, level)) p.push(turned([[1.62 * k, 0.3], [1.5 * k, 1.2], [1.12 * k, 3.4 * k], [1.02 * k, 4.6 * k], [1.12 * k, 6 * k], [1.2 * k, 6.7 * k], [1.08 * k, 6.7 * k], [0.94 * k, 4.7 * k]], 32, C.hull, x, 0, z), ...[1.3, 6.1].map(y => { const r = y < 2 ? 1.52 : 1.16; return tube(r * k, r * k, 0.24, 32, C.band, x, y * (y < 2 ? 1 : k), z); }), lit(tube(0.95 * k, 0.95 * k, 0.05, 24, C.airGlow, x, 5.6 * k, z), 0.9), lit(ball(0.08, C.signal, x + 1.15 * k, 6.85 * k, z), 5), pipe(0.24, C.metal, [x, 0.8, z], [x * 0.8, 0.95, z * 0.6], [x * 0.55, 1.1, -0.6], [x * 0.4, 1.2, 0.4]));
+    for (let i = 1; i < level; i++) p.push(tube(3.02, 3.02, 0.12, 44, accent, 0, 3.05 + i * 0.22, 0.9));
+    if (level > 1) p.push(...[-1, 1].flatMap(s => cooler(s * 4.3, 0.36, 2.2, 1.3, 1.5)));
+    return model(p, [bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], PI / 2), bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], -PI / 2), decal('HELIX', 1.2, 0.3, [0, 2.1, 5.46], 0, 0, C.dark)], 0.9);
+  },
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];
@@ -260,3 +274,12 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     return model(p, [decal('@', 2.2, 3.3, [X, floor + 0.02, Z], -PI / 2, 0, C.paint), decal('H1', 2.6, 1.3, [X, floor + 0.02, Z + 7.6], -PI / 2, 0, C.paint), decal('@HELIX', 3, 0.8, [T0, 3.45, 1.45], -PI / 2, -PI / 2, C.dark), decal('HELIX', 2, 0.52, [8.3, 3.36, 1.45], -PI / 2, 0, C.dark), decal('@HELIX', 1.7, 0.44, [T0 - 0.1, 2.4, 5.62], 0, 0, C.dark)], 1);
   },
 };
+/** Every building at every level. */
+export const buildingModel = Object.fromEntries(Object.entries(SHAPES).map(([kind, make]) => [kind, (accent: string, level: 1 | 2 | 3 = 1) => {
+  const m = make(accent, level), more = ADDED[kind as BuildingKind], parts = more && level > 1 ? [...more[2](accent), ...(level > 2 ? more[3](accent) : [])] : [];
+  if (!parts.length) return m;
+  const extra = model(parts, [], 0.7).solid, solid = mergeGeometries([m.solid, extra])!;
+  m.solid.dispose(); extra.dispose();
+  return { ...m, solid };
+}])) as Record<BuildingKind, (accent: string, level?: 1 | 2 | 3) => Model>;
+

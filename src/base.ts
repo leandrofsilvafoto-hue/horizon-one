@@ -119,7 +119,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   if (!again) {
     if (b.kind === 'depot') setStage('rover', { arm: !!up.arm || now === 'arm', rack: !!up.rack || now === 'rack' });
     else if (b.kind === 'workshop' && gear) { setStage('commander'); showGear(GEAR[now as keyof typeof GEAR]); }
-    else setStage(b.kind);
+    else setStage(b.kind, { level: levelOf(b) });
   }
   const note = (m: MakeId) => {
     const at = b.jobs.findIndex(j => j.make === m);

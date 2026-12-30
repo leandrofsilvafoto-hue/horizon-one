@@ -3,6 +3,7 @@ import { BLD, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type C
 import type { Game } from './game.ts';
 import { distance } from './maths.ts';
 import { isPowered, whyOff } from './power.ts';
+import { roomToGrow } from './roads.ts';
 import { levelOf, stock, type Building } from './state.ts';
 
 export type Level = 1 | 2 | 3;
@@ -26,7 +27,7 @@ function blocked(g: Game, b: Building): string {
   if (b === c) return '';
   if (distance(b, c) > reachOf(c)) return 'Too far from the command center';
   if (levelOf(b) >= levelOf(c)) return 'Improve the command center first';
-  return '';
+  return b.improving === undefined ? roomToGrow(g, b) : '';
 }
 /** Reasons that the work stands still. */
 function waiting(g: Game, b: Building): string {

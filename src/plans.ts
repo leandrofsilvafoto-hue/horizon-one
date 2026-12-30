@@ -18,7 +18,8 @@ export type Plan = {
   solid: Rect[]; // furniture, and the outside parts of buildings without a room
   stations: Station[];
   deck?: { x: number; z: number; r: number }; // a raised floor in the open
-  bay?: { z: number }; // where the rover parks
+  bays?: Point[]; // where vehicles park
+  round?: { walk: number; wall: number }; // a round room: how far from the middle you can walk, and where its wall is
 };
 export const WALL = 0.28;
 
@@ -32,17 +33,22 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
     floor: 0.3, room: [-4.5, 4.5, -4, 4], high: 4.4, door: { x: 0, z: 4.14, wide: 6, high: 4.3 },
     solid: [[-4.5, -3.75, -3.6, -0.6], [3.7, 4.5, -3.8, -1.7], [3.85, 4.5, 0.4, 2.4]],
     stations: [{ id: 'console', name: 'Vehicle console', x: 3.3, z: 1.4 }, { id: 'locker', name: 'Lockers', x: -3.2, z: -2.1 }],
-    bay: { z: 0.1 },
+    bays: [{ x: 0, z: 0.1 }],
   },
   foundry: {
     floor: 0.3, room: [-4.2, 4.2, -3.5, 2.9], high: 3.2, door: { x: 1.8, z: 3.04, wide: 2.2, high: 2.5 },
-    solid: [[-4.2, -1.7, -3.5, -1.2], [-0.9, 1.5, -3.5, -2.2], [-4.2, -3.3, 0.9, 2.5], [3.3, 4.2, -2.6, 0.2], [4.35, 5.85, -0.2, 1.4]],
+    solid: [[-4.2, -1.7, -3.5, -1.2], [-0.9, 1.5, -3.5, -2.2], [1.7, 3.1, -3.5, -2.3], [-4.2, -3.3, 0.9, 2.9], [-2.1, 0.1, 2.2, 2.9], [3.3, 4.2, -2.6, 1.6], [-0.75, -0.05, 0.35, 0.85], [4.35, 5.85, -0.2, 1.4]],
     stations: [{ id: 'furnace', name: 'Furnace', x: -2.4, z: -0.6 }, { id: 'press', name: 'Rolling press', x: 0.3, z: -1.6 }, { id: 'chest', name: 'Storage chest', x: -2.7, z: 1.7 }],
   },
   hydro: {
-    floor: 0.3, room: [-3.6, 3.6, -5.4, 5.4], high: 1, door: { x: 0, z: 5.54, wide: 2.4, high: 2.5 },
-    solid: [[-3.25, -2.25, -4.7, 3.5], [2.25, 3.25, -4.7, 3.5], [-0.5, 0.5, -4.7, 1.7], [-2.8, -1.2, -7, -5.7], [1.2, 2.8, -7, -5.7], [2.6, 3.6, 4.1, 5.1]],
-    stations: [{ id: 'racks', name: 'Growing racks', x: 0, z: 2.4 }, { id: 'tank', name: 'Water tank', x: 2.1, z: 4.4 }],
+    floor: 0.3, room: [-5.7, 5.7, -5.7, 5.7], round: { walk: 3.95, wall: 5.7 }, high: 1, door: { x: 0, z: 5.94, wide: 2.2, high: 2.4 },
+    solid: [[-1.35, 1.35, -1.35, 1.35], [-1.6, 1.6, -0.9, 0.9], [-0.9, 0.9, -1.6, 1.6]],
+    stations: [{ id: 'racks', name: 'Growing beds', x: 0, z: 2.5 }, { id: 'tank', name: 'Potting bench', x: 2.6, z: 2.4 }],
+  },
+  command: {
+    floor: 0.4, room: [-5.1, 5.1, -5.1, 5.1], round: { walk: 3.9, wall: 5.1 }, high: 3, door: { x: 0, z: 5.5, wide: 2.2, high: 2.5 },
+    solid: [[-1.1, 1.1, -1.1, 1.1], [-1.35, 1.35, -0.6, 0.6], [-0.6, 0.6, -1.35, 1.35]],
+    stations: [{ id: 'upgrade', name: 'Improvement terminal', x: 0, z: 2.2, reach: 1.6 }],
   },
   comms: {
     floor: 0.38, high: 0, deck: { x: 0, z: 0, r: 4.3 },
@@ -55,6 +61,20 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
     stations: [{ id: 'console', name: 'Port control', x: 1.6, z: 10.2 }],
   },
 };
+
+/** A garage with room for more vehicles side by side. */
+const garage = (n: number, half: number, wide: number): Plan => ({
+  floor: 0.3, room: [-half, half, -4, 4], high: 4.4, door: { x: 0, z: 4.14, wide, high: 4.3 },
+  solid: [[-half, -half + 0.75, -3.6, -0.6], [half - 0.8, half, -3.8, -1.7], [half - 0.65, half, 0.4, 2.4]],
+  stations: [{ id: 'console', name: 'Vehicle console', x: half - 1.2, z: 1.4 }, { id: 'locker', name: 'Lockers', x: -half + 1.3, z: -2.1 }],
+  bays: Array.from({ length: n }, (_, i) => ({ x: (i - (n - 1) / 2) * 5, z: 0.1 })),
+});
+const LARGER: Partial<Record<BuildingKind, Record<2 | 3, Plan>>> = { depot: { 2: garage(2, 6.9, 10.8), 3: garage(3, 9.4, 15.8) } };
+type Standing = { kind: BuildingKind; level?: number };
+/** The floor plan of a building as it is now. Some change when they are improved. */
+export const planOf = (b: Standing): Plan | undefined => (b.level === 2 || b.level === 3 ? LARGER[b.kind]?.[b.level] : undefined) ?? PLANS[b.kind];
+/** Where vehicle number `i` parks in a garage, or null when it has no such bay. */
+export const bayOf = (b: Standing & Point & { angle: number }, i = 0): Point | null => { const at = planOf(b)?.bays?.[i]; return at ? fromPlan(b, at) : null; };
 
 /** The ground each building takes up, at its largest, in metres from its middle. It faces the road with its front. door: how far to the side the door is. */
 export const FOOT: Record<BuildingKind, { front: number; back: number; side: number; door?: number }> = {
@@ -78,20 +98,20 @@ const inRect = (p: Point, [x0, x1, z0, z1]: Rect, edge = 0) => p.x > x0 - edge &
 /** The building this place is inside of, or null out in the open. */
 export function roomAt(all: Building[], p: Point): Building | null {
   for (const b of all) {
-    const room = b.built >= 1 && PLANS[b.kind]?.room;
-    if (room && hypot(b.x - p.x, b.z - p.z) < 16 && inRect(toPlan(b, p), room, 0.1)) return b;
+    const plan = b.built >= 1 && planOf(b), far = hypot(b.x - p.x, b.z - p.z);
+    if (plan && plan.room && far < 16 && (plan.round ? far < plan.round.wall : inRect(toPlan(b, p), plan.room, 0.1))) return b;
   }
   return null;
 }
 /** How far above the ground you stand here, because of a floor. */
 export function floorUnder(all: Building[], p: Point): number {
   for (const b of all) {
-    const plan = PLANS[b.kind];
+    const plan = planOf(b);
     if (!plan || b.built < 1 || hypot(b.x - p.x, b.z - p.z) > 24) continue;
     const q = toPlan(b, p);
     if (plan.deck) { const k = plan.deck.r - hypot(q.x - plan.deck.x, q.z - plan.deck.z); if (k > 0) return plan.floor * min(1, k / 0.8); }
     if (plan.room) {
-      if (inRect(q, plan.room, WALL)) return plan.floor;
+      if (plan.round ? hypot(q.x, q.z) < plan.round.wall + WALL : inRect(q, plan.room, WALL)) return plan.floor;
       // A short ramp in front of the door.
       const d = plan.door!, out = q.z - d.z;
       if (abs(q.x - d.x) < d.wide / 2 + 0.2 && out > 0 && out < 1.1) return plan.floor * (1 - out / 1.1);
@@ -101,26 +121,35 @@ export function floorUnder(all: Building[], p: Point): number {
 }
 
 /** Is something round standing in the way of this building's door? A garage needs room to drive out. */
-export function blocksDoor(b: Point & { angle: number; kind: BuildingKind }, p: Point, radius: number): boolean {
-  const plan = PLANS[b.kind], d = plan?.door;
+export function blocksDoor(b: Point & { angle: number; kind: BuildingKind; level?: number }, p: Point, radius: number): boolean {
+  const plan = planOf(b), d = plan?.door;
   if (!d) return false;
-  const q = toPlan(b, p), half = plan.bay ? d.wide / 2 : 0.8, far = d.z + (plan.bay ? 6 : 2.4);
+  const q = toPlan(b, p), half = plan.bays ? d.wide / 2 : 0.8, far = d.z + (plan.bays ? 6 : 2.4);
   return hypot(q.x - max(d.x - half, min(d.x + half, q.x)), q.z - max(d.z, min(far, q.z))) < radius;
 }
 
 /** The walls around a room, with a gap for the door. */
-export function walls({ room, door }: Plan): Rect[] {
-  if (!room || !door) return [];
+export function walls({ room, door, round }: Plan): Rect[] {
+  if (!room || !door || round) return [];
   const [x0, x1, z0, z1] = room, w = WALL;
   return [[x0 - w, x0, z0 - w, z1 + w], [x1, x1 + w, z0 - w, z1 + w], [x0, x1, z0 - w, z0], [x0, door.x - door.wide / 2, z1, z1 + w], [door.x + door.wide / 2, x1, z1, z1 + w]];
 }
-const solids = Object.fromEntries(Object.entries(PLANS).map(([kind, plan]) => [kind, [...walls(plan), ...plan.solid]])) as Record<BuildingKind, Rect[]>;
+const solids = new Map<Plan, Rect[]>();
+const solidsOf = (plan: Plan): Rect[] => { let all = solids.get(plan); if (!all) solids.set(plan, all = [...walls(plan), ...plan.solid]); return all; };
 
 /** Push something round out of the walls and furniture. */
 export function keepOut(b: Building, p: Point, radius: number): void {
-  const q = toPlan(b, p);
+  const q = toPlan(b, p), plan = planOf(b)!;
   let moved = false;
-  for (const [x0, x1, z0, z1] of solids[b.kind]) {
+  if (plan.round) {
+    // Between the open floor and the outside there are beds or desks and the wall, with one way through at the door.
+    const { walk, wall } = plan.round, out = hypot(q.x, q.z), half = plan.door!.wide / 2 - radius, low = walk - radius, high = wall + WALL + radius;
+    if (out > low && out < high) {
+      if (q.z > 0 && abs(q.x) < half + radius) { const x = max(-half, min(half, q.x)); moved = x !== q.x; q.x = x; }
+      else { const k = (out > (walk + wall) / 2 ? high : low) / out; q.x *= k; q.z *= k; moved = true; }
+    }
+  }
+  for (const [x0, x1, z0, z1] of solidsOf(plan)) {
     const dx = q.x - max(x0, min(x1, q.x)), dz = q.z - max(z0, min(z1, q.z)), d = hypot(dx, dz);
     if (d >= radius) continue;
     moved = true;
@@ -136,6 +165,6 @@ export function keepOut(b: Building, p: Point, radius: number): void {
 export function stationAt(b: Building, p: Point): Station | null {
   const q = toPlan(b, p);
   let best: Station | null = null, reach = Infinity;
-  for (const s of PLANS[b.kind]?.stations ?? []) { const d = hypot(s.x - q.x, s.z - q.z); if (d < (s.reach ?? 1.35) && d < reach) { best = s; reach = d; } }
+  for (const s of planOf(b)?.stations ?? []) { const d = hypot(s.x - q.x, s.z - q.z); if (d < (s.reach ?? 1.35) && d < reach) { best = s; reach = d; } }
   return best;
 }

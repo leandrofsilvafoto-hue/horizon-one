@@ -11,7 +11,7 @@ import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
 import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
-import { PLANS, fromPlan } from './plans.ts';
+import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
@@ -59,7 +59,7 @@ function label(id: string, text: string): void { show(el(id), !!text); if (text)
 
 const spot = new T.Vector3();
 /** Where something is on the screen. ahead is false when it is behind the camera. */
-function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
+export function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
   spot.set(at.x, groundAt(at.x, at.z) + up, at.z).project(camera);
   return { x: spot.x, y: spot.y, ahead: spot.z <= 1 };
 }
@@ -87,7 +87,7 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use) {
-    const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = PLANS[b.kind]?.stations.find(o => o.id === g.use!.station);
+    const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
     return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };

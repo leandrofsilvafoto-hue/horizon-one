@@ -4,7 +4,7 @@ import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './job
 import { center, runUpgrades } from './levels.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { FOOT, PLANS, blocksDoor, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
+import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
@@ -126,14 +126,23 @@ function walk(g: Game, d: number): void {
 }
 
 /** The garage the rover stands in, or null. */
-const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && PLANS[b.kind]?.bay ? b : null; };
+const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && planOf(b)?.bays ? b : null; };
+/** The bay nearest to the rover that no other vehicle stands in. */
+function freeBay(g: Game, b: Building): Point | null {
+  const bays = (planOf(b)?.bays ?? []).map((_, i) => bayOf(b, i)!), open = bays.filter(p => !others(g.s).some(o => distance(o, p) < 2.5));
+  return open.length === 0 ? null : open.reduce((a, p) => distance(p, g.s.rover!) < distance(a, g.s.rover!) ? p : a);
+}
+/** A garage that got wider has its bays in new places, so what stands inside moves along. */
+function lineUp(g: Game, b: Building): void {
+  rovers(g.s).filter(r => roomAt([b], r)).sort((p, q) => toPlan(b, p).x - toPlan(b, q).x).forEach((r, i) => Object.assign(r, bayOf(b, i) ?? {}));
+}
 /** Left in a garage, the rover rolls the last bit into its bay by itself. */
 function park(g: Game, d: number): void {
   const r = g.s.rover, b = garage(g);
   g.canPark = !!b && g.s.inRover;
-  if (!r || !b || g.s.inRover || others(g.s).some(o => roomAt(g.s.buildings, o) === b)) return;
-  const bay = fromPlan(b, { x: 0, z: PLANS[b.kind]!.bay!.z }), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
-  if (distance(r, bay) < 0.01) return;
+  if (!r || !b || g.s.inRover) return;
+  const bay = freeBay(g, b), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
+  if (!bay || distance(r, bay) < 0.01) return;
   g.wheel += distance(r, bay) * k / 0.72 * (cos(out) > 0 ? 1 : -1);
   r.x = lerp(r.x, bay.x, k); r.z = lerp(r.z, bay.z, k);
   r.heading = turn(r.heading, cos(out) > 0 ? b.angle : b.angle + Math.PI, k);
@@ -149,7 +158,7 @@ function keepClear(g: Game, p: Point, radius: number): void {
   for (const b of g.s.buildings) {
     if (b.kind === 'pad') continue;
     // Nobody walks through a room that is still being built.
-    if (!PLANS[b.kind] || (b.built < 1 && PLANS[b.kind]!.room)) pushOut(p, b, radiusOf(b) - 0.4 + radius);
+    if (!planOf(b) || (b.built < 1 && planOf(b)!.room)) pushOut(p, b, radiusOf(b) - 0.4 + radius);
     else if (distance(b, p) < radiusOf(b) + radius + 2) keepOut(b, p, radius);
   }
   if (portShip(g)) { const pad = landingSite(g); if (pad) pushOut(p, berth(pad), 3.4 + radius); }
@@ -174,7 +183,7 @@ function lookAround(g: Game): void {
     if (b.built < 1 || m > 3.2) continue;
     // Some buildings have places to stand at, most of them inside. The others you just walk up to.
     const station = stationAt(b, p), makes = makesAt(b.kind).length > 0, order = station ? -1000 : makes ? m - 100 : m;
-    if (order > closest || (!station && (PLANS[b.kind]?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
+    if (order > closest || (!station && (planOf(b)?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
@@ -239,15 +248,15 @@ function runBase(g: Game, d: number): void {
   runPower(g, d, sunOf(g), working);
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
   runJobs(g, d, (b, id) => finishJob(g, b, id));
-  runUpgrades(g, d, b => { toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
+  runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   if (s.crew) runCrew(g, d);
   regrow(g, d);
 }
 
-/** A new rover, in the bay with its nose to the door, or outside when the bay is taken. */
+/** A new rover, in a free bay with its nose to the door, or outside when all are taken. */
 function newRover(g: Game, b: Building): RoverState {
-  const spots = [{ x: 0, z: PLANS.depot!.bay!.z }, ...[0, 1, 2, 3, 4, 5].flatMap(k => [{ x: -3 - k * 5, z: 10.5 }, { x: 3 + k * 5, z: 10.5 }])].map(p => fromPlan(b, p));
-  const free = spots.find(p => !rovers(g.s).some(r => distance(r, p) < 4.6) && !g.s.buildings.some(o => o !== b && distance(o, p) < radiusOf(o) + 2) && !g.deposits.some(o => hasOre(o) && distance(o, p) < 3)) ?? spots[1];
+  const spots = [...(planOf(b)?.bays ?? []), ...[0, 1, 2, 3, 4, 5].flatMap(k => [{ x: -3 - k * 5, z: 10.5 }, { x: 3 + k * 5, z: 10.5 }])].map(p => fromPlan(b, p));
+  const free = spots.find(p => !rovers(g.s).some(r => distance(r, p) < 4.6) && !g.s.buildings.some(o => o !== b && distance(o, p) < radiusOf(o) + 2) && !g.deposits.some(o => hasOre(o) && distance(o, p) < 3)) ?? spots[spots.length - 1];
   return { ...free, heading: b.angle, charge: 1, cargo: stock() };
 }
 
@@ -302,7 +311,10 @@ export function pressSecond(g: Game): void {
   if (g.paving) { g.paving = null; return; }
   if (s.inRover && r) {
     s.inRover = false;
-    s.x = r.x + cos(r.heading) * 2.4; s.z = r.z - sin(r.heading) * 2.4;
+    // Out on the side with the most room, so nobody ends up squeezed in between the rover and a wall.
+    const beside = (side: number, far: number): Point => ({ x: r.x + cos(r.heading) * side * far, z: r.z - sin(r.heading) * side * far });
+    const side = [1.2, 0.6].flatMap(room => [1, -1].map(k => ({ k, room }))).find(o => !blocked(g, beside(o.k, 2.25 + o.room), o.room, true))?.k ?? 1;
+    Object.assign(s, beside(side, 2.4));
     g.speed = 0;
     sound(g, 'exit');
     g.events.push({ type: 'zoom', inRover: false });

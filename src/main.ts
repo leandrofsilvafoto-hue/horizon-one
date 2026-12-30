@@ -16,7 +16,7 @@ import { resetCables, showCables } from './cables.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
-import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
+import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { showGuides } from './guides.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { LOOK, applyPageColours } from './look.ts';
@@ -25,7 +25,7 @@ import { setUpOffline } from './offline.ts';
 import { isChest } from './chests.ts';
 import { openStorage } from './storage.ts';
 import { el, show } from './page.ts';
-import { resetRoads, showRoadAim, showRoads } from './paths.ts';
+import { resetRoads, showRoads } from './paths.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
@@ -192,7 +192,6 @@ function frame(now: number): void {
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showRoads(g.s.roads, g.s.buildings);
-    showRoadAim(g.paving);
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());
@@ -239,6 +238,6 @@ async function boot(): Promise<void> {
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
   void setUpOffline(canSave);
-  Object.assign(window, { horizon: { get game() { return game; }, get fps() { return fps; } } }); // for tests and poking around
+  Object.assign(window, { horizon: { get game() { return game; }, get fps() { return fps; }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
 }
 void boot();

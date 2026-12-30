@@ -25,11 +25,11 @@ function note(g: Game, b: Building): string {
   return missing(u).every(k => g.s.stores[k] >= u.cost[k]! - (u.fed[k] ?? 0)) ? 'Ready to improve' : 'Needs materials';
 }
 
-export function openCenter(g: Game, c: Building, seen = c.id, again = false): void {
+export function openCenter(g: Game, c: Building, seen = c.id): void {
   const all = g.s.buildings.filter(b => b === c || topLevel(b.kind) > 1 && b.built >= 1).sort((a, b) => distance(a, c) - distance(b, c)), b = buildingById(g.s, seen) ?? c;
   const near = all.filter(o => distance(o, c) <= reachOf(c)), far = all.filter(o => !near.includes(o));
-  const show = (id: number, live = false) => openCenter(g, c, id, live);
-  if (!again) setStage(b.kind);
+  const show = (id: number) => openCenter(g, c, id);
+  setStage(b.kind, { level: upgradeOf(g, b)?.level ?? levelOf(b) }); // how it will look
   // Number the buildings of one kind, in the order they were built, so two of them can be told apart.
   const name = (o: Building) => { const same = g.s.buildings.filter(p => p.kind === o.kind); return BLD[o.kind].name + (same.length > 1 ? ` ${same.indexOf(o) + 1}` : ''); };
   const line = (o: Building) => { const text = note(g, o); return item(String(o.id), photo(thumbs[o.kind]), name(o) + marks(o), text, o === b, text === 'Ready to improve'); };
@@ -39,8 +39,8 @@ export function openCenter(g: Game, c: Building, seen = c.id, again = false): vo
     if (what === 'cable') { closeSheet(); return startCable(g, c.id); }
     if (what === 'see') return show(+which);
     if (what === 'feed') feed(g, b, which as ItemKind); else feedAll(g, b);
-    show(b.id, true);
-  }, undefined, undefined, () => show(b.id, true));
+    show(b.id);
+  }, undefined, undefined, () => show(b.id));
 }
 
 function page(g: Game, b: Building, name: string): string {

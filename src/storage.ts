@@ -2,7 +2,7 @@
 import { BLD, ITEMS, RES, TUNE, type ItemKind, type Stock } from './data.ts';
 import { chestOf, moveItem, type Other } from './chests.ts';
 import { bag, bagSize, canUnload, total, type Game } from './game.ts';
-import { PLANS } from './plans.ts';
+import { planOf } from './plans.ts';
 import { buildingById } from './power.ts';
 import { closeSheet, deck, gem, openSheet } from './sheets.ts';
 import { setStage } from './stage.ts';
@@ -18,7 +18,7 @@ function side(name: string, things: Readonly<Stock>, size: number | null, way: '
 export function openStorage(g: Game, id: number, station: string, from?: Other, again = false): void {
   const b = buildingById(g.s, id);
   if (!b) return closeSheet();
-  const name = PLANS[b.kind]!.stations.find(s => s.id === station)!.name, chest = chestOf(b, station), mine: Other = from ?? (total(bag(g)) ? 'bag' : 'stores'), carried = bag(g);
+  const name = planOf(b)!.stations.find(s => s.id === station)!.name, chest = chestOf(b, station), mine: Other = from ?? (total(bag(g)) ? 'bag' : 'stores'), carried = bag(g);
   if (!again) setStage(b.kind);
   const pick = (to: Other, text: string) => `<button data-id="${to}" aria-pressed="${mine === to}">${text}</button>`;
   const left = `<div class="pick">${pick('bag', 'Carrying')}${pick('stores', 'Base stores')}</div>`
