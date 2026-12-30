@@ -309,7 +309,7 @@ async function roadsAndLevels() {
   await page.evaluate(() => { const g = window.horizon.game; for (const k in g.s.stores) g.s.stores[k] = 100; g.deposits.forEach(d => { d.amount = 0; }); });
   const touch = await context.newCDPSession(page);
   const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });
-  const roads = async n => page.waitForFunction(n => window.horizon.game.s.roads.length === n, n, { timeout: 30000 });
+  const roads = async n => { await page.waitForFunction(n => window.horizon.game.s.roads.length === n, n, { timeout: 15000 }).catch(async () => { await shot(page, 'road-failed'); assert.fail(`expected ${n} roads: ${JSON.stringify(await page.evaluate(() => [window.horizon.game.s.roads, window.horizon.game.paving]))}`); }); };
   /** Draw from one place on the screen to another, or only touch one. */
   const draw = async (from, to = from) => { await finger('touchStart', from); await page.waitForTimeout(150); await finger('touchMove', to); await page.waitForTimeout(400); await finger('touchEnd'); };
   /** Where a place on the ground is on the screen. */
@@ -328,11 +328,14 @@ async function roadsAndLevels() {
   await draw([590, 440], [590, 620]);
   await roads(1);
   await page.tap('[data-road=straight]');
-  await draw(await seen('b', -1), [700, 660]);
+  await page.waitForTimeout(1500); // the camera follows the new end
+  const [end, middle] = [await seen('b', -1), await seen('c', -1)];
+  await draw(end, [end[0] + (end[0] - middle[0]) * 1.6, end[1] + (end[1] - middle[1]) * 1.6]); // straight on
   await roads(2);
   const laid = (await state(page)).roads;
   assert.ok(Math.hypot(laid[1].a.x - laid[0].b.x, laid[1].a.z - laid[0].b.z) < 0.01, 'the second piece carries on from the first');
   await page.tap('[data-road=remove]');
+  await page.waitForTimeout(1500); // the camera follows the new end
   await draw(await seen('c', -1));
   await roads(1);
   await page.tap('#doneRoad');

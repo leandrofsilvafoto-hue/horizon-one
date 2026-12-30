@@ -103,6 +103,7 @@
 
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
 #hud.laying :is(#topLeft, #vitals, #actions, #marker, #place) { display: none; }
+#hud.laying #toast { bottom: calc(126px + var(--bottom)); }
 #roadTools { position: absolute; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 96vw; }
 #roadTools p { margin: 0; font-size: 14px; text-shadow: var(--soft); text-align: center; }
 #roadTools div { display: flex; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 80%, transparent); }

@@ -1,11 +1,12 @@
 // Laying roads by hand: the camera hangs over the base, one finger draws a piece, and lifting it lays it.
 // With keys or a controller the cross in the middle does what the finger does.
 import { me, type Game } from './game.ts';
+import { onScreen } from './hud.ts';
 import { distance, type Point } from './maths.ts';
 import { el, show } from './page.ts';
 import { roadAt, roadLength, snapRoad, type Road } from './roads.ts';
 import { aimRoad, pressAction, takeUpRoad, undoRoad } from './simulation.ts';
-import { groundUnder, lookOver, slideOver } from './view.ts';
+import { groundUnder, hangOver, lookOver, slideOver } from './view.ts';
 
 type Tool = 'curve' | 'straight' | 'remove';
 let tool: Tool = 'curve', finger: Point | null = null, byKeys = false, doomed: Road | null = null;
@@ -31,7 +32,12 @@ export function drawRoad(g: Game, stage: 'start' | 'move' | 'end' | 'cancel', x:
   if (stage === 'cancel') { v.piece = null; v.problem = ''; finger = null; return; }
   if (v.from && finger && distance(finger, v.from.at) > 3) aimRoad(g, finger, tool === 'straight'); else if (v.from) { v.piece = null; v.problem = ''; }
   if (stage !== 'end') return;
-  if (v.piece) pressAction(g);
+  if (v.piece && !v.problem) {
+    // Bring the new end towards the middle when it is near the edge or the buttons, so there is room to draw on.
+    const end = v.piece.b, o = onScreen(end, 0);
+    pressAction(g);
+    if (Math.abs(o.x) > 0.6 || o.y > 0.55 || o.y < -0.3) hangOver(end);
+  } else if (v.piece) pressAction(g);
   v.piece = null; v.problem = '';
   finger = null;
 }
