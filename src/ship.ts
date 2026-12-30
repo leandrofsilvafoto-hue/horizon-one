@@ -1,7 +1,7 @@
 // The HELIX ship: a long white hull, a black glass nose, and four round engine pods on swept arms that swivel to land.
 // The nose points along +z. y = 0 is the ground when it stands on its legs.
 import * as T from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp } from './maths.ts';
@@ -258,6 +258,28 @@ function flameMaterial(): T.ShaderMaterial {
   });
 }
 
+/* ---------- Shadow ---------- */
+
+/** Plain shapes that cast the ship's shadow in place of the detailed ones, which would cost the iPad ten times as much for the same outline. They sit just under the armour and are never seen themselves. */
+const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function shadowOf(detailed: T.Group, shape: T.BufferGeometry): void {
+  for (const o of detailed.children) o.castShadow = false;
+  const mesh = new T.Mesh(shape, unseen);
+  mesh.castShadow = true;
+  detailed.add(mesh);
+}
+function hullOutline(): T.BufferGeometry {
+  const rings = Array.from({ length: 15 }, (_, i) => lerp(9.7, -9.2, i / 14)), turnsAround = Array.from({ length: 17 }, (_, i) => -PI + i / 16 * 2 * PI);
+  const arms = PODS.map(([x, y, z]) => {
+    const s = sign(x), run = abs(x) - 1.4, rise = y - ROOT;
+    return new T.BoxGeometry(Math.hypot(run, rise), 0.4, 2).rotateZ(s * Math.atan2(rise, run)).translate(s * (1.4 + run / 2), ROOT + rise / 2, z + 0.4).toNonIndexed();
+  });
+  const parts = [sheet(rings.map(z => turnsAround.map(a => skin(z, a))), true), ...arms];
+  for (const g of parts) g.deleteAttribute('uv');
+  return mergeGeometries(parts);
+}
+const podOutline = () => new T.LatheGeometry([[0, -2.6], [0.78, -2.6], [0.55, -1.95], [0.95, -1.2], [1.05, -1.1], [1.05, 1.9], [0.9, 2.1], [0, 1.5]].map(([r, y]) => new T.Vector2(r, y)), 18).rotateX(PI / 2);
+
 /* ---------- The whole ship ---------- */
 
 export type Ship = {
@@ -278,6 +300,7 @@ export function makeShip(accent: string, number = '01'): Ship {
     to.add(mesh);
     flames.push({ mesh, material, radius, long, lift });
   };
+  shadowOf(body, hullOutline());
   group.add(body);
   for (const s of [1, -1] as const) {
     group.add(lettering('HELIX', s, 5, 2.1, 1.08, 1.5), lettering(number, s, -4.9, 1.7, 1.12, 1.62));
@@ -286,6 +309,7 @@ export function makeShip(accent: string, number = '01'): Ship {
   const shapes = { 1: model(booster(1, accent)), '-1': model(booster(-1, accent)) };
   const pods = PODS.map(([x, y, z], i) => {
     const pod = meshes(shapes[x > 0 ? 1 : -1]);
+    shadowOf(pod, podOutline());
     pod.position.set(x, y, z);
     pod.scale.setScalar(i < 2 ? 1 : 0.86);
     flame(pod, 0, 0, -2.6, 0.7, 9, true);
