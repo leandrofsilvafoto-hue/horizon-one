@@ -381,7 +381,7 @@ export function buildProblem(g: Game, kind: BuildingKind): string {
   const { one, needs } = BLD[kind], c = center(g);
   if (one && findBuilding(g, kind)) return 'You have one';
   if (kind === 'collector' && !spotsFor(kind).some(o => isFree(g, o))) return 'Find a thermal field or a frozen spring first';
-  if (kind === 'rig' && !seams.some(o => isFree(g, o))) return g.s.upgrades.scanner ? 'Find an underground deposit first' : 'Make a ground scanner first';
+  if (kind === 'rig' && !seams.some(o => isFree(g, o))) return g.s.upgrades.scanner ? 'Find an underground deposit first' : 'Make the deep scan upgrade first';
   return needs && (!c || levelOf(c) < needs) ? `Needs a level ${needs} command center` : '';
 }
 export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !buildProblem(g, kind);

@@ -34,7 +34,7 @@ test('only the ground scanner sees them, and a rig needs one', () => {
   Object.assign(g.s, { x: o.x + 10, z: o.z });
   scan(g);
   assert.ok(!g.found.has(o.id));
-  assert.match(buildProblem(g, 'rig'), /ground scanner/);
+  assert.match(buildProblem(g, 'rig'), /deep scan upgrade/);
   g.s.upgrades.scanner = true;
   g.pulse = null;
   scan(g);

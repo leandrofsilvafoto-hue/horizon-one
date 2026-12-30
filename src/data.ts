@@ -124,7 +124,7 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
   drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mines twice as fast by hand, and cuts lithium.', cost: { ironBar: 4, copper: 4 }, time: 25 },
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { ironBar: 5 }, time: 20 },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 4, glass: 2 }, time: 25 },
-  scanner: { at: 'workshop', name: 'Ground scanner', text: 'Your scan also looks under the ground, for large deposits that only a mining rig can reach.', cost: { ironBar: 4, glass: 2, circuit: 2 }, time: 30 },
+  scanner: { at: 'workshop', name: 'Deep scan upgrade', text: 'Improves the scanner you already have. Scan then also looks under the ground, for large deposits that only a mining rig can reach.', cost: { ironBar: 4, glass: 2, circuit: 2 }, time: 30 },
   rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 10, glass: 4, powerCell: 1 }, time: 60 },
   arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time. Lithium too.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 6, circuit: 4, powerCell: 4 }, time: 60, needs: 'arm', level: 2 },
