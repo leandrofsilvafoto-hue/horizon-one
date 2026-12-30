@@ -11,7 +11,7 @@ import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
 import { groundScan } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
-import { NOISE, centreSky, farGiant, nebulaMap, scene } from './world.ts';
+import { NOISE, centreSky, farGiant, filmLamp, nebulaMap, scene } from './world.ts';
 
 const { sin, cos } = Math;
 const F = LOOK.film, SIZE = 2000; // the planet's radius here
@@ -285,6 +285,7 @@ function onGround(g: Game, t: number): void {
     ship.updateMatrixWorld();
     ship.localToWorld(eye.set(lerp(9.5, 8, k), lerp(-0.4, 0.5, k), lerp(9.5, 12.5, k)));
     ship.localToWorld(aim.set(0.6, lerp(2.7, 1.9, k), lerp(2.2, 2.8, k)));
+    filmLamp(ship.localToWorld(middle.set(6.5, -1.5, 8)), F.workLight, F.rim);
     shake(t, 0.035);
     shoot(44);
     centreSky(camera.position);

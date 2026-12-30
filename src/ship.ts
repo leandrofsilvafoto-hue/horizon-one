@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
-import { around, as, ball, box, hoop, lit, meshes, model, part, pipe, tube, turned, type Finish, type Part, type Spot } from './models.ts';
+import { around, as, ball, box, hoop, lit, meshes, model, part, tube, turned, type Finish, type Part, type Spot } from './models.ts';
 import { ARMOUR, armour, lifted, roundBody, sheet, through, wing, type Edge, type Rib } from './surface.ts';
 
 const { sin, abs, sign, max, min, PI } = Math;
@@ -60,6 +60,8 @@ const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const block = (w: number, h: number, d: number, colour: string, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Part => as(GEAR, part(new T.BoxGeometry(w, h, d), [colour, x, y, z, rx, ry, rz]));
 const ringOf = (radius: number, thick: number, colour: string, x: number, y: number, z: number): Part => part(new T.TorusGeometry(radius, thick, 6, 30), [colour, x, y, z]);
 
+/** A thin pipe through some points. The ship has over a hundred, so each is kept to few faces. */
+const rod = (thick: number, colour: string, ...points: Spot[]): Part => part(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p))), points.length * 2, thick, 5), [colour]);
 /** Machinery scattered over a patch of hull, some of it deep and some close to the surface. */
 function gear(z0: number, z1: number, a0: number, a1: number, count: number, deep = 0.14): Part[] {
   return Array.from({ length: count }, () => {
@@ -72,8 +74,8 @@ function gear(z0: number, z1: number, a0: number, a1: number, count: number, dee
 function bay(s: 1 | -1, z0: number, z1: number, a0: number, a1: number, accent: string): Part[] {
   const at = (z: number, v: number, lift: number) => skin(z, s * lerp(a0, a1, v), lift), ribs = Math.round((z0 - z1) / 0.62);
   return [
-    ...Array.from({ length: ribs }, (_, i) => pipe(0.045, C.frame, at(lerp(z0, z1, (i + 0.5) / ribs), 0, -0.06), at(lerp(z0, z1, (i + 0.5) / ribs), 0.5, -0.03), at(lerp(z0, z1, (i + 0.5) / ribs), 1, -0.06))),
-    pipe(0.05, C.metal, at(z0, 0.2, -0.1), at((z0 + z1) / 2, 0.24, -0.08), at(z1, 0.2, -0.1)), pipe(0.03, accent, at(z0, 0.34, -0.1), at((z0 + z1) / 2, 0.3, -0.07), at(z1, 0.36, -0.1)), pipe(0.06, GREY, at(z0, 0.82, -0.1), at((z0 + z1) / 2, 0.8, -0.08), at(z1, 0.82, -0.1)),
+    ...Array.from({ length: ribs }, (_, i) => rod(0.045, C.frame, at(lerp(z0, z1, (i + 0.5) / ribs), 0, -0.06), at(lerp(z0, z1, (i + 0.5) / ribs), 0.5, -0.03), at(lerp(z0, z1, (i + 0.5) / ribs), 1, -0.06))),
+    rod(0.05, C.metal, at(z0, 0.2, -0.1), at((z0 + z1) / 2, 0.24, -0.08), at(z1, 0.2, -0.1)), rod(0.03, accent, at(z0, 0.34, -0.1), at((z0 + z1) / 2, 0.3, -0.07), at(z1, 0.36, -0.1)), rod(0.06, GREY, at(z0, 0.82, -0.1), at((z0 + z1) / 2, 0.8, -0.08), at(z1, 0.82, -0.1)),
     ...[0.3, 0.72].map(k => { const [x, y, z] = at(lerp(z0, z1, k), 0.56, -0.1); return tube(0.15, 0.15, (z0 - z1) * 0.26, 14, k < 0.5 ? WHITE : C.metal, x, y, z, PI / 2); }),
     ...gear(z0 - 0.1, z1 + 0.1, s * a0, s * a1, Math.round((z0 - z1) * 14)),
     ...[0.12, 0.52, 0.9].map(k => { const [x, y, z] = at(lerp(z0, z1, k), 0.06, -0.02); return lit(box(0.04, 0.04, 0.16, C.window, x, y, z), 5); }),
@@ -117,7 +119,7 @@ function hull(accent: string): Part[] {
   // The spine: an open trench with tanks, straps, a hatch, a sensor and masts.
   const top = (z: number, lift = 0) => skin(z, 0, lift)[1];
   p.push(
-    ...gear(4.6, 2.9, -0.15, 0.15, 14, 0.1), ...gear(1.2, -1, -0.16, 0.16, 26, 0.1), ...gear(-4.2, -8.6, -0.16, 0.16, 44, 0.1), ...[-0.11, 0.11].map(a => pipe(0.035, C.metal, skin(4.7, a, 0), skin(-2, a, 0), skin(-8.6, a, 0))),
+    ...gear(4.6, 2.9, -0.15, 0.15, 14, 0.1), ...gear(1.2, -1, -0.16, 0.16, 26, 0.1), ...gear(-4.2, -8.6, -0.16, 0.16, 44, 0.1), ...[-0.11, 0.11].map(a => rod(0.035, C.metal, skin(4.7, a, 0), skin(-2, a, 0), skin(-8.6, a, 0))),
     tube(0.5, 0.56, 0.16, 32, PALE, 0, top(2, 0.06), 2), hoop(0.4, 0.03, accent, 0, top(2, 0.15), 2), as(GEAR, box(0.46, 0.05, 0.1, C.dark, 0, top(2, 0.16), 2)),
     ...[-0.26, 0.26].map(x => turned([[0, -1.3], [0.16, -1.3], [0.23, -1.2], [0.23, 1.2], [0.16, 1.3], [0, 1.3]], 18, x > 0 ? WHITE : GREY, x, top(-2.6, 0.12), -2.6, PI / 2)), ...[-3.5, -2.6, -1.7].map(z => as(GEAR, box(1.08, 0.1, 0.1, C.dark, 0, top(z, 0.32), z))),
     as(GEAR, box(0.5, 0.34, 0.8, C.frame, 0, top(-6.2, 0.14), -6.2)), as(ARMOUR, box(0.56, 0.1, 0.5, WHITE, 0, top(-6.2, 0.36), -6.1)), tube(0.02, 0.045, 1.7, 8, C.metal, 0.16, top(-6.4, 1.1), -6.5), tube(0.012, 0.025, 1.1, 8, C.metal, -0.16, top(-6.4, 0.8), -6.2), lit(ball(0.05, C.signal, 0.16, top(-6.4, 1.97), -6.5), 7),
@@ -130,13 +132,13 @@ function hull(accent: string): Part[] {
     const rib = ribs(at), s = sign(at[0]), above = (t: number, z: number, up: number): Spot => { const r = rib(t); return [r.x, r.y + r.thick / 2 + up, r.z + z * r.chord]; };
     const cover = (from: number, to: number, front: number, back: number, colour: string, finish = ARMOUR) => wing(t => { const r = rib(t); return { ...r, z: r.z + (front + back) / 2 * r.chord, chord: (front - back) * r.chord, thick: r.thick + 0.1 }; }, from, to, 3, colour, finish);
     return [wing(rib, 0, 1, 8, C.dark, GEAR), cover(0.12, 0.5, 0.5, 0.06, WHITE), cover(0.52, 0.86, 0.47, 0.06, PALE), cover(0.12, 0.62, -0.1, -0.48, WHITE), cover(0.64, 0.86, -0.1, -0.44, GREY), cover(0.885, 0.93, 0.44, -0.44, accent, STRIPE),
-      pipe(0.045, C.metal, above(0.1, -0.01, 0.02), above(0.5, -0.01, 0.02), above(0.97, -0.01, 0.02)), as(GEAR, tube(0.42, 0.42, 0.4, 20, C.frame, s * (abs(at[0]) - 0.95), at[1], at[2], 0, 0, PI / 2))];
+      rod(0.045, C.metal, above(0.1, -0.01, 0.02), above(0.5, -0.01, 0.02), above(0.97, -0.01, 0.02)), as(GEAR, tube(0.42, 0.42, 0.4, 20, C.frame, s * (abs(at[0]) - 0.95), at[1], at[2], 0, 0, PI / 2))];
   }));
   // Two fixed engines at the tail.
   p.push(...both(s => bell(s * 0.5, MIDDLE + 0.42, -9, 0.46)));
   // The door on the left side, with a lit frame.
   const [x, y] = skin(2, 1.38);
-  p.push(as([0, 0.8, 0, 0], box(0.1, 1.5, 1.6, C.dark, x - 0.22, y - 0.2, 2)), ...[2.96, 1.04].map(z => pipe(0.045, C.metal, skin(z, 1.05, -0.06), skin(z, 1.45, -0.04), skin(z, 1.85, -0.06))), lit(box(0.06, 1.1, 1.1, C.window, x - 0.17, y - 0.12, 2), 0.7), lit(box(0.08, 0.06, 1.5, C.window, x - 0.1, y + 0.5, 2), 4.5));
+  p.push(as([0, 0.8, 0, 0], box(0.1, 1.5, 1.6, C.dark, x - 0.22, y - 0.2, 2)), ...[2.96, 1.04].map(z => rod(0.045, C.metal, skin(z, 1.05, -0.06), skin(z, 1.45, -0.04), skin(z, 1.85, -0.06))), lit(box(0.06, 1.1, 1.1, C.window, x - 0.17, y - 0.12, 2), 0.7), lit(box(0.08, 0.06, 1.5, C.window, x - 0.1, y + 0.5, 2), 4.5));
   return p;
 }
 
@@ -151,7 +153,7 @@ const POD = [[2.3, 1.06], [1.7, 1.2], [0.7, 1.24], [-0.2, 1.16], [-1.2, 0.98], [
 const podSkin = roundBody(POD);
 /** A side booster, centred on its hinge, blowing backwards along -z. An armoured cowl in front, a dark collar, and bare engine behind. */
 function booster(side: 1 | -1, accent: string): Part[] {
-  const lie = (points: [number, number][], colour: string, finish?: Finish) => { const p = turned([...points].reverse(), 40, colour, 0, 0, 0, PI / 2); return finish ? as(finish, p) : p; };
+  const lie = (points: [number, number][], colour: string, finish?: Finish) => { const p = turned([...points].reverse(), 32, colour, 0, 0, 0, PI / 2); return finish ? as(finish, p) : p; };
   const turn = 2 * PI / 6, cowl = (i: number, z0: number, z1: number, colour: string, lift = 0.05) => armour(podSkin, z0, z1, (i + 0.01) * turn, (i + 0.99) * turn, colour, { lift, deep: 0.1, corner: 0.05 });
   const p: Part[] = [
     lie([[0, 1.5], [0.4, 1.5], [0.76, 1.3], [1.1, 1.2], [1.12, 0.1], [0.86, -0.1], [0.72, -1.5], [0.66, -2.05], [0, -2.05]], C.dark, GEAR),
@@ -162,7 +164,7 @@ function booster(side: 1 | -1, accent: string): Part[] {
     lie([[1.05, 0.62], [1.265, 0.62], [1.265, 0.5], [1.05, 0.5]], accent, STRIPE), lie([[1.05, 0.48], [1.235, 0.48], [1.2, 0.02], [1.05, 0.02]], C.solarCell, GLOSS),
     // Bare engine: tanks, pipes and brackets around the core, two rings to hold them, and the nozzle.
     ...around(9, (a, x, z, i) => [i % 3 ? tube(0.13, 0.13, 1, 12, i % 3 === 1 ? C.metal : GREY, x * 0.93, z * 0.93, -0.62, PI / 2) : as(GEAR, box(0.34, 0.2, 0.9, C.frame, x * 0.92, z * 0.92, -0.6, 0, 0, -a))]),
-    ...around(9, (a, x, z, i) => [pipe(0.035, i % 3 ? C.metal : accent, [x * 1.08, z * 1.08, 0], [x * 1.06, z * 1.06, -0.7], [x * 0.84, z * 0.84, -1.4], [x * 0.74, z * 0.74, -1.95])], 0.35),
+    ...around(9, (a, x, z, i) => [rod(0.035, i % 3 ? C.metal : accent, [x * 1.08, z * 1.08, 0], [x * 1.06, z * 1.06, -0.7], [x * 0.84, z * 0.84, -1.4], [x * 0.74, z * 0.74, -1.95])], 0.35),
     ...around(14, (a, x, z, i) => [block(0.12, 0.1, 0.22 + (i * 7 % 4) * 0.08, i % 2 ? C.frame : C.metal, x * 0.8, z * 0.8, -1.5 + (i * 5 % 3) * 0.12, 0, 0, -a)], 0.1),
     ringOf(1.02, 0.04, C.frame, 0, 0, -0.28), ringOf(1, 0.04, C.frame, 0, 0, -1), ringOf(0.8, 0.05, C.metal, 0, 0, -1.8),
     ...bell(0, 0, -1.95, 0.76),
@@ -196,12 +198,12 @@ const upperLeg = (k: number): Part[] => [
   as(GEAR, tube(0.17, 0.17, 0.62, 16, C.frame, 0, 0, 0, 0, 0, PI / 2)), as(GEAR, tube(0.15, 0.13, 1.35, 16, C.dark, 0, -0.68, 0)), as(GEAR, tube(0.18, 0.18, 0.1, 16, C.metal, 0, -1.33, 0)), as(GEAR, tube(0.18, 0.18, 0.08, 16, C.frame, 0, -0.72, 0)),
   as(ARMOUR, box(0.3, 0.9, 0.07, WHITE, 0, -0.62, k * 0.17)), as(ARMOUR, box(0.22, 0.24, 0.06, PALE, 0, -1.18, k * 0.16)), ...[-0.18, 0.18].map(x => as(ARMOUR, box(0.05, 0.8, 0.26, PALE, x, -0.56, 0.02 * k))),
   // The brace runs back up into the well, with a ram beside it.
-  ...[-0.1, 0.1].map(x => as(GEAR, pipe(0.045, C.frame, [x, -1.02, -k * 0.12], [x, -0.5, -k * 0.62], [x, 0.02, -k * 1.1]))), as([0.9, 0.22, 0, 0], pipe(0.05, C.metal, [0, -0.72, -k * 0.14], [0, -0.38, -k * 0.42], [0, -0.05, -k * 0.7])), as(GEAR, box(0.3, 0.12, 0.12, C.dark, 0, -0.5, -k * 0.62)),
-  ...[-0.13, 0.13].map(x => pipe(0.02, C.dark, [x, -0.1, k * 0.1], [x * 1.5, -0.7, -k * 0.12], [x, -1.35, -k * 0.1]))];
+  ...[-0.1, 0.1].map(x => as(GEAR, rod(0.045, C.frame, [x, -1.02, -k * 0.12], [x, -0.5, -k * 0.62], [x, 0.02, -k * 1.1]))), as([0.9, 0.22, 0, 0], rod(0.05, C.metal, [0, -0.72, -k * 0.14], [0, -0.38, -k * 0.42], [0, -0.05, -k * 0.7])), as(GEAR, box(0.3, 0.12, 0.12, C.dark, 0, -0.5, -k * 0.62)),
+  ...[-0.13, 0.13].map(x => rod(0.02, C.dark, [x, -0.1, k * 0.1], [x * 1.5, -0.7, -k * 0.12], [x, -1.35, -k * 0.1]))];
 /** The lower half slides out of the upper one: a bright piston, a scissor link behind it, and the ankle. */
 const lowerLeg = (k: number, long: number): Part[] => [
   as([0.95, 0.16, 0, 0], tube(0.095, 0.095, long, 18, C.metal, 0, -long / 2, 0)), as(GEAR, tube(0.14, 0.12, 0.22, 16, C.frame, 0, -long + 0.12, 0)), as(GEAR, tube(0.1, 0.1, 0.44, 14, C.metal, 0, -long, 0, 0, 0, PI / 2)),
-  ...[-0.08, 0.08].map(x => as(GEAR, pipe(0.03, C.frame, [x, -long + 0.12, -k * 0.1], [x, -long + 0.42, -k * 0.36], [x, -long + 0.76, -k * 0.12])))];
+  ...[-0.08, 0.08].map(x => as(GEAR, rod(0.03, C.frame, [x, -long + 0.12, -k * 0.1], [x, -long + 0.42, -k * 0.36], [x, -long + 0.76, -k * 0.12])))];
 const FOOT = 0.26; // from the ankle down to the ground
 /** A broad pad with four toes, so it doesn't sink into dust. */
 const foot = (): Part[] => [

@@ -189,6 +189,12 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
 scene.add(fill, sun, sun.target, lamp, torch, torch.target);
 let torchOn = false, torchPower = 1;
+/** Borrow the lamp for a film shot. It goes back to its own place on the next frame. */
+export function filmLamp(at: T.Vector3, strength: number, colour: string): void {
+  lamp.position.copy(at);
+  lamp.intensity = strength;
+  lamp.color.set(colour);
+}
 /** Point the helmet lamp, or the rover's headlights. */
 export function aimTorch(at: T.Vector3, heading: number, rover: boolean, on: boolean): void {
   const x = sin(heading), z = cos(heading), ahead = rover ? 3.3 : 0.4, reach = rover ? 26 : 13;
@@ -386,6 +392,7 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   fill.intensity = lerp(L.fillStrength[0], L.fillStrength[1], day);
   scene.environmentIntensity = lerp(L.reflections[0], L.reflections[1], day);
   lamp.intensity = (1 - day) * L.lampStrength;
+  lamp.color.set(L.lamp);
   lamp.position.set(centre.x, centre.y + 4, centre.z);
   torch.intensity = torchOn ? lerp(L.torchStrength[0], L.torchStrength[1], day) * torchPower : 0;
   poolMaterial.opacity = lerp(0.2, 0.02, day);
