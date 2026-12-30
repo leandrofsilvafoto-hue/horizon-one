@@ -3,12 +3,13 @@ import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
 import { findBuilding, hasOre, type Game } from './game.ts';
 import { LOOK } from './look.ts';
-import { clamp, distance, lerp, turn } from './maths.ts';
+import { clamp, distance, lerp, smooth, turn } from './maths.ts';
 import { discard, makeMan, makeRover, meshes, wreckModel, type ManMesh, type RoverMesh } from './models.ts';
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
 import type { CorpId } from './data.ts';
+import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, abs, atan2 } = Math;
@@ -83,6 +84,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   if (landing) { if (filmTime >= FILM.sky) comeDown(ship, 0, groundAt(0, 0), 0, g.ship.heading, filmTime - FILM.touchdown, d); }
   else {
     settleShip(g.ship.heading);
+    glare.visible = false;
     rampOut = Math.max(0, rampOut - d * 0.5); // the ramp folds away once the commander is out
     ship.pose({ ...LANDED, ramp: rampOut });
     if (scenePlaying?.kind === 'crew' && crewShip && pad) {
@@ -92,6 +94,12 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   }
 }
 
+/** Engine light on the ground while a ship comes down. */
+const glare = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: softSpot, color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(2), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+glare.renderOrder = 1;
+glare.visible = false;
+scene.add(glare);
+
 /** Put a ship somewhere on its way down. t is seconds from touchdown. */
 function comeDown(o: Ship, x: number, ground: number, z: number, heading: number, t: number, d: number): void {
   const at = descent(t);
@@ -99,7 +107,12 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   o.group.rotation.set(-at.pitch, heading, 0);
   o.pose({ ...at, time: t + 50 });
   if (o === ship) rampOut = at.ramp;
-  if (!d || at.height > 22 || at.lift < 0.05) return;
+  const shine = at.lift * at.boosters * smooth(38, 3, at.height);
+  glare.visible = shine > 0.01;
+  glare.material.opacity = shine;
+  glare.scale.setScalar(22 + at.height * 0.9);
+  glare.position.set(x - sin(heading) * 3, ground + 0.12, z - cos(heading) * 3);
+  if (!d || at.height > 26 || at.lift < 0.05) return;
   // Dust rolls out from under the engines.
   const a = Math.random() * 6.28, far = 3 + Math.random() * 5;
   kickDust(x + sin(a) * far, ground + 0.4, z + cos(a) * far, 2, 7 + 9 * at.lift, 3.6 * (1 - at.height / 30));

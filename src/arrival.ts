@@ -40,7 +40,7 @@ function paintPlanet(): void {
         vec3 d = normalize(p);
         float plains = smoothstep(.44, .6, cloud(d * 1.7 + 4.)), rough = cloud(d * 7.) - .5;
         vec2 c = craters(d, 2.6, .5) * .8 + craters(d, 6., .6) + craters(d, 14., .65) + craters(d, 32., .7) + craters(d, 70., .75);
-        gl_FragColor = vec4(c.x * mix(1., .55, plains) + rough * .035 + cloud(d * 30.) * .006, (.62 - .27 * plains) * (.85 + rough * .5) + c.y * .35, 0., 1.);
+        gl_FragColor = vec4(c.x * mix(1., .55, plains) + rough * .035 + cloud(d * 30.) * .006, (.58 - .17 * plains) * (.85 + rough * .5) + c.y * .35, 0., 1.);
       }`,
   })), room = new T.Scene();
   room.add(ball);
@@ -70,7 +70,7 @@ function makePlanet(): T.Mesh {
         float sun = dot(face, sunWay), high = dot(out3, sunWay), lit = max(sun, 0.) * smoothstep(-.06, .12, high);
         vec3 c = tint * here.g * mix(1., .55 + .9 * fine.b, .4 + .5 * close) * mix(1., .5 + finer.b, close) * (lit * 2.3 + .014);
         float edge = pow(1. - max(dot(out3, see), 0.), 3.);
-        gl_FragColor = vec4(mix(c, air * (smoothstep(-.2, .5, high) * .8 + .01), edge * .75), 1.);
+        gl_FragColor = vec4(mix(c, air * (smoothstep(-.2, .5, high) * .8 + .01), edge * .6), 1.);
       }`,
   }));
   const shell = new T.Mesh(new T.SphereGeometry(SIZE * 1.022, 120, 80), new T.ShaderMaterial({
@@ -98,9 +98,9 @@ function makeFire(): T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
         const vec3 flow = vec3(0., -.5, .866);
         vec3 around = q - flow * dot(q, flow), way = around / max(length(around), .001);
         float ahead = max(dot(q, flow), 0.), facing = abs(dot(normalize(n), normalize(see))), rim = pow(1. - facing, 1.4) * smoothstep(.02, .42, facing) * 2.;
-        float licks = cloud(way * 5. + vec3(0., 0., back * 3. - time * 5.)) * 1.5 + soft(way * 17. + vec3(0., back * 5. - time * 14., 0.)) * .5 - .55;
-        float front = pow(ahead, 2.4) * (.1 + .75 * rim) * (.7 + .5 * licks), tail = pow(max(licks, 0.), 1.4) * (1. - smoothstep(.25, .98, back)) * (.2 + rim) * smoothstep(0., .3, facing);
-        float power = (front + tail * .9) * heat;
+        float licks = cloud(way * 5. + vec3(0., 0., back * 3. - time * 5.)) * 1.5 + soft(way * 17. + vec3(0., back * 5. - time * 14., 0.)) * .5 - .55; licks = mix(licks, .45, smoothstep(.55, .95, ahead));
+        float front = pow(ahead, 2.4) * (.1 + .75 * rim) * (.7 + .5 * licks), tail = pow(max(licks, 0.), 1.4) * (1. - smoothstep(.1, .8, back)) * (.2 + rim) * smoothstep(0., .3, facing);
+        float power = (front + tail * 1.1) * heat * (gl_FrontFacing ? .4 : 1.1); // most of it burns behind the ship, so the hull stays clear
         vec3 c = mix(edge, warm, smoothstep(.05, .5, power)); c = mix(c, hot, smoothstep(.45, 1.1, power));
         gl_FragColor = vec4(c * power * 3.2, 1.);
       }`,

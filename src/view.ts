@@ -63,7 +63,7 @@ export function aimTitleCamera(cover: boolean): void {
 }
 
 export function aimGameCamera(g: Game, d: number): void {
-  const watching = g.cutscene && g.cutscene.kind !== 'blackout', r = g.s.rover;
+  const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   const far = watching ? 34 : clearDistance(g, look.zoom);
   centre.lerp(focus, watching ? 1 : min(1, d * 12));

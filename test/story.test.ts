@@ -1,3 +1,4 @@
+import { CREW_FILM, FILM } from '../src/flight.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CORPS, type CorpId } from '../src/data.ts';
@@ -9,7 +10,7 @@ import { Bot } from './bot.ts';
 for (const corp of Object.keys(CORPS) as CorpId[]) {
   test(`the whole story can be played with ${CORPS[corp].name}, from landing to Horizon Zero`, () => {
     const bot = new Bot(makeGame(newState(corp)));
-    bot.wait(7);
+    bot.wait(FILM.end + 1);
     bot.gather({ iron: 4 });
     bot.goHome();
     bot.build('solar');
@@ -25,7 +26,7 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.gather({ iron: 30, silica: 15, titan: 12 });
     bot.reload();
     bot.build('pad');
-    bot.wait(9);
+    bot.wait(CREW_FILM.end + 2);
     assert.equal(bot.g.s.crew, 4);
     assert.equal(STEPS[bot.g.s.step].title, 'Find the signal');
     bot.board();

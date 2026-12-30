@@ -61,6 +61,7 @@ async function newGame() {
   await page.tap('[data-id=begin]');
   await page.waitForTimeout(1500);
   await shot(page, '3-landing');
+  await page.tap('#skip');
   await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
   const touch = await context.newCDPSession(page);
   const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y, id]) => ({ x, y, id })) });
