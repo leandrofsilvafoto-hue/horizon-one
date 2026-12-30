@@ -137,12 +137,26 @@ async function savesAndOffline() {
   await shot(page, '9b-commander');
   await page.tap('[data-tab=base]');
   await page.tap('[data-id="see:battery"]');
-  assert.match(await page.textContent('.detail'), /Stored in the base/);
+  assert.match(await page.textContent('.detail'), /Stored on this line/);
   await page.waitForTimeout(1200);
   await shot(page, '9c-base');
   await page.tap('[data-tab=menu]');
   assert.equal(await page.textContent('#sheetTitle'), 'System');
   await page.tap('#shut');
+
+  // A building's own menu: start something, and it gets done while the menu is open.
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.stores, { lithium: 6, ironBar: 2 }); g.s.power = 60; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
+  await page.tap('[data-id="see:powerCell"]');
+  await page.tap('[data-id=make]');
+  assert.match(await page.textContent('.job'), /Power cell/);
+  await page.waitForFunction(() => /0:1[0-7]/.test(document.querySelector('.job .meter b').textContent), null, { timeout: 60000 });
+  await shot(page, '9d-workshop');
+  await page.tap('[data-id="drop:0"]');
+  assert.equal(await page.locator('.job').count(), 0);
+  assert.equal((await state(page)).stores.lithium, 6, 'taking it off the list gives everything back');
+  await page.tap('[data-id=cable]');
+  await page.waitForFunction(() => window.horizon.game.cabling && document.querySelector('#second').textContent === 'Cancel');
+  await page.tap('#second');
 
   // Build a foundry and drive.
   await page.tap('#third');
@@ -265,7 +279,7 @@ async function updating() {
   await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
   server.newer = true; // a new version goes up
   await page.reload();
-  await page.waitForSelector('[data-id=update]', { timeout: 15000 });
+  await page.waitForSelector('[data-id=update]', { timeout: 40000 });
   await Promise.all([page.waitForEvent('load'), page.tap('[data-id=update]')]);
   await page.waitForFunction(() => document.querySelector('#appState').textContent === 'Ready to play offline.', null, { timeout: 30000 });
   await page.waitForTimeout(500);

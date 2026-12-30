@@ -119,7 +119,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
   return `<h3>${m.name}</h3><p>${m.text}</p>` + (done ? '' : costList(g, m.takes))
-    + facts(['Takes', clock(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['Makes', `${n} ${RES[k].name.toLowerCase()}`], ['In the stores', String(g.s.stores[k])]]))
+    + facts(['Takes', clock(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['In the stores', String(g.s.stores[k])]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`);
 }
 
@@ -129,7 +129,7 @@ function jobs(g: Game, b: Building): string {
   if (!b.jobs.length) return '';
   return `<h4>Work list, ${b.jobs.length} of ${TUNE.queue}</h4>` + b.jobs.map((j, i) => {
     const m = making(j.make), on = j === job;
-    return `<div class="job">${meter(m.name, on ? problem ? 'Stopped' : clock(ceil(j.left)) : j.paid ? 'Next' : 'Needs materials', on ? 1 - j.left / m.time : 0)}`
+    return `<div class="job">${meter(m.name, on ? problem ? 'Stopped' : clock(ceil(j.left)) : j.paid ? 'Next' : 'Waiting', on ? 1 - j.left / m.time : 0)}`
       + (m.once ? '' : `<button data-id="loop:${i}" aria-pressed="${j.again}" aria-label="Keep making it"><i data-is="Repeat"></i></button>`) + `<button data-id="drop:${i}" aria-label="Take off the list"><i data-is="Cancel"></i></button></div>`;
   }).join('');
 }
