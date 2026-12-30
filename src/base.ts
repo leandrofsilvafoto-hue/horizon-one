@@ -1,16 +1,17 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
-import { BLD, BUILDINGS, DAY, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type ItemKind, type UpgradeId } from './data.ts';
+import { BLD, BUILDINGS, DAY, GAIN, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type ItemKind, type UpgradeId } from './data.ts';
 import { canBreathe, countOnline, sunHeight, type Game } from './game.ts';
 import { clock } from './hud.ts';
 import { cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
+import { upgradeOf } from './levels.ts';
 import { clamp, distance } from './maths.ts';
-import { buildingById, cablesOf, gridOf, whyOff, type Grid } from './power.ts';
+import { bankSize, buildingById, cablesOf, gridOf, makes, powerList, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, openSheet, photo, portrait, wire } from './sheets.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
-import { SHIP, type Building, type MakeId } from './state.ts';
+import { SHIP, levelOf, type Building, type MakeId } from './state.ts';
 import { thumbs } from './thumbs.ts';
 
 const { round, abs, ceil } = Math;
@@ -29,15 +30,20 @@ function sunCurve(g: Game): string {
   return `<svg class="curve" viewBox="0 0 200 92" preserveAspectRatio="none" role="img" aria-label="Sunlight through one day"><path class="under" d="M${line}L200 92H0Z"/><path d="M${line}"/><path class="now" d="M${now} 0V92"/></svg><div class="times"><span>Sunrise</span><span>Sunset</span><span>Sunrise</span></div>`;
 }
 
+/** What the buildings of one kind make on a line. */
+const made = (g: Game, kind: BuildingKind, n: number, l: Grid, sun: number) => g.s.buildings.filter(b => b.kind === kind && b.built >= 1 && l.ids.includes(b.id)).slice(0, n).reduce((sum, b) => sum + makes(b, sun), 0);
+/** Where the power on a line comes from and where it goes. */
+const users = (g: Game, l: Grid) => '<h4>On this line now</h4>' + facts(...powerList(g, l.ids[0] ?? SHIP, sunShare(g.s.time)).map((u): [string, string] => [u.count > 1 ? `${u.name}, ${u.count} of them` : u.name, signed(u.amount)]));
+
 /** What each building has to say, for n of them on one power line. A new kind of building needs an entry here. */
 const PAGES: Record<BuildingKind, (g: Game, n: number, line: Grid) => string> = {
-  solar: (g, n) => meter('Making now', `${(BLD.solar.power * n * sunShare(g.s.time)).toFixed(1)} of ${BLD.solar.power * n}`, sunShare(g.s.time)) + sunCurve(g),
-  battery: (_, n, l) => {
+  solar: (g, n, l) => { const full = made(g, 'solar', n, l, 1); return meter('Making now', `${(full * sunShare(g.s.time)).toFixed(1)} of ${full}`, sunShare(g.s.time)) + sunCurve(g) + users(g, l); },
+  battery: (g, n, l) => {
     const time = batteryTime(l);
     return meter('Stored on this line', `${round(l.stored)}/${l.size}`, l.stored / (l.size || 1))
-      + facts([l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty'], [n > 1 ? 'These hold' : 'This one holds', String(TUNE.batteryPower * n)]);
+      + facts([l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty'], [n > 1 ? 'These hold' : 'This one holds', String(n > 1 ? l.ids.reduce((sum, id) => { const b = buildingById(g.s, id); return sum + (b?.kind === 'battery' && b.built >= 1 ? bankSize(b) : 0); }, 0) : TUNE.batteryPower)]) + users(g, l);
   },
-  oxygen: g => facts(['Refills your suit within', '45 m'], ['Your suit', `${round(g.s.oxygen * 100)}%${canBreathe(g) ? ', refilling here' : ''}`]),
+  oxygen: g => facts(['Refills your suit within', `${GAIN.air[Math.max(1, ...g.s.buildings.filter(b => b.kind === 'oxygen').map(b => levelOf(b))) - 1]} m`], ['Your suit', `${round(g.s.oxygen * 100)}%${canBreathe(g) ? ', refilling here' : ''}`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
   habitat: (g, n) => facts(['Beds', String(4 * n)], ['Crew living here', String(g.s.crew)], ['Meals in the stores', String(g.s.stores.meals)], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
   workshop: g => fitted(g, 'workshop'),
@@ -45,7 +51,8 @@ const PAGES: Record<BuildingKind, (g: Game, n: number, line: Grid) => string> = 
   depot: g => (g.s.rover ? meter('Rover charge', round(g.s.rover.charge * 100) + '%', g.s.rover.charge) : '') + fitted(g, 'depot'),
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
-  command: () => '', reactor: () => '',
+  reactor: (g, n, l) => { const full = made(g, 'reactor', n, l, 1); return meter('Making now', `${full}, day and night`, 1) + users(g, l); },
+  command: g => facts(['Buildings it can improve', String(g.s.buildings.filter(b => upgradeOf(g, b) && !upgradeOf(g, b)!.problem).length)]),
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
 
@@ -105,7 +112,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
   const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], ['Power on this line', `${round(line.stored)}/${line.size}`])
     + (work.problem ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
-    + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
+    + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
   openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, 1, line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
     const [what, which] = tap.split(':');
@@ -123,7 +130,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
 const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portFlight ? 'The ship is moving' : !g.s.crew ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
 
 function makePage(g: Game, b: Building, id: MakeId): string {
-  const m = making(id), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
+  const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
   return `<h3>${m.name}</h3><p>${m.text}</p>` + (done ? '' : costList(g, m.takes))
     + facts(['Takes', clock(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['In the stores', String(g.s.stores[k])]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`);
@@ -134,7 +141,7 @@ function jobs(g: Game, b: Building): string {
   const { job, problem } = workOf(g, b);
   if (!b.jobs.length) return '';
   return `<h4>Work list, ${b.jobs.length} of ${TUNE.queue}</h4>` + b.jobs.map((j, i) => {
-    const m = making(j.make), on = j === job;
+    const m = making(j.make, levelOf(b)), on = j === job;
     return `<div class="job">${meter(m.name, on ? problem ? 'Stopped' : clock(ceil(j.left)) : j.paid ? 'Next' : 'Waiting', on ? 1 - j.left / m.time : 0)}`
       + (m.once ? '' : `<button data-id="loop:${i}" aria-pressed="${j.again}" aria-label="Keep making it"><i data-is="Repeat"></i></button>`) + `<button data-id="drop:${i}" aria-label="Take off the list"><i data-is="Cancel"></i></button></div>`;
   }).join('');

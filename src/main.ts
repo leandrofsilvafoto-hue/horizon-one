@@ -192,7 +192,7 @@ function frame(now: number): void {
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());
-    showCables(g, playing ? d : 0);
+    showCables(g, playing ? d : 0, here);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
     viewRoom(here, camera.position);

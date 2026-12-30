@@ -39,6 +39,17 @@ function makeBatch(kind: BuildingKind, room: number): Batch {
 const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 let roof: T.Mesh | null = null, opened: Building | null = null;
 const nowhere = new T.Matrix4().makeScale(0, 0, 0);
+const roofs = new Map<string, number>(), DOWN = new T.Vector3(0, -1, 0);
+/** How high a finished building is at a place in its own plan, in metres above the ground. */
+export function roofAt(kind: BuildingKind, x: number, z: number): number {
+  const key = `${kind}:${x},${z}`, known = roofs.get(key), shape = batches.get(kind)?.meshes[0];
+  if (known !== undefined || !shape) return known ?? BLD[kind].height;
+  const fine = (shape.userData.fine ?? shape.geometry) as T.BufferGeometry, glass = batches.get(kind)!.meshes.find(m => m.material === glassMaterial)?.geometry;
+  const ray = new T.Raycaster(new T.Vector3(x, 60, z), DOWN), hits = [fine, glass].flatMap(g => g ? ray.intersectObject(new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide }))) : []);
+  const top = Math.max(0, ...hits.map(h => h.point.y));
+  roofs.set(key, top);
+  return top;
+}
 function dropBatch(b: Batch): void { for (const m of b.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } }
 
 export function resetBuildings(): void {

@@ -1,6 +1,6 @@
 // The four crew, once they have landed: they stroll about the base and look after things. Only for show, never saved.
 import { BLD } from './data.ts';
-import type { Game } from './game.ts';
+import { rovers, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { distance, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
@@ -30,7 +30,7 @@ export function showCrew(g: Game, d: number, shown: boolean): void {
     scene.add(man.group);
     crew.push({ man, x: to.x, z: to.z, heading: to.look, to, wait: random() * 8, working: false, stuck: 0 });
   }
-  const walls = [{ x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }, ...(g.s.rover ? [{ x: g.s.rover.x, z: g.s.rover.z, r: 3.2 }] : []), ...g.ship.circles, ...g.s.buildings.filter(b => b.kind !== 'pad' && b.kind !== 'spaceport').map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.4 }))];
+  const walls = [{ x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }, ...rovers(g.s).map(r => ({ x: r.x, z: r.z, r: 3.2 })), ...g.ship.circles, ...g.s.buildings.filter(b => b.kind !== 'pad' && b.kind !== 'spaceport').map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.4 }))];
   for (const c of crew) {
     const left = distance(c, c.to);
     if (left < 0.7 || c.stuck > 6) {

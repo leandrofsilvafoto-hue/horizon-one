@@ -2,9 +2,10 @@
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import type { Point } from './maths.ts';
 import { LANDER, findBuilding, isOnline, landingSite, nearestDeposit, type Game } from './game.ts';
+import { center, upgradeOf, type Upgrade } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
 import { gridOf, isPowered } from './power.ts';
-import { SHIP, type MakeId, type State, type StepId } from './state.ts';
+import { SHIP, levelOf, type MakeId, type State, type StepId } from './state.ts';
 
 export type Step = {
   id: StepId;
@@ -33,6 +34,8 @@ function source(g: Game, cost: Cost, depth = 0): Point | null {
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const levelOfCenter = (g: Game) => { const c = center(g); return c ? levelOf(c) : 0; };
+const missing = (u: Upgrade): Cost => Object.fromEntries((Object.entries(u.cost) as [ItemKind, number][]).map(([k, n]) => [k, n - (u.fed[k] ?? 0)]));
 const joined = (g: Game, kind: BuildingKind) => g.s.buildings.some(b => b.kind === kind && gridOf(g, SHIP).ids.includes(b.id));
 
 /** Put up a building. The step ends when it stands and, unless it only makes power, has some. */
@@ -77,6 +80,18 @@ export const STEPS: Step[] = [
   build('hydro', 'Build the hydroponics hall', 'The oxygen plant can melt ice into water.', 'Your crew will need to eat, and we are not sending groceries. Build somewhere to grow things.'),
   make('organics', 'organics', 'Grow the first harvest', 'Start the growing racks. This one takes time, so keep the power on.', 'Seeds are in the hold, vacuum packed. Give them water and light, and then leave them alone.', g => g.s.made.organics >= 6, ['organics', 6]),
   make('meals', 'meals', 'Cook for the crew', 'The galley in the living quarters turns organics into meals.', 'Something green on Veyra. Take a picture. Then put enough meals by for your crew’s first days.', g => g.s.made.meals >= 8, ['meals', 8]),
+  build('command', 'Build a command center', 'Everything in one place, and a panel to improve the base from.', 'You are running a town now, not a campsite. Put up a command center, close to the other buildings.'),
+  {
+    id: 'improve', title: 'Improve the command center', text: 'Feed it resources at its panel. Then it can improve the buildings around it.', radio: 'That center can rebuild itself and whatever stands near it. It only needs feeding, and it is always hungry.',
+    done: g => levelOfCenter(g) > 1,
+    where: g => { const c = center(g), u = c && upgradeOf(g, c); return u && u.left === null ? source(g, missing(u)) ?? c : c; },
+    progress: g => {
+      const c = center(g), u = c && upgradeOf(g, c);
+      if (!u) return '';
+      return u.left !== null ? `Being improved, ${clock(u.left)} left` : (Object.entries(u.cost) as [ItemKind, number][]).map(([k, n]) => `${RES[k].name} ${Math.min(n, (u.fed[k] ?? 0) + g.s.stores[k])}/${n}`).join(', ');
+    },
+    wait: g => center(g)?.improving ?? null,
+  },
   build('depot', 'Build a vehicle depot', 'A flat floor, a hoist and a roof.', 'The good deposits are too far to walk. The depot template is in your files.'),
   make('rover', 'rover', 'Assemble the rover', 'Open the depot and start the assembly.', 'There’s a flat-packed rover in the hold. It has your name on it. Literally, the crew painted it.', g => !!g.s.upgrades.rover),
   make('arm', 'arm', 'Fit the drill arm', 'Titanium is too hard for hand tools. Fit the arm at the depot.', 'She drives! For a spaceport we need titanium, and that takes a proper drill.', g => !!g.s.upgrades.arm),
