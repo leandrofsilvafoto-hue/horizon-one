@@ -1,9 +1,10 @@
 // What a saved game contains, and how older saves are brought up to date.
 import { depositSpots } from './planet.ts';
-import { roadsForOld, type Road } from './roads.ts';
+import type { Road } from './roads.ts';
+import { isTown, replan } from './town.ts';
 import { BLD, CORPS, DAY, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
@@ -84,10 +85,13 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
       step: steps[old.step], called: old.step >= 10, mealTimer: 210, hungry: false,
     };
   },
-  // Version 4 adds roads. Old bases get roads where they fit, and their buildings turn to face them.
-  3: old => {
-    const buildings = old.buildings, roads = roadsForOld(buildings, old.nextId, depositSpots.filter(d => (old.deposits[d.id] ?? d.full) >= 1));
-    return { ...old, version: 4, roads, nextId: old.nextId + roads.length };
+  // Version 4 adds roads.
+  3: old => ({ ...old, version: 4, roads: [] }),
+  // Version 5: every road leads to the ship. The first bases with roads got loose pieces between their buildings, and older ones have none, so those are laid out again.
+  4: old => {
+    const s = { ...old, version: 5 };
+    if (!isTown(s)) replan(s, depositSpots.filter(d => (s.deposits[d.id] ?? d.full) >= 1));
+    return s;
   },
 };
 
