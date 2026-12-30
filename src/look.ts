@@ -25,9 +25,9 @@ export const LOOK = {
   mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff' } as Record<DepositKind, string>,
 
   model: {
-    hull: '#7f8a92',
-    dark: '#191e23',
-    frame: '#48525b',
+    hull: '#b4babd',
+    dark: '#15181c',
+    frame: '#3a4148',
     metal: '#6d7880',
     window: '#ffc470',
     signal: '#ff4a22',
@@ -35,19 +35,19 @@ export const LOOK = {
     airGlow: '#7de9ff',
     lamp: '#fff0cf',
     cutter: '#ff8a5c',
-    visor: '#c98a3a',
-    suit: '#2b3239',
+    visor: '#2a2f36',
+    suit: '#14171a',
     tyre: '#121518',
     drill: '#d7a23a',
     solarCell: '#10233f',
-    wreck: '#4d5357',
+    wreck: '#6b7073',
     wreckDark: '#23282b',
     ice: '#5fc3dc',
     paint: '#eef3f5',
   },
 
   ground: { low: '#1c2127', mid: '#32383f', high: '#5a626a', cliff: '#121519' },
-  rock: '#292e34',
+  rock: '#6a727b',
   // [stone, stone, crystal, bright crystal]
   deposit: {
     iron: ['#1d1b1c', '#2b2322', '#c43a17', '#ff6a3d'],
@@ -59,11 +59,11 @@ export const LOOK = {
   flame: ['#ffd58a', '#ff5630'],
 
   // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
-  sky: { day: ['#060b12', '#3f5364'], dusk: ['#070a12', '#6b4338'], night: ['#020306', '#0f1a26'] },
+  sky: { day: ['#050b18', '#33475c'], dusk: ['#060a17', '#4d4350'], night: ['#02040b', '#0d2140'] },
   fogShade: 0.6, // distant ground is darker than the sky behind it, so ridges stand out
   fog: { near: 60, far: 560 },
-  nebula: { cool: '#2a5d86', warm: '#8a3f3a', strengthNight: 1, strengthDay: 0.45 },
-  giant: { light: '#b4c3cd', dark: '#2c4254', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
+  nebula: { cool: '#1f56a8', warm: '#3c4a86', strengthNight: 1, strengthDay: 0.45 },
+  giant: { light: '#b4c3cd', dark: '#24405e', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
 
   light: {
     sunDay: '#fff3e2',
@@ -77,7 +77,7 @@ export const LOOK = {
     lamp: '#ffe2b8',
     lampStrength: 9,
     torch: '#e9f2ff',
-    torchStrength: [260, 0], // night, day
+    torchStrength: [170, 0], // night, day
     pool: '#ffb765',
     shadowMap: 2048,
   },

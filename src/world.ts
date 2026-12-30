@@ -4,9 +4,9 @@ import { DAY, MINERALS, type DepositKind } from './data.ts';
 import { hasOre, type Deposit } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
-import { depositShape, rockShape } from './models.ts';
+import { depositShape, rockShapes } from './models.ts';
 import { CELL, CELLS, SIZE, depositSpots, exactHeight, groundAt, heights, noise, rocks, stars as starSpots } from './planet.ts';
-import { kitMaterial, rockMaterial, softSpot } from './surfaces.ts';
+import { kitMaterial, rockMaterial, softSpot, stoneMaterial } from './surfaces.ts';
 
 const { sin, cos, abs, hypot, PI } = Math;
 export const scene = new T.Scene();
@@ -34,8 +34,8 @@ const helper = new T.Object3D();
   ground.receiveShadow = true;
   scene.add(ground);
 
-  for (const big of [true, false]) {
-    const some = rocks.filter(r => r.size > 0.9 === big), field = new T.InstancedMesh(rockShape(big), rockMaterial, some.length);
+  for (const big of [true, false]) rockShapes(big).forEach((shape, k, all) => {
+    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % all.length === k), field = new T.InstancedMesh(shape, stoneMaterial, some.length);
     field.castShadow = field.receiveShadow = true;
     field.frustumCulled = false;
     some.forEach((r, i) => {
@@ -46,7 +46,7 @@ const helper = new T.Object3D();
       field.setMatrixAt(i, helper.matrix);
     });
     scene.add(field);
-  }
+  });
 }
 
 /* ---------- Deposits ---------- */

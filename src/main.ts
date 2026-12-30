@@ -19,6 +19,7 @@ import { closeSheet, openBuild, openLog, openMenu, openUpgrades, sheetOpen } fro
 import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
+import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
@@ -173,7 +174,7 @@ function leave(): void {
 
 async function boot(): Promise<void> {
   applyPageColours();
-  const [canSave] = await Promise.all([openSaves(), document.fonts.load('40px Michroma', '01').catch(() => {})]);
+  const [canSave] = await Promise.all([openSaves(), document.fonts.load('40px Michroma', '01').catch(() => {}), surfacesReady]);
   settings = await readSettings();
   applySettings();
   drawThumbs();

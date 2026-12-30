@@ -4,15 +4,16 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BuildingKind, DepositKind } from './data.ts';
 import { LOOK } from './look.ts';
+import scans from './scans/rocks.json';
 import { kitMaterial } from './surfaces.ts';
 
-const { sin, cos, min, PI } = Math;
+const { sin, cos, min, hypot, PI } = Math;
 
 /* ---------- The kit ---------- */
 
 type Finish = [metal: number, rough: number, plating: number, shine: number];
 type Spot = [number, number, number];
-type Part = { shape: T.BufferGeometry; colour: string; at: Spot; turn: Spot; finish?: Finish };
+type Part = { shape: T.BufferGeometry; colour: string; at: Spot; turn: Spot; finish?: Finish; round?: number };
 type Rest = [colour: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number];
 const part = (shape: T.BufferGeometry, [colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0]: Rest): Part => ({ shape, colour, at: [x, y, z], turn: [rx, ry, rz] });
 
@@ -23,10 +24,10 @@ const box = (w: number, h: number, d: number, ...r: Rest) => {
 };
 /** A shape turned on a lathe, from [radius, height] points listed bottom to top. */
 const turned = (points: [number, number][], sides: number, ...[colour, x, y, z, rx, ry, rz, sweep]: [...Rest, sweep?: number]) =>
-  part(toCreasedNormals(new T.LatheGeometry(points.map(([a, b]) => new T.Vector2(a, b)), sides, 0, sweep), 0.55), [colour, x, y, z, rx, ry, rz]);
+  ({ ...part(toCreasedNormals(new T.LatheGeometry(points.map(([a, b]) => new T.Vector2(a, b)), sides, 0, sweep), 0.55), [colour, x, y, z, rx, ry, rz]), round: Math.max(...points.map(p => p[0])) });
 const tube = (top: number, bottom: number, h: number, sides: number, ...r: Rest) => {
   const e = min(0.08, h * 0.2, min(top, bottom) * 0.3);
-  if (sides < 12 || e < 0.02) return part(new T.CylinderGeometry(top, bottom, h, sides), r);
+  if (sides < 12 || e < 0.02) return { ...part(new T.CylinderGeometry(top, bottom, h, sides), r), round: Math.max(top, bottom) };
   return turned([[0, -h / 2], [bottom - e, -h / 2], [bottom, -h / 2 + e], [top, h / 2 - e], [top - e, h / 2], [0, h / 2]], sides, ...r);
 };
 const ball = (radius: number, ...r: Rest) => part(new T.SphereGeometry(radius, 24, 16), r);
@@ -39,18 +40,21 @@ const pipe = (thick: number, colour: string, ...points: Spot[]) =>
 const around = (n: number, make: (a: number, x: number, z: number, i: number) => Part[], from = 0) =>
   Array.from({ length: n }, (_, i) => { const a = from + i / n * PI * 2; return make(a, sin(a), cos(a), i); }).flat();
 
-/** A boulder: a ball pushed in and out. */
-function boulder(radius: number, detail: number, bumps: number, turn: number): T.BufferGeometry {
-  const g = new T.IcosahedronGeometry(radius, detail), p = g.attributes.position, v = new T.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize();
-    const n = sin(v.x * 3.1 + turn) * cos(v.y * 2.7 - turn * 2) + 0.6 * sin(v.z * 5.3 + v.x * 3 + turn * 3) + 0.35 * cos(v.y * 9 + v.z * 7 + turn);
-    v.multiplyScalar(radius * (1 + bumps * n));
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  return toCreasedNormals(g, 0.62);
+/** A scanned moon rock. */
+function scannedRock(r: { places: number[]; normals: number[]; uvs: number[]; index: number[] }): T.BufferGeometry {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(r.places, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(r.normals, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(r.uvs, 2));
+  return g.setIndex(r.index);
 }
-const rock = (radius: number, ...r: Rest) => part(boulder(radius, radius > 0.85 ? 2 : 1, 0.16, radius * 7), r);
+/** The same rock evened out to a rounder lump, for crystals to grow from. */
+function rock(radius: number, ...r: Rest): Part {
+  const from = scans[radius > 1 ? 'big' : 'small'], g = scannedRock(from[Math.round(radius * 10) % from.length]);
+  g.computeBoundingBox();
+  const half = g.boundingBox!.getSize(new T.Vector3()).multiplyScalar(0.5 / (radius * 1.08));
+  return part(g.scale(1 / half.x, 1 / half.y, 1 / half.z), r);
+}
 /** A crystal with flat faces and a point. */
 const crystal = (radius: number, h: number, ...r: Rest) =>
   part(new T.LatheGeometry([[0, 0], [radius * 0.8, 0], [radius, h * 0.66], [0, h]].map(([a, b]) => new T.Vector2(a, b)), 6).toNonIndexed(), r);
@@ -70,18 +74,37 @@ export type Model = { solid: T.BufferGeometry; decals: Decal[] };
 const C = LOOK.model;
 /** What each paint feels like. Anything not listed is painted metal, such as corporation colours. */
 const FINISH: Record<string, Finish> = {
-  [C.hull]: [0.3, 0.42, 1, 0], [C.dark]: [0.6, 0.5, 0.8, 0], [C.frame]: [0.75, 0.42, 0.4, 0], [C.metal]: [0.9, 0.34, 0.6, 0],
+  [C.hull]: [0.1, 0.42, 1, 0], [C.dark]: [0.6, 0.5, 0.8, 0], [C.frame]: [0.75, 0.42, 0.4, 0], [C.metal]: [0.9, 0.34, 0.6, 0],
   [C.suit]: [0, 0.75, 0, 0], [C.visor]: [1, 0.12, 0, 0], [C.tyre]: [0, 0.9, 0, 0], [C.drill]: [1, 0.3, 0, 0], [C.solarCell]: [0.75, 0.16, 0, 0],
   [C.wreck]: [0.4, 0.75, 1, 0], [C.wreckDark]: [0.4, 0.85, 0.8, 0], [C.ice]: [0.2, 0.2, 0, 0.35],
 };
 const PAINT: Finish = [0.25, 0.42, 0.7, 0];
 
+/** Where each corner sits on the sheet of panelling, in metres. Panels wrap around round shapes and lie flat on the faces of blocks. */
+function panelling(shape: T.BufferGeometry, round: number | undefined, out: number[]): void {
+  const a = shape.attributes.position.array, n = shape.attributes.normal.array, turns = round ? Math.max(1, Math.round(round * 2 * PI / 4)) * 4 / (2 * PI) : 0;
+  for (let i = 0; i < a.length; i += 9) {
+    const nx = Math.abs(n[i] + n[i + 3] + n[i + 6]), ny = Math.abs(n[i + 1] + n[i + 4] + n[i + 7]), nz = Math.abs(n[i + 2] + n[i + 5] + n[i + 8]);
+    if (round && ny < 2.85) {
+      const middle = Math.atan2(a[i] + a[i + 3] + a[i + 6], a[i + 2] + a[i + 5] + a[i + 8]);
+      for (let k = i; k < i + 9; k += 3) {
+        let angle = hypot(a[k], a[k + 2]) < 1e-4 ? middle : Math.atan2(a[k], a[k + 2]);
+        if (angle - middle > PI) angle -= 2 * PI; else if (middle - angle > PI) angle += 2 * PI;
+        out.push(angle * turns, a[k + 1]);
+      }
+    } else for (let k = i; k < i + 9; k += 3) {
+      if (nx > ny && nx > nz) out.push(a[k + 2], a[k + 1]); else if (ny > nz) out.push(a[k], a[k + 2]); else out.push(a[k], a[k + 1]);
+    }
+  }
+}
+
 /** grime: darken towards the ground over this many metres. */
-function merge(parts: Part[], grime = 0): T.BufferGeometry {
-  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [];
+function merge(parts: Part[], grime = 0, small = false): T.BufferGeometry {
+  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], panels: number[] = [];
   const colour = new T.Color(), m = new T.Matrix4();
   for (const p of parts) {
     const shape = p.shape.index ? p.shape.toNonIndexed() : p.shape.clone();
+    panelling(shape, p.round, panels);
     shape.applyMatrix4(m.makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at));
     const a = shape.attributes.position.array, n = shape.attributes.normal.array, f = p.finish ?? FINISH[p.colour] ?? PAINT;
     colour.set(p.colour);
@@ -90,7 +113,7 @@ function merge(parts: Part[], grime = 0): T.BufferGeometry {
       places.push(a[i], a[i + 1], a[i + 2]);
       normals.push(n[i], n[i + 1], n[i + 2]);
       colours.push(colour.r * k, colour.g * k, colour.b * k);
-      finishes.push(...f);
+      finishes.push(f[0], f[1], small && f[2] > 0 ? f[2] * 0.6 + 2 : f[2], f[3]);
     }
     shape.dispose();
     p.shape.dispose();
@@ -99,10 +122,11 @@ function merge(parts: Part[], grime = 0): T.BufferGeometry {
   g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
+  g.setAttribute('panel', new T.Float32BufferAttribute(panels, 2));
   g.setAttribute('finish', new T.Float32BufferAttribute(finishes, 4));
   return g;
 }
-const model = (parts: Part[], decals: Decal[] = [], grime = 0): Model => ({ solid: merge(parts, grime), decals });
+const model = (parts: Part[], decals: Decal[] = [], grime = 0, small = false): Model => ({ solid: merge(parts, grime, small), decals });
 
 const decalMaterials = new Map<string, T.Material>();
 export function decalMaterial(d: Decal): T.Material {
@@ -161,7 +185,7 @@ export function shipModel(accent: string): Model {
   // Ladder.
   for (const s of [-0.42, 0.42]) p.push(pipe(0.045, C.metal, [s, 3.75, 2.35], [s, 2, 3.05], [s, 0.1, 3.85]));
   for (let i = 0; i < 8; i++) p.push(box(0.84, 0.06, 0.12, C.metal, 0, 0.35 + i * 0.45, 3.73 - i * 0.185));
-  return model(p, [decal('01', 1.9, 0.95, [0, 7.35, 2.12], -0.04)], 3);
+  return model(p, [decal('01', 1.9, 0.95, [0, 7.35, 2.12], -0.04, 0, C.dark)], 3);
 }
 
 export function wreckModel(): Model {
@@ -216,7 +240,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
       tube(0.05, 0.07, 1.6, 8, C.frame, 2.2, 5, -1.2), lit(ball(0.07, C.signal, 2.2, 5.85, -1.2), 6), turned([[0.08, 0], [0.5, 0.12], [0.85, 0.4], [0.8, 0.41], [0.06, 0.06]], 28, C.metal, -1.9, 4.95, -1.6, 0.5, 0, 0.4), tube(0.06, 0.08, 0.7, 8, C.frame, -1.9, 4.6, -1.6)];
     p.push(...around(16, (a, x, z, i) => i > 0 && i < 15 ? [lit(box(0.95, 0.4, 0.1, C.window, x * 4.03, 2.25, z * 4.03, 0, a, 0), i % 5 === 2 ? 0.25 : 2.3)] : []));
     p.push(...around(8, (a, x, z) => [box(0.22, 2.2, 0.35, C.frame, x * 4.12, 1.9, z * 4.12, 0, a, 0), tube(0.34, 0.42, 0.45, 14, C.dark, x * 4.3, 0.2, z * 4.3)], PI / 8));
-    return model(p, [decal('04', 1.1, 0.55, [-1.12, 1.9, 4.5], 0, -PI / 2)], 1.6);
+    return model(p, [decal('04', 1.1, 0.55, [-1.12, 1.9, 4.5], 0, -PI / 2, C.dark)], 1.6);
   },
   workshop(accent) {
     const p = [
@@ -240,7 +264,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
       for (let i = 0; i < 4; i++) p.push(box(0.4, 4.4, 0.45, C.frame, s * 4.8, 2.4, -3.6 + i * 2.35));
     }
     for (let i = 0; i < 7; i++) p.push(box(0.75, 0.03, 0.35, i % 2 ? C.dark : accent, -3.6 + i * 1.2, 0.32, 4.4, 0, 0.5, 0));
-    return model(p, [decal('07', 2, 1, [4.9, 2.6, 1.1], 0, PI / 2)], 1.6);
+    return model(p, [decal('07', 2, 1, [4.9, 2.6, 1.1], 0, PI / 2, C.dark)], 1.6);
   },
   pad(accent) {
     const p = [
@@ -257,20 +281,25 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
 export type RoverMesh = { group: T.Group; wheels: T.Mesh[]; arm: T.Group; rack: T.Group };
 export function makeRover(accent: string): RoverMesh {
   const group = new T.Group();
-  const side = (points: [number, number][]) => part(new T.ExtrudeGeometry(new T.Shape(points.map(([z, y]) => new T.Vector2(z, y))), { depth: 2.3, bevelSize: 0.09, bevelThickness: 0.12, bevelSegments: 2 }), [accent, 1.15, 0, 0, 0, -PI / 2, 0]);
+  const side = (points: [number, number][]) => part(new T.ExtrudeGeometry(new T.Shape(points.map(([z, y]) => new T.Vector2(z, y))), { depth: 2.3, bevelSize: 0.09, bevelThickness: 0.12, bevelSegments: 2 }), [C.hull, 1.15, 0, 0, 0, -PI / 2, 0]);
   group.add(meshes(model([
-    box(2.1, 0.42, 5.7, C.dark, 0, 1.12, 0), box(2.5, 0.16, 5.2, C.frame, 0, 1.34, 0),
-    // Cabin: a wedge with a wide dark windscreen.
-    side([[0, 1.45], [2.75, 1.45], [3, 1.75], [2.75, 2.05], [1.75, 2.75], [0.3, 2.85], [0, 2.6]]),
-    as([0.9, 0.1, 0, 0], box(2.16, 0.1, 1.06, C.solarCell, 0, 2.47, 2.33, 0.612)), as([0.9, 0.1, 0, 0], box(2.6, 0.5, 1.15, C.solarCell, 0, 2.38, 1)), box(2.3, 0.14, 1.3, C.hull, 0, 2.97, 0.95),
+    box(2, 0.5, 5.7, C.dark, 0, 1.18, 0), box(2.5, 0.16, 5.2, C.frame, 0, 1.42, 0),
+    // Cabin: a white wedge with a wide black windscreen, side glass and a coloured sill.
+    side([[0, 1.5], [2.75, 1.5], [3.05, 1.8], [2.8, 2.1], [1.75, 2.85], [0.3, 2.95], [0, 2.7]]),
+    as([0.9, 0.08, 0, 0], box(2.16, 0.1, 1.14, C.solarCell, 0, 2.55, 2.33, 0.62)), as([0.9, 0.08, 0, 0], box(2.62, 0.52, 1.2, C.solarCell, 0, 2.46, 1)), box(2.64, 0.2, 2.5, accent, 0, 1.7, 1.35), box(2.3, 0.14, 1.3, C.dark, 0, 3.06, 0.95),
+    box(0.16, 0.62, 0.12, C.hull, -1.24, 2.45, 1.02), box(0.16, 0.62, 0.12, C.hull, 1.24, 2.45, 1.02), box(2.3, 0.34, 0.24, C.dark, 0, 1.5, 3.1), pipe(0.06, C.metal, [-1, 1.35, 3.2], [-0.9, 1.35, 3.42], [0.9, 1.35, 3.42], [1, 1.35, 3.2]),
     // Bed and gear.
-    box(2.45, 0.75, 2.5, C.hull, 0, 1.75, -1.5), box(2.5, 0.2, 2.55, accent, 0, 2.05, -1.5), box(2, 0.12, 2, C.dark, 0, 2.16, -1.5), tube(0.03, 0.04, 1.7, 6, C.dark, 1, 3.7, 0.5), lit(ball(0.06, C.signal, 1, 4.58, 0.5), 6),
-    pipe(0.05, C.metal, [-1.1, 2.9, 0.2], [-1.15, 3.15, -0.2], [-1.15, 2.7, -1], [-1.15, 2.15, -2.6]), pipe(0.05, C.metal, [1.1, 2.9, 0.2], [1.15, 3.15, -0.2], [1.15, 2.7, -1], [1.15, 2.15, -2.6]),
-    ...[-0.75, 0.75].flatMap(x => [lit(box(0.6, 0.16, 0.12, C.lamp, x, 1.78, 3.08), 6), lit(box(0.34, 0.12, 0.2, C.lamp, x, 3.12, 1.5), 5), lit(box(0.4, 0.1, 0.08, C.signal, x, 1.8, -2.79), 3.5)]),
-  ], [-1, 1].map(s => decal('01', 1, 0.5, [s * 1.24, 1.72, -1.5], 0, s * PI / 2, C.dark)), 1.6)));
+    box(2.45, 0.8, 2.6, C.hull, 0, 1.8, -1.5), box(2.5, 0.16, 2.65, accent, 0, 2.12, -1.5), box(2, 0.12, 2, C.dark, 0, 2.22, -1.5), box(0.9, 0.5, 0.16, C.dark, 0, 1.75, -2.82), tube(0.03, 0.04, 1.7, 6, C.dark, 1, 3.7, 0.5), lit(ball(0.06, C.signal, 1, 4.58, 0.5), 6),
+    pipe(0.05, C.metal, [-1.1, 3, 0.2], [-1.15, 3.2, -0.2], [-1.15, 2.7, -1], [-1.15, 2.2, -2.6]), pipe(0.05, C.metal, [1.1, 3, 0.2], [1.15, 3.2, -0.2], [1.15, 2.7, -1], [1.15, 2.2, -2.6]),
+    // Mudguards and suspension arms.
+    ...[-1, 1].flatMap(s => [-2, 0, 2].flatMap(z => [box(0.72, 0.09, 1.25, C.hull, s * 1.52, 1.82, z), box(0.72, 0.09, 0.42, C.hull, s * 1.52, 1.68, z + 0.76, 0.75), box(0.72, 0.09, 0.42, C.hull, s * 1.52, 1.68, z - 0.76, -0.75), pipe(0.08, C.metal, [s * 0.8, 1.25, z - 0.3], [s * 1.1, 1.1, z - 0.15], [s * 1.35, 0.9, z])])),
+    ...[-0.75, 0.75].flatMap(x => [lit(box(0.62, 0.12, 0.12, C.lamp, x, 1.86, 3.1), 6), lit(box(0.34, 0.12, 0.2, C.lamp, x, 3.2, 1.5), 5), lit(box(0.4, 0.1, 0.08, C.signal, x, 1.9, -2.84), 3.5)]),
+  ], [-1, 1].map(s => decal('01', 1.1, 0.55, [s * 1.24, 1.76, -0.9], 0, s * PI / 2, C.dark)), 1.2, true)));
+  // Fat tyres with deep lugs and a dished hub.
   const wheel = merge([
-    turned([[0.3, -0.3], [0.62, -0.3], [0.74, -0.2], [0.76, 0], [0.74, 0.2], [0.62, 0.3], [0.3, 0.3]], 28, C.tyre, 0, 0, 0, 0, 0, PI / 2), tube(0.42, 0.42, 0.5, 20, C.metal, 0, 0, 0, 0, 0, PI / 2), tube(0.16, 0.16, 0.66, 12, accent, 0, 0, 0, 0, 0, PI / 2),
-    ...around(14, (a, x, z) => [box(0.56, 0.07, 0.14, C.tyre, 0, x * 0.75, z * 0.75, PI / 2 - a, 0, 0)])]);
+    turned([[0.42, -0.36], [0.66, -0.38], [0.78, -0.28], [0.81, 0], [0.78, 0.28], [0.66, 0.38], [0.42, 0.36]], 32, C.tyre, 0, 0, 0, 0, 0, PI / 2),
+    turned([[0, -0.3], [0.2, -0.3], [0.36, -0.2], [0.44, -0.34], [0.47, -0.3], [0.47, 0.3], [0.44, 0.34], [0.36, 0.2], [0.2, 0.3], [0, 0.3]], 24, C.metal, 0, 0, 0, 0, 0, PI / 2), tube(0.14, 0.14, 0.72, 12, accent, 0, 0, 0, 0, 0, PI / 2),
+    ...around(18, (a, x, z, i) => [box(0.36, 0.09, 0.13, C.tyre, i % 2 ? 0.17 : -0.17, x * 0.81, z * 0.81, PI / 2 - a, 0, 0)])]);
   const wheels: T.Mesh[] = [];
   for (const x of [-1.45, 1.45]) for (const z of [-2, 0, 2]) {
     const w = new T.Mesh(wheel, kitMaterial);
@@ -293,18 +322,24 @@ export function makeRover(accent: string): RoverMesh {
 export type ManMesh = { group: T.Group; legs: T.Group[]; arms: T.Group[] };
 export function makeMan(accent: string): ManMesh {
   const group = new T.Group();
-  const limb = (x: number, y: number, ...p: Part[]) => { const m = meshes(model(p)); m.position.set(x, y, 0); group.add(m); return m; };
+  const limb = (x: number, y: number, ...p: Part[]) => { const m = meshes(model(p, [], 0, true)); m.position.set(x, y, 0); group.add(m); return m; };
+  // A black pressure suit under rounded white armour, with the joints left bare.
+  const shell = (rx: number, ry: number, rz: number, ...r: Rest) => part(new T.SphereGeometry(1, 20, 14).scale(rx, ry, rz), r);
+  const sleeve = (points: [number, number][], ...r: Rest) => turned(points, 18, ...r);
   group.add(meshes(model([
-    // Dark pressure suit under pale armour plates.
-    part(new T.CapsuleGeometry(0.27, 0.36, 5, 16).scale(1.12, 1, 0.82), [C.suit, 0, 1.34, 0]), box(0.62, 0.34, 0.2, C.hull, 0, 1.58, 0.17, -0.1), box(0.44, 0.16, 0.14, C.hull, 0, 1.33, 0.2), box(0.2, 0.12, 0.06, C.dark, 0.13, 1.6, 0.28, -0.1), lit(box(0.13, 0.04, 0.03, accent, 0.13, 1.6, 0.315, -0.1), 3),
-    box(0.6, 0.12, 0.42, C.dark, 0, 1.03, 0), box(0.14, 0.15, 0.12, accent, 0.26, 1.02, 0.16), box(0.14, 0.15, 0.12, C.frame, -0.26, 1.02, 0.16), hoop(0.2, 0.05, C.metal, 0, 1.8, 0),
+    part(new T.CapsuleGeometry(0.25, 0.34, 5, 18).scale(1.1, 1, 0.84), [C.suit, 0, 1.32, 0]),
+    ...[1.12, 1.18, 1.24].map(y => part(new T.TorusGeometry(0.245, 0.022, 6, 24).scale(1.08, 0.84, 1), [C.suit, 0, y, 0, PI / 2])),
+    part(new T.SphereGeometry(0.34, 26, 16, 0, PI * 2, 0.5, 1.35).scale(1.08, 0.86, 0.86), [C.hull, 0, 1.47, 0]), box(0.36, 0.2, 0.12, C.hull, 0, 1.46, 0.27, -0.08), box(0.24, 0.11, 0.05, C.dark, 0.03, 1.48, 0.335, -0.08), lit(box(0.1, 0.03, 0.02, accent, 0.07, 1.5, 0.362, -0.08), 3), box(0.09, 0.07, 0.04, accent, -0.2, 1.56, 0.26, -0.3, -0.5),
+    tube(0.26, 0.24, 0.1, 22, C.dark, 0, 1.04, 0), box(0.16, 0.14, 0.12, C.hull, 0.24, 1.02, 0.13, 0, 0.6), box(0.16, 0.14, 0.12, C.hull, -0.24, 1.02, 0.13, 0, -0.6), box(0.12, 0.08, 0.05, accent, 0, 1.04, 0.25), part(new T.CapsuleGeometry(0.2, 0.1, 4, 16).scale(1.15, 0.8, 0.9), [C.suit, 0, 0.94, 0]),
+    turned([[0.17, 0], [0.23, 0.01], [0.24, 0.05], [0.19, 0.09]], 24, C.metal, 0, 1.75, 0),
     // Air pack.
-    box(0.56, 0.78, 0.26, C.hull, 0, 1.46, -0.36), box(0.58, 0.12, 0.28, accent, 0, 1.7, -0.36), tube(0.09, 0.09, 0.62, 14, C.dark, -0.15, 1.4, -0.52), tube(0.09, 0.09, 0.62, 14, C.dark, 0.15, 1.4, -0.52), lit(box(0.3, 0.035, 0.04, accent, 0, 1.13, -0.5), 3),
-    pipe(0.03, C.metal, [0.22, 1.72, -0.3], [0.34, 1.76, 0], [0.18, 1.6, 0.22]),
-    // Helmet with a gold visor.
-    part(new T.SphereGeometry(0.29, 28, 18).scale(0.95, 1, 1.05), [C.hull, 0, 2.04, -0.03]), part(new T.SphereGeometry(0.262, 28, 18).scale(0.94, 0.78, 1), [C.visor, 0, 2.05, 0.08]), box(0.08, 0.5, 0.42, C.dark, 0, 2.12, -0.13), box(0.08, 0.14, 0.2, accent, -0.28, 2.04, -0.02), box(0.08, 0.14, 0.2, C.dark, 0.28, 2.1, 0), lit(box(0.07, 0.07, 0.05, C.lamp, 0.28, 2.12, 0.12), 4)])));
-  const leg = () => [limbShape(0.13, 0.22, C.suit, 0, -0.18, 0), limbShape(0.105, 0.26, C.suit, 0, -0.56, 0), box(0.2, 0.24, 0.1, C.hull, 0, -0.17, 0.11), box(0.17, 0.14, 0.1, accent, 0, -0.4, 0.11), box(0.18, 0.22, 0.1, C.hull, 0, -0.6, 0.09), box(0.22, 0.16, 0.4, C.dark, 0, -0.87, 0.05), box(0.2, 0.12, 0.2, C.frame, 0, -0.75, 0)];
-  const arm = () => [box(0.2, 0.22, 0.26, C.hull, 0, -0.05, 0), box(0.21, 0.05, 0.27, accent, 0, -0.14, 0), limbShape(0.085, 0.22, C.suit, 0, -0.26, 0), limbShape(0.08, 0.2, C.suit, 0, -0.53, 0), box(0.15, 0.2, 0.17, C.hull, 0, -0.52, 0.01), ball(0.095, C.dark, 0, -0.73, 0)];
+    box(0.5, 0.66, 0.24, C.hull, 0, 1.46, -0.36), box(0.4, 0.09, 0.26, C.dark, 0, 1.83, -0.34), box(0.51, 0.07, 0.25, accent, 0, 1.66, -0.365), tube(0.085, 0.085, 0.56, 16, C.metal, -0.29, 1.42, -0.36), tube(0.085, 0.085, 0.56, 16, C.metal, 0.29, 1.42, -0.36), tube(0.09, 0.09, 0.08, 16, C.dark, -0.29, 1.62, -0.36), tube(0.09, 0.09, 0.08, 16, C.dark, 0.29, 1.62, -0.36),
+    box(0.28, 0.2, 0.05, C.dark, 0, 1.38, -0.49), lit(box(0.2, 0.03, 0.03, accent, 0, 1.44, -0.515), 3), lit(box(0.05, 0.03, 0.03, C.airGlow, -0.07, 1.36, -0.515), 3), pipe(0.026, C.dark, [0.2, 1.8, -0.3], [0.33, 1.72, -0.05], [0.2, 1.5, 0.24]), pipe(0.026, C.dark, [-0.2, 1.8, -0.3], [-0.33, 1.72, -0.05], [-0.2, 1.42, 0.25]),
+    // Helmet with a wide dark visor.
+    shell(0.265, 0.275, 0.29, C.hull, 0, 2.03, -0.03), shell(0.245, 0.19, 0.27, C.visor, 0, 2.04, 0.075), part(new T.TorusGeometry(0.215, 0.022, 8, 30).scale(1.08, 0.86, 1), [C.dark, 0, 2.04, 0.13]), box(0.1, 0.06, 0.34, accent, 0, 2.29, -0.06), box(0.06, 0.16, 0.18, C.dark, -0.27, 2.03, -0.04), box(0.06, 0.16, 0.18, C.dark, 0.27, 2.03, -0.04), lit(box(0.05, 0.06, 0.05, C.lamp, 0.28, 2.1, 0.08), 4), lit(box(0.05, 0.06, 0.05, C.lamp, -0.28, 2.1, 0.08), 4)], [], 0, true)));
+  const leg = () => [limbShape(0.115, 0.22, C.suit, 0, -0.18, 0), limbShape(0.095, 0.26, C.suit, 0, -0.56, 0), sleeve([[0.12, -0.3], [0.145, -0.28], [0.155, -0.08], [0.12, -0.03]], C.hull), shell(0.095, 0.09, 0.08, C.dark, 0, -0.4, 0.07), box(0.09, 0.05, 0.03, accent, 0, -0.4, 0.15),
+    sleeve([[0.115, -0.72], [0.135, -0.7], [0.13, -0.52], [0.105, -0.48]], C.hull), sleeve([[0.12, -0.8], [0.13, -0.78], [0.125, -0.74], [0.11, -0.73]], C.dark), box(0.21, 0.13, 0.36, C.hull, 0, -0.845, 0.04), box(0.225, 0.06, 0.4, C.dark, 0, -0.92, 0.045)];
+  const arm = () => [shell(0.14, 0.13, 0.15, C.hull, 0, -0.03, 0), limbShape(0.075, 0.22, C.suit, 0, -0.26, 0), limbShape(0.07, 0.2, C.suit, 0, -0.53, 0), sleeve([[0.09, -0.29], [0.105, -0.27], [0.105, -0.17], [0.09, -0.15]], accent), sleeve([[0.08, -0.65], [0.1, -0.63], [0.098, -0.46], [0.08, -0.43]], C.hull), limbShape(0.065, 0.06, C.dark, 0, -0.73, 0.01)];
   const legs = [limb(-0.16, 0.95, ...leg()), limb(0.16, 0.95, ...leg())];
   const arms = [limb(-0.4, 1.66, ...arm()), limb(0.4, 1.66, ...arm(), box(0.12, 0.16, 0.66, C.dark, 0, -0.76, 0.26), box(0.13, 0.05, 0.3, accent, 0, -0.68, 0.2), tube(0.035, 0.05, 0.3, 12, C.metal, 0, -0.76, 0.7, PI / 2), lit(tube(0.038, 0.038, 0.03, 12, C.cutter, 0, -0.76, 0.86, PI / 2), 2.5))];
   return { group, legs, arms };
@@ -318,11 +353,11 @@ export function discard(group: T.Object3D): void {
 
 /* ---------- Scenery ---------- */
 
-/** Big boulders get a finer shape than the many small stones. */
-export const rockShape = (big: boolean) => merge([part(boulder(1, big ? 3 : 1, 0.17, 2), [LOOK.rock]), part(boulder(0.55, big ? 2 : 0, 0.17, 5), [LOOK.rock, 0.9, -0.3, 0.4])]);
+/** Boulders to scatter about. Big ones get a finer shape than the many small stones. */
+export const rockShapes = (big: boolean) => scans[big ? 'big' : 'small'].map(scannedRock);
 
 export function depositShape(kind: DepositKind): T.BufferGeometry {
-  const [a, b, c, d] = LOOK.deposit[kind], stone: Finish = [0, 0.95, 0.5, 0];
+  const [a, b, c, d] = LOOK.deposit[kind], stone: Finish = [0, 0.95, 4, 0];
   const base = (radius: number, colour: string, ...at: number[]) => as(stone, rock(radius, colour, ...at));
   const dim = (p: Part) => as([0.15, 0.1, -1, 0.35], p), hot = (p: Part) => as([0.1, 0.12, -1, 1.1], p);
   return merge({
