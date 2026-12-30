@@ -56,6 +56,14 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
   },
 };
 
+/** The ground each building takes up, at its largest, in metres from its middle. It faces the road with its front. door: how far to the side the door is. */
+export const FOOT: Record<BuildingKind, { front: number; back: number; side: number; door?: number }> = {
+  solar: { front: 3.2, back: 3.2, side: 3.2 }, battery: { front: 1.6, back: 1.6, side: 2.2 }, oxygen: { front: 3.2, back: 3.2, side: 3.2 },
+  foundry: { front: 3.4, back: 4, side: 5.9, door: 1.8 }, habitat: { front: 5.4, back: 5, side: 5 }, workshop: { front: 3, back: 3, side: 4, door: 1.7 },
+  hydro: { front: 6.4, back: 6.4, side: 6.4 }, depot: { front: 4.5, back: 4.5, side: 10.6 }, pad: { front: 8, back: 8, side: 8 },
+  comms: { front: 4.6, back: 4.6, side: 4.6 }, spaceport: { front: 12.2, back: 12, side: 13 }, command: { front: 6, back: 6, side: 6 }, reactor: { front: 6, back: 6, side: 6 },
+};
+
 /** Where a place on the ground lies in the building's own plan, and back again. */
 export const toPlan = (b: Point & { angle: number }, p: Point): Point => {
   const x = p.x - b.x, z = p.z - b.z, s = sin(b.angle), c = cos(b.angle);
@@ -96,7 +104,7 @@ export function floorUnder(all: Building[], p: Point): number {
 export function blocksDoor(b: Point & { angle: number; kind: BuildingKind }, p: Point, radius: number): boolean {
   const plan = PLANS[b.kind], d = plan?.door;
   if (!d) return false;
-  const q = toPlan(b, p), half = plan.bay ? d.wide / 2 : 0.8, far = d.z + (plan.bay ? 9 : 2.4);
+  const q = toPlan(b, p), half = plan.bay ? d.wide / 2 : 0.8, far = d.z + (plan.bay ? 6 : 2.4);
   return hypot(q.x - max(d.x - half, min(d.x + half, q.x)), q.z - max(d.z, min(far, q.z))) < radius;
 }
 

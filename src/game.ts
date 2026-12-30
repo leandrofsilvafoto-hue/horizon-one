@@ -4,6 +4,7 @@ import { distance, type Point } from './maths.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
 import { roomAt } from './plans.ts';
+import type { Joint, Road } from './roads.ts';
 import { isPowered, type Grid } from './power.ts';
 import type { Building, State } from './state.ts';
 
@@ -29,6 +30,9 @@ export type Target = { kind: BuildingKind; building: number; station?: string } 
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
+/** Laying roads. from: where the next piece starts, once chosen. near: where it would start. piece: how it would lie. laid: ids since the start, for undo. */
+export type Paving = { from: Joint | null; near: Joint | null; piece: Road | null; problem: string; laid: number[] };
+
 export type Input = { x: number; z: number; mine: boolean }; // x and z: which way to go, in world directions, length 0 to 1
 
 export type Game = {
@@ -40,6 +44,7 @@ export type Game = {
   cutscene: Cutscene | null;
   placing: Placing | null;
   cabling: Cabling | null;
+  paving: Paving | null;
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
@@ -60,7 +65,7 @@ export type Game = {
 export function makeGame(s: State): Game {
   return {
     s, ship: park(s.buildings), deposits: depositSpots.filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
-    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null,
+    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
     target: null, use: null, canBoard: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
   };
