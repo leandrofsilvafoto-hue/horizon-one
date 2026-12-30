@@ -11,7 +11,7 @@ import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
 import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
-import { PLANS, fromPlan } from './plans.ts';
+import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { play } from './sound.ts';
 import { STEPS, currentStep, stepNumber } from './story.ts';
@@ -85,7 +85,7 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use) {
-    const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = PLANS[b.kind]?.stations.find(o => o.id === g.use!.station);
+    const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
     return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };

@@ -2,11 +2,12 @@
 import * as T from 'three';
 import type { BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
-import { as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, pipe, tube, type Decal, type Part } from './models.ts';
-import { PLANS, WALL } from './plans.ts';
-import { growingRacks, strut } from './structures.ts';
+import { as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
+import { WALL, planOf } from './plans.ts';
+import { garden, plant, sector } from './garden.ts';
+import { strut } from './structures.ts';
 
-const { PI } = Math;
+const { PI, sin, cos } = Math;
 const C = LOOK.model;
 export type Room = { group: T.Group; walls: { mesh: T.Object3D; x: number; z: number }[]; discard(): void };
 type Inside = { floor: Part[]; decals?: Decal[]; /** Things that hang on a wall and go away with it. */ back?: Part[]; left?: Part[]; right?: Part[] };
@@ -43,7 +44,7 @@ const robot = (x: number, z: number, ry: number): Part[] => spin([
   tube(0.3, 0.36, 0.22, 20, C.dark, 0, 0.11, 0), tube(0.24, 0.28, 0.34, 20, C.hull, 0, 0.36, 0), tube(0.17, 0.17, 0.46, 16, C.band, 0, 0.7, 0, 0, 0, PI / 2), strut([0, 0.7, 0], [0, 1.6, -0.25], 0.12, C.hull, 8), tube(0.15, 0.15, 0.4, 16, C.band, 0, 1.6, -0.25, 0, 0, PI / 2), strut([0, 1.6, -0.25], [0, 1.72, 0.55], 0.09, C.hull, 8), tube(0.1, 0.1, 0.26, 14, C.dark, 0, 1.72, 0.55, 0, 0, PI / 2), strut([0, 1.72, 0.55], [0, 1.36, 0.72], 0.05, C.metal, 8), lit(ball(0.035, C.cutter, 0, 1.33, 0.735), 5),
   pipe(0.028, C.tyre, [0.14, 0.5, -0.1], [0.24, 1.2, -0.3], [0.16, 1.75, -0.3], [0.1, 1.86, 0.2], [0.06, 1.74, 0.5]), box(0.03, 0.3, 0.1, LOOK.accent, 0.125, 1.2, -0.14)], x, z, ry);
 
-const interiors: Partial<Record<BuildingKind, () => Inside>> = {
+const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
   workshop() {
     const store = lockers(4, 1.93, -2.16), tool = (x: number, y: number, n: number): Part[] => [[box(0.05, 0.4, 0.05, C.metal, x, y, 0.1), box(0.16, 0.07, 0.06, C.dark, x, y + 0.2, 0.1)], [tube(0.05, 0.05, 0.34, 8, LOOK.accent, x, y, 0.12), tube(0.03, 0.03, 0.2, 8, C.metal, x, y + 0.26, 0.12)], [hoop(0.09, 0.02, C.metal, x, y + 0.12, 0.1, 0), box(0.035, 0.34, 0.04, C.metal, x, y - 0.1, 0.1)]][n % 3];
     return {
@@ -62,19 +63,19 @@ const interiors: Partial<Record<BuildingKind, () => Inside>> = {
       back: [box(2.6, 1, 0.06, C.dark, -1.98, 1.72, 0.05), ...Array.from({ length: 8 }, (_, i) => tool(-3.05 + i * 0.3, 1.74, i)).flat(), lit(box(2.4, 0.05, 0.08, C.lamp, -1.98, 2.34, 0.12), 4)],
     };
   },
-  depot() {
+  depot(level) {
+    const plan = planOf({ kind: 'depot', level })!, out = plan.room![1] - 4.5, bays = plan.bays!.map(b => b.x), left = (q: Part): Part => ({ ...q, at: [q.at[0] - out, q.at[1], q.at[2]] }), right = (q: Part): Part => ({ ...q, at: [q.at[0] + out, q.at[1], q.at[2]] }), at = (x: number) => (q: Part): Part => ({ ...q, at: [q.at[0] + x, q.at[1], q.at[2]] });
     const store = lockers(4, 0, 0), tyres = (x: number, z: number) => [0, 1].flatMap(k => [-0.5, 0.5].map(d => as([0, 0.9, 0, 0], tube(0.5, 0.5, 0.36, 24, C.tyre, x, 0.56 + k * 1.1, z + d * 1.02, 0, 0, PI / 2)))).concat([0, 1].flatMap(k => [-0.5, 0.5].map(d => tube(0.24, 0.24, 0.38, 16, C.metal, x, 0.56 + k * 1.1, z + d * 1.02, 0, 0, PI / 2))));
     return {
       floor: [
-        // The bay: a lift plate, guide lines and a charging arm.
-        housing(4.3, 0.06, 7, 0.02, C.band, 0, 0.02, 0.1), ...[-1.45, 1.45].flatMap(x => [box(0.9, 0.03, 6.4, C.frame, x, 0.055, 0.1), ...Array.from({ length: 12 }, (_, i) => box(0.8, 0.02, 0.06, C.metal, x, 0.075, -2.8 + i * 0.53))]),
-        ...[-2.3, 2.3].flatMap(x => Array.from({ length: 7 }, (_, i) => lit(box(0.08, 0.03, 0.5, i % 6 ? C.lamp : LOOK.accent, x, 0.04, -3 + i * 1.03), i % 6 ? 1.1 : 2.4))), box(3.4, 0.16, 0.18, LOOK.accent, 0, 0.12, -3.55),
-        ...spin(store.parts, -4.16, -2.1, PI / 2), ...desk(4.22, 1.4, -PI / 2, 1.8), ...tyres(4.08, -2.75), box(0.08, 2.4, 0.08, C.frame, 4.4, 1.2, -1.75), box(0.08, 2.4, 0.08, C.frame, 4.4, 1.2, -3.75), box(0.6, 0.06, 2.1, C.frame, 4.15, 0.04, -2.75), box(0.5, 0.05, 2.1, C.frame, 4.15, 1.14, -2.75),
-        ...chest(-4.05, 2.7, PI / 2, 1.2), ...[0.3, 1.1].map(z => limbShape(0.22, 0.8, z > 1 ? C.hull : LOOK.accent, -4.2, 0.66, z)), box(0.5, 0.08, 1.8, C.dark, -4.2, 0.04, 0.7), box(0.04, 0.06, 1.8, C.metal, -3.94, 0.7, 0.7),
-        tube(0.14, 0.18, 1.3, 14, C.hull, 2.75, 0.65, -3), lit(tube(0.145, 0.145, 0.08, 14, C.statusOk, 2.75, 1.05, -3), 3), pipe(0.05, C.tyre, [2.75, 1.25, -3], [2.5, 1.7, -3], [2.2, 1.1, -2.8], [2.3, 0.3, -2.6], [2.6, 0.12, -2.3]),
+        // The bays: a lift plate, guide lines and a charging arm for each.
+        ...bays.flatMap(x => [housing(4.3, 0.06, 7, 0.02, C.band, 0, 0.02, 0.1), ...[-1.45, 1.45].flatMap(x => [box(0.9, 0.03, 6.4, C.frame, x, 0.055, 0.1), ...Array.from({ length: 12 }, (_, i) => box(0.8, 0.02, 0.06, C.metal, x, 0.075, -2.8 + i * 0.53))]),
+        ...[-2.3, 2.3].flatMap(x => Array.from({ length: 7 }, (_, i) => lit(box(0.08, 0.03, 0.5, i % 6 ? C.lamp : LOOK.accent, x, 0.04, -3 + i * 1.03), i % 6 ? 1.1 : 2.4))), box(3.4, 0.16, 0.18, LOOK.accent, 0, 0.12, -3.55), tube(0.14, 0.18, 1.3, 14, C.hull, 2.4, 0.65, -3.3), lit(tube(0.145, 0.145, 0.08, 14, C.statusOk, 2.4, 1.05, -3.3), 3), pipe(0.05, C.tyre, [2.4, 1.25, -3.3], [2.2, 1.7, -3.3], [1.9, 1.1, -3.1], [2, 0.3, -2.9], [2.3, 0.12, -2.6])].map(at(x))),
+        ...[...spin(store.parts, -4.16, -2.1, PI / 2), ...chest(-4.05, 2.7, PI / 2, 1.2), ...[0.3, 1.1].map(z => limbShape(0.22, 0.8, z > 1 ? C.hull : LOOK.accent, -4.2, 0.66, z)), box(0.5, 0.08, 1.8, C.dark, -4.2, 0.04, 0.7), box(0.04, 0.06, 1.8, C.metal, -3.94, 0.7, 0.7)].map(left),
+        ...[...desk(4.22, 1.4, -PI / 2, 1.8), ...tyres(4.08, -2.75), box(0.08, 2.4, 0.08, C.frame, 4.4, 1.2, -1.75), box(0.08, 2.4, 0.08, C.frame, 4.4, 1.2, -3.75), box(0.6, 0.06, 2.1, C.frame, 4.15, 0.04, -2.75), box(0.5, 0.05, 2.1, C.frame, 4.15, 1.14, -2.75)].map(right),
       ],
-      decals: [...store.decals.map(d => { d.shape.rotateY(PI / 2).translate(-4.16, 0, -2.1); return d; }), decal('01', 1.7, 0.9, [0, 0.075, 2.9], -PI / 2, 0, C.paint)],
-      back: [box(2.6, 1.5, 0.1, C.dark, 0, 2.4, 0.04), lit(box(2.4, 1.3, 0.02, C.screen, 0, 2.4, 0.1), 0.35), ...[0, 1, 2].map(i => lit(box(0.9 - i * 0.2, 0.06, 0.02, i ? C.airGlow : LOOK.accent, -0.6, 2.8 - i * 0.2, 0.12), 1.8)), lit(hoop(0.4, 0.02, C.airGlow, 0.6, 2.4, 0.12, 0), 1.8), pipe(0.09, C.metal, [-4.3, 3.6, 0.1], [-2.5, 3.6, 0.12], [2.5, 3.6, 0.12], [4.3, 3.6, 0.1])],
+      decals: [...store.decals.map(d => { d.shape.rotateY(PI / 2).translate(-4.16 - out, 0, -2.1); return d; }), ...bays.map((x, i) => decal('0' + (i + 1), 1.7, 0.9, [x, 0.075, 2.9], -PI / 2, 0, C.paint))],
+      back: [box(2.6, 1.5, 0.1, C.dark, 0, 2.4, 0.04), lit(box(2.4, 1.3, 0.02, C.screen, 0, 2.4, 0.1), 0.35), ...[0, 1, 2].map(i => lit(box(0.9 - i * 0.2, 0.06, 0.02, i ? C.airGlow : LOOK.accent, -0.6, 2.8 - i * 0.2, 0.12), 1.8)), lit(hoop(0.4, 0.02, C.airGlow, 0.6, 2.4, 0.12, 0), 1.8), pipe(0.09, C.metal, [-4.3 - out, 3.6, 0.1], [-2.5, 3.6, 0.12], [2.5, 3.6, 0.12], [4.3 + out, 3.6, 0.1])],
     };
   },
   foundry() {
@@ -92,19 +93,62 @@ const interiors: Partial<Record<BuildingKind, () => Inside>> = {
         ...[-2.5, -1.2, 0.1].flatMap(z => [box(0.08, 1.7, 0.08, C.frame, 3.4, 0.85, z), box(0.08, 1.7, 0.08, C.frame, 4.1, 0.85, z)]), ...[0.3, 0.85, 1.4].flatMap((y, k) => [box(0.8, 0.05, 2.7, C.dark, 3.75, y, -1.2), ...Array.from({ length: 5 - k }, (_, i) => housing(0.6, 0.13, 0.3, 0.03, k === 1 ? C.drill : C.metal, 3.75, y + 0.1, -2.25 + i * 0.46)), ...Array.from({ length: 3 - k }, (_, i) => housing(0.6, 0.13, 0.3, 0.03, k === 1 ? C.drill : C.metal, 3.75, y + 0.24, -2.02 + i * 0.46))]),
         // The chute the ore comes in by.
         ...spin([housing(0.9, 0.7, 0.9, 0.05, C.frame, 0, 0.36, 0), box(0.74, 0.04, 0.74, C.tyre, 0, 0.72, 0), ...[0, 1, 2, 3, 4].map(i => as([0, 0.95, 4, 0], ball(0.17, '#4a2c24', -0.2 + (i % 3) * 0.2, 0.76, -0.15 + (i >> 1) * 0.16)))], 3.7, 1.1, 0),
-        ...chest(-3.8, 1.7, PI / 2, 1.5), ...[-0.55, 0.55].map(x => box(0.07, 0.015, 3.4, LOOK.accent, 0.3 + x * 3.4, 0.004, 0.6)),
+        ...chest(-3.8, 1.7, PI / 2, 1.5),
+        // A quench tank under the pipe, with bars standing in the bright water.
+        housing(1.35, 0.8, 1.15, 0.05, C.frame, 2.4, 0.41, -2.9), lit(box(1.12, 0.04, 0.92, C.airGlow, 2.4, 0.8, -2.9), 1.1), ...[-0.3, 0, 0.3].map(x => glow(box(0.1, 0.5, 0.14, HOT, 2.4 + x, 0.98, -2.75, 0.2), 0.9)), box(1.4, 0.07, 0.07, LOOK.accent, 2.4, 0.84, -2.33),
+        // An anvil with a hammer and a bar still hot.
+        tube(0.26, 0.3, 0.5, 14, C.dark, -0.4, 0.25, 0.6), housing(0.62, 0.2, 0.28, 0.04, C.metal, -0.4, 0.62, 0.6), box(0.3, 0.1, 0.16, C.metal, -0.78, 0.64, 0.6), glow(box(0.4, 0.05, 0.08, HOT, -0.36, 0.75, 0.6), 3), box(0.05, 0.04, 0.42, '#6b4a30', -0.16, 0.76, 0.72, 0, 0.5, 0), box(0.18, 0.1, 0.1, C.frame, -0.06, 0.79, 0.54, 0, 0.5, 0),
+        // The control desk, facing into the room, and gas bottles in a cage.
+        ...desk(-1, 2.55, PI, 2), ...[0.75, 1.15].flatMap((z, i) => [limbShape(0.17, 0.95, i ? LOOK.accent : C.hull, 3.95, 0.68, z + 0.75), tube(0.05, 0.05, 0.14, 8, C.metal, 3.95, 1.36, z + 0.75)]), box(0.5, 0.05, 1, C.dark, 3.92, 0.03, 1.7),
+        // An overhead crane that carries the ladle from the furnace to the moulds.
+        box(8.3, 0.2, 0.16, C.band, 0, 2.85, -0.75), box(8.3, 0.05, 0.3, LOOK.accent, 0, 2.97, -0.75), housing(0.62, 0.3, 0.5, 0.05, C.hull, -1.3, 2.7, -0.75), ...[-0.12, 0.12].map(x => box(0.025, 0.75, 0.025, C.metal, -1.3 + x, 2.25, -0.75)), turned([[0, 1.32], [0.3, 1.32], [0.4, 1.9], [0.34, 1.9], [0.3, 1.8]], 24, C.dark, -1.3, 0, -0.75), glow(tube(0.32, 0.32, 0.03, 24, HOT, -1.3, 1.82, -0.75), 5), hoop(0.4, 0.04, C.metal, -1.3, 1.72, -0.75),
+        // A channel of melt runs under a grate in the floor.
+        glow(box(0.26, 0.012, 2.2, HOT, 1.3, 0.004, 0.4), 1.9), ...Array.from({ length: 12 }, (_, i) => box(0.4, 0.03, 0.05, C.dark, 1.3, 0.02, -0.62 + i * 0.185)), ...[1.02, 1.58].map(x => box(0.05, 0.03, 2.3, LOOK.accent, x, 0.02, 0.4)),
+        // Slag buckets and a barrow of ore.
+        ...[[2.75, -0.9], [2.85, -0.25]].flatMap(([x, z]) => [tube(0.26, 0.2, 0.42, 16, C.frame, x, 0.22, z), as([0, 0.95, 4, 0], tube(0.22, 0.22, 0.03, 14, '#4a2c24', x, 0.42, z))]),
       ],
+      left: [box(2.2, 0.9, 0.05, C.dark, -0.6, 1.75, 0.05), ...Array.from({ length: 7 }, (_, i) => [box(0.04, 0.6 - (i % 3) * 0.1, 0.04, C.metal, -1.5 + i * 0.3, 1.78, 0.1), i % 2 ? box(0.18, 0.1, 0.08, C.frame, -1.5 + i * 0.3, 2.04, 0.1) : hoop(0.07, 0.018, C.metal, -1.5 + i * 0.3, 2.1, 0.1, 0)]).flat(), lit(box(2, 0.04, 0.07, C.lamp, -0.6, 2.28, 0.1), 3)],
       back: [pipe(0.24, C.metal, [-2.9, 3, 0.5], [-1.6, 3, 0.3], [0.6, 2.95, 0.3], [2.2, 2.95, 0.3], [2.6, 2.4, 0.25], [2.6, 0.2, 0.25]), ...[-1.4, 0.4, 1.8].map(x => box(0.09, 0.62, 0.5, C.dark, x, 2.95, 0.2)), box(1, 0.7, 0.06, C.dark, 2, 1.6, 0.06), lit(box(0.88, 0.58, 0.02, C.screen, 2, 1.6, 0.1), 0.5), ...[0, 1, 2].map(i => glow(box(0.14, 0.12 + i * 0.13, 0.02, HOT, 1.76 + i * 0.22, 1.42 + i * 0.065, 0.12), 1.6))],
     };
   },
-  hydro() {
+  hydro(level) {
+    const crate = (x: number, y: number, z: number, i: number, ry = 0): Part[] => spin([housing(0.62, 0.26, 0.42, 0.03, C.hull, 0, y + 0.13, 0), box(0.54, 0.02, 0.34, C.tyre, 0, y + 0.25, 0), ...[-0.17, 0, 0.17].flatMap(k => [-0.08, 0.09].map(d => as([0, 0.6, 0, 0.12], part(new T.SphereGeometry(0.085, 8, 6), [i % 3 ? C.leaf[(i + (d > 0 ? 1 : 0)) % 4] : C.fruit, k, y + 0.3, d]))))], x, z, ry);
+    // A tool with a long handle, leaning on the rack. x: along the rack.
+    const handle = (x: number, head: Part[]): Part[] => [strut([x, 0.12, 0.34], [x, 1.62, 0.1], 0.025, '#7a5a3c', 6), ...head];
+    const tools = spin([
+      housing(1.7, 0.1, 0.5, 0.03, C.dark, 0, 0.05, 0.16), box(1.7, 0.08, 0.06, C.frame, 0, 1.4, 0.06), ...[-0.8, 0.8].map(x => box(0.07, 1.75, 0.07, C.frame, x, 0.88, 0)),
+      ...handle(-0.6, [box(0.24, 0.32, 0.035, C.metal, -0.6, 0.24, 0.33, -0.16), box(0.16, 0.035, 0.05, LOOK.accent, -0.6, 1.64, 0.09)]), // spade
+      ...handle(-0.28, [box(0.36, 0.04, 0.05, C.metal, -0.28, 0.2, 0.33), ...[0, 1, 2, 3, 4].map(k => box(0.02, 0.12, 0.02, C.metal, -0.43 + k * 0.075, 0.13, 0.35))]), // rake
+      ...handle(0.04, [box(0.2, 0.05, 0.16, C.metal, 0.04, 0.17, 0.4, 0.4)]), // hoe
+      ...handle(0.34, [...[0, 1, 2].map(k => box(0.022, 0.3, 0.022, C.metal, 0.27 + k * 0.07, 0.24, 0.34, -0.16)), box(0.18, 0.03, 0.03, C.metal, 0.34, 0.38, 0.31)]), // fork
+      hoop(0.2, 0.045, C.leaf[2], 0.62, 1.05, 0.12, 0), hoop(0.15, 0.045, C.leaf[2], 0.62, 1.05, 0.16, 0), // hose
+    ], sin(0.62) * 4.9, cos(0.62) * 4.9, 0.62 + PI);
+    const can = (x: number, z: number, ry: number): Part[] => spin([tube(0.13, 0.15, 0.26, 14, LOOK.accent, 0, 0.13, 0), strut([0.12, 0.08, 0], [0.32, 0.3, 0], 0.022, LOOK.accent, 6), tube(0.05, 0.03, 0.05, 8, C.metal, 0.33, 0.31, 0, 0, 0, -0.9), hoop(0.1, 0.016, C.dark, -0.05, 0.28, 0, 0)], x, z, ry);
     return {
-      floor: [...growingRacks(),
-        // Drip channels in the walkways, a water tank and a trolley of trays by the door.
-        ...[-1.4, 1.4].flatMap(x => [box(0.5, 0.02, 9.6, C.band, x, 0.008, -0.4), ...[-0.3, 0.3].map(k => lit(box(0.03, 0.02, 9.2, C.airGlow, x + k, 0.014, -0.4), 0.9))]),
-        tube(0.44, 0.48, 1.5, 24, C.hull, 3.1, 0.78, 4.6), tube(0.49, 0.49, 0.1, 24, C.band, 3.1, 0.4, 4.6), lit(tube(0.478, 0.482, 0.34, 24, C.airGlow, 3.1, 0.95, 4.6), 0.8), pipe(0.05, C.metal, [3.1, 1.5, 4.6], [3.1, 1.8, 4.3], [2.9, 1.2, 3.7], [2.8, 0.85, 3.4]),
-        ...spin([box(0.7, 0.05, 1.1, C.metal, 0, 0.75, 0), box(0.7, 0.05, 1.1, C.metal, 0, 0.3, 0), ...[-0.3, 0.3].flatMap(x => [-0.5, 0.5].map(z => box(0.05, 0.8, 0.05, C.frame, x, 0.4, z))), ...[-0.3, 0.05, 0.38].flatMap((z, i) => [housing(0.56, 0.16, 0.28, 0.03, C.hull, 0, 0.86, z), ...[-0.16, 0, 0.16].map(x => as([0, 0.6, 0, 0.12], ball(0.1, C.leaf[(i + (x > 0 ? 1 : 0)) % C.leaf.length], x, 0.98, z)))])], -2.95, 4.5, 0)],
+      floor: [...garden(level),
+        // By the door on one side: spades, rakes, a hoe and a hose, a barrow of soil and watering cans.
+        ...tools, ...can(2.35, 3.2, 0.6), ...can(2.72, 2.95, 2),
+        ...spin([housing(0.62, 0.28, 0.85, 0.05, LOOK.accent, 0, 0.5, 0, 0.08), box(0.5, 0.04, 0.72, C.tyre, 0, 0.64, 0, 0.08), as([0, 0.9, 0, 0], tube(0.17, 0.17, 0.09, 16, C.tyre, 0, 0.17, 0.5, 0, 0, PI / 2)), ...[-0.24, 0.24].flatMap(x => [strut([x, 0.42, 0.4], [x * 1.1, 0.62, -0.95], 0.022, C.metal, 6), box(0.04, 0.38, 0.04, C.frame, x, 0.2, -0.3)]), ...plant(0, 0.64, 0.1, 3, false, 0.8)], -3.15, 1.9, 2.3),
+        // On the other side: a potting bench with seedlings under a lamp, and sacks of soil.
+        ...spin([housing(1.9, 0.08, 0.66, 0.03, C.hull, 0, 0.86, 0), ...[-0.85, 0.85].map(x => box(0.07, 0.84, 0.6, C.frame, x, 0.42, 0)), box(1.7, 0.05, 0.56, C.metal, 0, 0.32, 0), ...Array.from({ length: 10 }, (_, i) => tube(0.065, 0.05, 0.1, 8, '#9a5638', -0.72 + (i % 5) * 0.2, 0.95, i > 4 ? 0.14 : -0.1)), ...Array.from({ length: 10 }, (_, i) => plant(-0.72 + (i % 5) * 0.2, 0.98, i > 4 ? 0.14 : -0.1, i * 2 + 1, true, 0.42)).flat(),
+          ...[-0.85, 0.35].map(x => box(0.04, 0.85, 0.04, C.frame, x, 1.3, -0.28)), lit(box(1.2, 0.05, 0.12, C.grow, -0.25, 1.7, -0.2), 2.4), housing(0.42, 0.3, 0.05, 0.02, C.dark, 0.66, 1.1, 0, -0.35), lit(box(0.36, 0.24, 0.02, C.airGlow, 0.66, 1.105, 0.03, -0.35), 0.9), ...[0, 1, 2].map(i => housing(0.5, 0.17, 0.4, 0.07, i === 1 ? C.cloth : '#8a7c62', -0.5 + i * 0.5, 0.44, 0))], -sin(0.66) * 4.75, cos(0.66) * 4.75, PI - 0.66),
+        // The harvest, crated and ready for the galley.
+        ...[[0, 0], [0.7, 0], [0.32, 1]].flatMap(([x, k], i) => crate(3 + x * 0.35, k * 0.28 + 0.02, 1.7 + x, i, -1.05)),
+        // Water runs in bright channels from the beds to the tree.
+        ...[1.57, 3.14, 4.71].map(a => lit(box(0.07, 0.015, 2.6, C.airGlow, sin(a) * 2.7, 0.006, cos(a) * 2.7, 0, a, 0), 1)), ...[2.05, 3.3].map(k => sector([[k, 0.004], [k + 0.05, 0.004]].reverse() as [number, number][], 0, PI * 2, C.band))],
     };
+  },
+  command(level) {
+    // Consoles around the wall, and the table in the middle that shows the base.
+    const p: Part[] = [turned([[0, 0], [1.25, 0], [1.2, 0.3], [0.95, 0.5], [0.95, 0.72], [1.3, 0.86], [1.34, 0.98], [1.18, 1], [0, 0.96]], 40, C.dark), lit(turned([[1.12, 1.005], [0, 1.0]], 40, C.screen), 0.7), hoop(1.26, 0.03, LOOK.accent, 0, 1, 0), ...[0.45, 0.8].map(r => lit(hoop(r, 0.012, C.airGlow, 0, 1.02, 0), 2)),
+      // The little base standing in light on it: more of it with every level.
+      ...Array.from({ length: 4 + level * 3 }, (_, i) => { const a = i * 2.4, r = 0.2 + (i * 0.37 % 0.65), h = 0.08 + (i * 5 % 7) * 0.03; return lit(box(0.13, h, 0.13, i % 4 === 1 ? LOOK.accent : C.airGlow, sin(a) * r, 1.02 + h / 2, cos(a) * r, 0, a, 0), 1.5); }), lit(tube(0.02, 0.05, 0.9, 10, C.airGlow, 0, 1.4, 0), 1.2), lit(hoop(0.34, 0.012, C.airGlow, 0, 1.75, 0), 2.4)];
+    // The improvement terminal: a slot for materials and a panel, on the side of the door.
+    p.push(housing(0.9, 0.5, 0.5, 0.05, C.hull, 0, 0.72, 1.32), box(0.6, 0.12, 0.06, C.dark, 0, 0.78, 1.58), lit(box(0.54, 0.04, 0.03, LOOK.accent, 0, 0.78, 1.61), 3), housing(0.95, 0.06, 0.42, 0.02, C.dark, 0, 1.02, 1.36, 0.3), lit(box(0.82, 0.02, 0.32, C.airGlow, 0, 1.05, 1.37, 0.3), 1));
+    for (let i = 0; i < 7; i++) { const a = PI + (i - 3) * 0.62; p.push(...desk(sin(a) * 4.45, cos(a) * 4.45, a + PI, 1.5)); if (i % 2) p.push(...spin([tube(0.24, 0.24, 0.07, 14, C.dark, 0, 0.04, 0), tube(0.04, 0.04, 0.4, 8, C.metal, 0, 0.25, 0), housing(0.46, 0.1, 0.46, 0.04, C.frame, 0, 0.5, 0), housing(0.44, 0.6, 0.08, 0.04, C.hull, 0, 0.86, -0.22)], sin(a) * 3.35, cos(a) * 3.35, a)); }
+    for (const s of [-1, 1]) p.push(...spin([housing(0.9, 2.1, 0.5, 0.05, C.frame, 0, 1.05, 0), ...Array.from({ length: 7 }, (_, i) => box(0.7, 0.18, 0.04, C.dark, 0, 0.35 + i * 0.25, 0.26)), ...Array.from({ length: 7 }, (_, i) => lit(box(0.05, 0.05, 0.02, i % 3 ? C.statusOk : LOOK.accent, -0.25 + (i * 3 % 5) * 0.12, 0.35 + i * 0.25, 0.285), 2.5))], s * sin(0.72) * 4.6, cos(0.72) * 4.6, PI + s * 0.72));
+    p.push(sector([[2.32, 0.006], [2.24, 0.006]], 0, PI * 2, LOOK.accent), lit(sector([[3.62, 0.008], [3.56, 0.008]], 0, PI * 2, C.lamp), 0.9));
+    return { floor: p };
   },
 };
 const lift = (p: Part, by: number): Part => { p.shape.translate(0, by, 0); return p; };
@@ -131,8 +175,26 @@ function wall(long: number, high: number, gap?: { x: number; wide: number; high:
   return p;
 }
 export const hasRoom = (kind: BuildingKind) => !!interiors[kind];
-export function makeRoom(kind: BuildingKind): Room {
-  const { room, high, door, floor } = PLANS[kind]!, [x0, x1, z0, z1] = room!, inside = interiors[kind]!(), w = x1 - x0, d = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, group = new T.Group(), walls: Room['walls'] = [];
+export function makeRoom(kind: BuildingKind, level = 1): Room {
+  const { room, high, door, floor, round } = planOf({ kind, level })!, [x0, x1, z0, z1] = room!, inside = interiors[kind]!(level), w = x1 - x0, d = z1 - z0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, group = new T.Group(), walls: Room['walls'] = [];
+  if (round) {
+    // A round room: rings of plates, and the wall in sixteen pieces with one left out for the door.
+    const R = round.wall, n = 16, half = PI / n, plates: Part[] = [turned([[0, -0.22], [R + 0.1, -0.22], [R + 0.1, -0.03], [0, -0.03]], 48, C.dark)];
+    for (const [k, [a, b]] of [[0.1, 1.9], [1.94, 3.7], [3.74, R]].entries()) { const m = [6, 12, 20][k]; for (let i = 0; i < m; i++) plates.push(turned([[b, -0.03], [b, 0], [a, 0]], 3, (i * 3 + k) % 7 === 2 ? C.band : C.frame, 0, 0, 0, 0, (i + 0.02) / m * 2 * PI, 0, 0.96 / m * 2 * PI)); }
+    const gap = door!.wide / 2 / R + 0.03;
+    plates.push(sector([[R, 0.12], [R, 0.14], [R + WALL, 0.14], [R + WALL, -0.1]], gap, 2 * PI - gap, C.hull, 48), box(door!.wide, 0.1, 0.9, C.frame, door!.x, -0.05, R + 0.3));
+    group.add(meshes(model([...plates, ...inside.floor], inside.decals)));
+    for (let i = 0; i < n; i++) {
+      if (i === 0) continue;
+      const a = i * 2 * half, long = 2 * R * Math.tan(half) + 0.02, mesh = meshes(model(wall(long, high)));
+      mesh.position.set(sin(a) * R, 0, cos(a) * R);
+      mesh.rotation.y = a + PI;
+      group.add(mesh);
+      walls.push({ mesh, x: -sin(a), z: -cos(a) });
+    }
+    group.userData.floor = floor;
+    return { group, walls, discard: () => discard(group) };
+  }
   // The floor: dark plates with thin gaps, and the cut edge of the walls all round.
   const plates: Part[] = [box(w + 0.1, 0.2, d + 0.1, C.dark, mx, -0.12, mz)], nx = Math.round(w / 1.25), nz = Math.round(d / 1.25);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) plates.push(housing(w / nx - 0.035, 0.05, d / nz - 0.035, 0.015, (i * 3 + j) % 7 === 2 ? C.band : C.frame, x0 + (i + 0.5) * w / nx, -0.025, z0 + (j + 0.5) * d / nz));

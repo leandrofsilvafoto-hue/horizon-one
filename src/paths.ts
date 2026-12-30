@@ -5,7 +5,7 @@ import { LOOK } from './look.ts';
 import { distance, type Point } from './maths.ts';
 import { housing, lit, model, box, turned } from './models.ts';
 import { groundAt } from './planet.ts';
-import { FOOT, PLANS } from './plans.ts';
+import { FOOT, planOf } from './plans.ts';
 import { ROAD, nearestRoad, roadBefore, roadLength, roadPoint, roadSpots, toFoot, type Road } from './roads.ts';
 import type { Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
@@ -76,15 +76,15 @@ const line = (r: Road, step: number): Line => { const n = max(2, round(roadLengt
 
 /** The way from a building's door to the road. */
 function wayIn(roads: Road[], b: Building): { line: Line; half: number } | null {
-  const way = roadBefore(roads, b), door = PLANS[b.kind]?.door;
+  const way = roadBefore(roads, b), door = planOf(b)?.door;
   if (!way) return null;
   // It starts at the building itself, which may be smaller than the ground it takes up, and ends well inside the edge line.
   const s = sin(b.angle), c = cos(b.angle), back = FOOT[b.kind].front - (door ? door.z + 0.9 : FOOT[b.kind].front - 0.3), from = { x: way.from.x - s * back, z: way.from.z - c * back }, to = { x: way.to.x, z: way.to.z }, n = max(2, round(distance(from, to) / 1.2));
-  return { half: PLANS[b.kind]?.bay ? 2.7 : 1.1, line: Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + (to.x - from.x) * i / n, z: from.z + (to.z - from.z) * i / n, dir: b.angle })) };
+  return { half: planOf(b)?.bays ? planOf(b)!.door!.wide / 2 - 0.3 : 1.1, line: Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + (to.x - from.x) * i / n, z: from.z + (to.z - from.z) * i / n, dir: b.angle })) };
 }
 
 export function showRoads(roads: Road[], buildings: Building[]): void {
-  const key = roads.length + ':' + buildings.map(b => b.built >= 1 ? 1 : 0).join('') + (roads.at(-1)?.id ?? '');
+  const key = roads.length + ':' + buildings.map(b => b.built >= 1 ? b.level ?? 1 : 0).join('') + (roads.at(-1)?.id ?? '');
   if (shown === roads && drawn === key) return;
   shown = roads; drawn = key;
   const floor = new Ribbon(), paint = new Ribbon(), white = new T.Color(C.line), orange = new T.Color(C.dash), posts: Point[] = [], ways = buildings.map(b => wayIn(roads, b)).filter(w => !!w);

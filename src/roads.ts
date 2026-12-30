@@ -2,9 +2,9 @@
 import { ITEMS, type BuildingKind, type Cost } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
-import { FOOT, blocksDoor, toPlan } from './plans.ts';
+import { FOOT, blocksDoor, planOf, toPlan } from './plans.ts';
 import { canAfford, hasOre, pay, type Game } from './game.ts';
-import type { Building } from './state.ts';
+import { levelOf, type Building } from './state.ts';
 
 const { sin, cos, hypot, atan2, abs, min, max, ceil, PI } = Math;
 /** One piece, from a to b and pulled towards c. With c halfway it is straight. */
@@ -167,15 +167,28 @@ export function roadBefore(roads: Road[], b: Site & { kind: BuildingKind }): { f
 export const hasRoad = (roads: Road[], b: Building): boolean => !!roadBefore(roads, b);
 /** Is this place on a road? */
 export const onRoad = (s: { roads: Road[] }, p: Point, edge = 0): boolean => !!nearestRoad(s.roads, p, ROAD.half + edge);
+type Box = Site & { kind: BuildingKind; half?: number };
 /** Do two outlines overlap, or nearly? */
-export function footsMeet(a: Site & { kind: BuildingKind }, b: Site & { kind: BuildingKind }, gap = 0.6): boolean {
-  const corners = (o: Site & { kind: BuildingKind }) => { const f = FOOT[o.kind], s = sin(o.angle), c = cos(o.angle); return [[f.side, f.front], [-f.side, f.front], [-f.side, -f.back], [f.side, -f.back]].map(([x, z]) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c })); };
+export function footsMeet(a: Box, b: Box, gap = 0.6): boolean {
+  const corners = (o: Box) => { const f = { ...FOOT[o.kind], ...o.half ? { side: o.half } : {} }, s = sin(o.angle), c = cos(o.angle); return [[f.side, f.front], [-f.side, f.front], [-f.side, -f.back], [f.side, -f.back]].map(([x, z]) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c })); };
   const p = corners(a), q = corners(b);
   // Apart when a line along any of the sides fits between them.
   return ![a.angle, a.angle + PI / 2, b.angle, b.angle + PI / 2].some(w => {
     const along = (k: Point) => k.x * sin(w) + k.z * cos(w), u = p.map(along), v = q.map(along);
     return min(...u) > max(...v) + gap || min(...v) > max(...u) + gap;
   });
+}
+
+/** Why a building has no room to grow to its next level, or ''. Only garages get wider. */
+export function roomToGrow(g: Game, b: Building): string {
+  const next = levelOf(b) + 1;
+  if (b.kind !== 'depot' || next > 3) return '';
+  const half = planOf({ kind: b.kind, level: next })!.room![1] + 0.8, wide = { ...b, half };
+  const inside = (p: Point, edge: number) => { const q = toPlan(b, p); return abs(q.x) < half + edge && abs(q.z) < FOOT.depot.front + edge; };
+  if (g.s.buildings.some(o => o !== b && footsMeet(wide, o, 0.2))) return 'Another building is too close to its side';
+  if (g.s.roads.some(r => distance(r.c, b) < 70 && roadSpots(r).some(p => inside(p, ROAD.half)))) return 'A road is too close to its side';
+  if (g.deposits.some(d => hasOre(d) && inside(d, 1.4))) return 'A mineral deposit is in the way';
+  return '';
 }
 
 /* ---------- Bases from before there were roads ---------- */

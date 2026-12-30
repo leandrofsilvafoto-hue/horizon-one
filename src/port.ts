@@ -1,10 +1,10 @@
 // The spaceport: the crew ship can be sent up to orbit and called back down.
 import { landingSite, type Game } from './game.ts';
-import { PLANS, fromPlan } from './plans.ts';
+import { fromPlan, planOf } from './plans.ts';
 import type { Building } from './state.ts';
 
 /** Where the ship stands on a pad or spaceport: the place, how high the deck is, and how big a ship it takes. */
-export const berth = (site: Building) => ({ ...fromPlan(site, PLANS[site.kind]?.deck ?? { x: 0, z: 0 }), floor: PLANS[site.kind]?.floor ?? 0.5, size: site.kind === 'pad' ? 0.8 : 0.88 });
+export const berth = (site: Building) => ({ ...fromPlan(site, planOf(site)?.deck ?? { x: 0, z: 0 }), floor: planOf(site)?.floor ?? 0.5, size: site.kind === 'pad' ? 0.8 : 0.88 });
 /** Seconds from high above the port to the ground, or back up. */
 export const FLIGHT = 11;
 /** The ship on the landing site: down, away, or on its way. t: seconds from touchdown, negative while in the air. Null when there is none to see. */

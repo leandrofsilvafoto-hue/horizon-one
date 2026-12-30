@@ -1,7 +1,7 @@
 // Putting things away: each locker and chest in a building holds its own things.
 import { ITEMS, TUNE, type ItemKind, type Stock } from './data.ts';
 import { bag, bagSize, total, type Game } from './game.ts';
-import { PLANS } from './plans.ts';
+import { planOf } from './plans.ts';
 import { stock, type Building } from './state.ts';
 
 export const isChest = (station: string | undefined): station is string => station === 'locker' || station === 'chest';
@@ -12,7 +12,7 @@ export const chestOf = (b: Building, station: string): Readonly<Stock> => b.ches
 export type Other = 'bag' | 'stores';
 /** Move up to `count` of one item into a chest, or out of it ('bag'), from or to `other`. Returns how many moved. */
 export function moveItem(g: Game, b: Building, station: string, item: ItemKind, count: number, into: 'chest' | 'bag', other: Other = 'bag'): number {
-  if (!isChest(station) || !PLANS[b.kind]?.stations.some(s => s.id === station)) return 0;
+  if (!isChest(station) || !planOf(b)?.stations.some(s => s.id === station)) return 0;
   const chest = (b.chests ??= {})[station] ??= stock(), mine = other === 'bag' ? bag(g) : g.s.stores;
   const [from, to, size] = into === 'chest' ? [mine, chest, TUNE.chestSize] : [chest, mine, other === 'bag' ? bagSize(g) : Infinity];
   const n = Math.max(0, Math.min(count, from[item], size - total(to)));

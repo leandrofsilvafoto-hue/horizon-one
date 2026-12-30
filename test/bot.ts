@@ -5,7 +5,7 @@ import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingPr
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, gridOf, isPowered, placeOf } from '../src/power.ts';
 import { readSave, type MakeId } from '../src/state.ts';
-import { PLANS, fromPlan } from '../src/plans.ts';
+import { fromPlan, planOf } from '../src/plans.ts';
 import { roadSpots, siteAt } from '../src/roads.ts';
 import type { Building } from '../src/state.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
@@ -29,7 +29,7 @@ export class Bot {
 
   /** Go to where the work is done: inside for the ones with a room. */
   goToWork(b: Building): boolean {
-    const at = PLANS[b.kind]?.stations[0];
+    const at = planOf(b)?.stations[0];
     return this.goTo(at ? fromPlan(b, at) : b, () => this.g.use?.kind === b.kind);
   }
 

@@ -3,7 +3,7 @@ import { BLD, CORPS, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { FOOT, PLANS, blocksDoor, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
+import { FOOT, bayOf, blocksDoor, keepOut, planOf, roomAt, stationAt } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
@@ -125,13 +125,18 @@ function walk(g: Game, d: number): void {
 }
 
 /** The garage the rover stands in, or null. */
-const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && PLANS[b.kind]?.bay ? b : null; };
+const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && planOf(b)?.bays ? b : null; };
+/** The bay nearest to the rover that no other vehicle stands in. */
+function freeBay(g: Game, b: Building): Point {
+  const bays = (planOf(b)?.bays ?? []).map((_, i) => bayOf(b, i)!), open = bays.filter(p => !(g.s.others ?? []).some(o => distance(o, p) < 2.5));
+  return (open.length ? open : bays).reduce((a, p) => distance(p, g.s.rover!) < distance(a, g.s.rover!) ? p : a);
+}
 /** Left in a garage, the rover rolls the last bit into its bay by itself. */
 function park(g: Game, d: number): void {
   const r = g.s.rover, b = garage(g);
   g.canPark = !!b && g.s.inRover;
   if (!r || !b || g.s.inRover) return;
-  const bay = fromPlan(b, { x: 0, z: PLANS[b.kind]!.bay!.z }), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
+  const bay = freeBay(g, b), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
   if (distance(r, bay) < 0.01) return;
   g.wheel += distance(r, bay) * k / 0.72 * (cos(out) > 0 ? 1 : -1);
   r.x = lerp(r.x, bay.x, k); r.z = lerp(r.z, bay.z, k);
@@ -148,7 +153,7 @@ function keepClear(g: Game, p: Point, radius: number): void {
   for (const b of g.s.buildings) {
     if (b.kind === 'pad') continue;
     // Nobody walks through a room that is still being built.
-    if (!PLANS[b.kind] || (b.built < 1 && PLANS[b.kind]!.room)) pushOut(p, b, radiusOf(b) - 0.4 + radius);
+    if (!planOf(b) || (b.built < 1 && planOf(b)!.room)) pushOut(p, b, radiusOf(b) - 0.4 + radius);
     else if (distance(b, p) < radiusOf(b) + radius + 2) keepOut(b, p, radius);
   }
   if (portShip(g)) { const pad = landingSite(g); if (pad) pushOut(p, berth(pad), 3.4 + radius); }
@@ -173,7 +178,7 @@ function lookAround(g: Game): void {
     if (b.built < 1 || m > 3.2) continue;
     // Some buildings have places to stand at, most of them inside. The others you just walk up to.
     const station = stationAt(b, p), makes = makesAt(b.kind).length > 0, order = station ? -1000 : makes ? m - 100 : m;
-    if (order > closest || (!station && (PLANS[b.kind]?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
+    if (order > closest || (!station && (planOf(b)?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
@@ -243,7 +248,7 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   if (isUpgrade(id)) s.upgrades[id] = true;
   if (id === 'signal') s.called = true;
   if (id === 'tank') s.oxygen = 1;
-  if (id === 'rover') s.rover = { ...fromPlan(b, { x: 0, z: PLANS.depot!.bay!.z }), heading: b.angle, charge: 1, cargo: stock() }; // in its bay, nose to the door
+  if (id === 'rover') s.rover = { ...bayOf(b)!, heading: b.angle, charge: 1, cargo: stock() }; // in its bay, nose to the door
   if (id === 'rover') toast(g, 'The rover is ready in the garage.', 4);
   else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
   else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} more in the stores`);

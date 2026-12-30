@@ -2,9 +2,9 @@
 import * as T from 'three';
 import { distance, lerp, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
-import { PLANS, fromPlan, toPlan } from './plans.ts';
+import { fromPlan, planOf, toPlan } from './plans.ts';
 import { hasRoom, makeRoom, type Room } from './rooms.ts';
-import type { Building } from './state.ts';
+import { levelOf, type Building } from './state.ts';
 import { filmLamp, scene } from './world.ts';
 
 let shown: { b: Building; room: Room } | null = null;
@@ -16,7 +16,7 @@ export const doorOpen = (b: Building): number => opened.get(b) ?? 0;
 export function moveDoors(all: Building[], people: (Point & { reach: number })[], d: number): boolean {
   let moved = false;
   for (const b of all) {
-    const door = PLANS[b.kind]?.door;
+    const door = planOf(b)?.door;
     if (!door || b.built < 1) continue;
     const at = fromPlan(b, door), want = people.some(p => distance(p, at) < p.reach + door.wide / 2) ? 1 : 0, now = doorOpen(b);
     if (now === want) continue;
@@ -32,8 +32,8 @@ export function showRoom(all: Building[], here: Building | null, near: Point): v
   if (open === (shown?.b ?? null)) return;
   if (shown) { shown.room.discard(); shown = null; }
   if (!open || !hasRoom(open.kind)) return;
-  const room = makeRoom(open.kind);
-  room.group.position.set(open.x, groundAt(open.x, open.z) + PLANS[open.kind]!.floor, open.z);
+  const room = makeRoom(open.kind, levelOf(open));
+  room.group.position.set(open.x, groundAt(open.x, open.z) + planOf(open)!.floor, open.z);
   room.group.rotation.y = open.angle;
   scene.add(room.group);
   shown = { b: open, room };
@@ -45,14 +45,14 @@ const lampAt = new T.Vector3();
 /** Leave out the walls between the camera and the room, and light it. */
 export function viewRoom(here: Building | null, camera: T.Vector3): void {
   if (!shown) return;
-  const eye = toPlan(shown.b, camera), [x0, x1, z0, z1] = PLANS[shown.b.kind]!.room!;
+  const eye = toPlan(shown.b, camera), [x0, x1, z0, z1] = planOf(shown.b)!.room!, round = planOf(shown.b)!.round;
   for (const w of shown.room.walls) {
     // A wall faces the room. Seen from behind it would hide the room.
-    const x = w.x > 0.5 ? x0 : w.x < -0.5 ? x1 : 0, z = w.z > 0.5 ? z0 : w.z < -0.5 ? z1 : 0;
+    const x = round ? -w.x * round.wall : w.x > 0.5 ? x0 : w.x < -0.5 ? x1 : 0, z = round ? -w.z * round.wall : w.z > 0.5 ? z0 : w.z < -0.5 ? z1 : 0;
     w.mesh.visible = !here || (eye.x - x) * w.x + (eye.z - z) * w.z > 0;
   }
   if (!here) return;
-  const plan = PLANS[here.kind]!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
+  const plan = planOf(here)!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
   // Hung well above the missing roof, so nothing tall right under it burns out.
   filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + 7, mid.z), here.kind === 'depot' ? 55 : 105, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
 }
