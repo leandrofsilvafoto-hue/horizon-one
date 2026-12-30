@@ -74,7 +74,7 @@ export const LOOK = {
     lithium: ['#a8718c', '#e0bccb'],
   } as Record<DepositKind, [string, string]>,
   // Down in the mines. day: what falls in through the mouth. dark: what the far end of a tunnel fades to. seam: how strongly veins show in the walls.
-  mine: { lamp: '#ffab66', cold: '#8fc4ff', day: '#b9cfe6', dark: '#04070a', mist: '#1c2a33', mistThick: 0.5, fill: ['#3c4d5e', '#120f0d'], fillStrength: 0.5, torch: 150, seam: 1.5 },
+  mine: { lamp: '#ffab66', cold: '#8fc4ff', day: '#b9cfe6', dark: '#04070a', mist: '#1c2a33', mistThick: 0.5, fill: ['#3c4d5e', '#120f0d'], fillStrength: 0.85, torch: 150, seam: 1.5 },
   cable: { skin: '#0c0e10', light: '#ff9a4a' },
   dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],

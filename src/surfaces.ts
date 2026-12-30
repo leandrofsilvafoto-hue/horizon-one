@@ -181,7 +181,7 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
     if (ore) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // Light caught inside: a little at the rim of crystals, less in the veins, so a deposit can still be found at night.
         float edgeOn = 1. - abs(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += oreShine * vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z) + (oreShine - 1.) * .007 * (.3 + grain));`);
+        totalEmissiveRadiance += oreShine * vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z) + (oreShine - 1.) * .022 * (.3 + grain));`);
   };
   return m;
 }
