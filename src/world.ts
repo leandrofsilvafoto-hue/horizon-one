@@ -1,12 +1,14 @@
 // The planet you see: ground, rocks, deposits, sky, sun and dust.
 import * as T from 'three';
+import { crags, cragsLeft, type CragKind } from './crags.ts';
 import { DAY, MINERALS, type DepositKind } from './data.ts';
 import { hasOre, type Deposit } from './game.ts';
+import { simpler } from './far.ts';
 import { LOOK } from './look.ts';
-import { clamp, lerp, smooth } from './maths.ts';
-import { depositShape, rockShapes } from './models.ts';
+import { clamp, lerp, smooth, type Point } from './maths.ts';
 import { CELL, CELLS, SIZE, depositSpots, exactHeight, groundAt, heights, noise, rocks, stars as starSpots } from './planet.ts';
-import { cut, cutMaterial, kitMaterial, rockMaterial, softSpot, stoneMaterial } from './surfaces.ts';
+import { archShape, boulderShapes, cliffShapes, columnShapes, depositShape } from './stones.ts';
+import { cragMaterial, cut, cutMaterial, oreMaterial, rockMaterial, softSpot } from './surfaces.ts';
 
 const { sin, cos, abs, hypot, PI } = Math;
 export const scene = new T.Scene();
@@ -15,17 +17,15 @@ scene.fog = fog;
 const helper = new T.Object3D();
 
 /* ---------- Things scattered over the planet ---------- */
-/** Many copies of one shape, of which only those near the camera and in view are drawn. */
-type Field = { mesh: T.InstancedMesh; places: { x: number; z: number }[]; poses: T.Matrix4[]; small: boolean };
-const fields: Field[] = [];
+/** Many copies of one shape, of which only those near the camera and in view are drawn. Those further away use a plainer shape. */
+type Field = { mesh: T.InstancedMesh; plain: T.InstancedMesh; places: { x: number; z: number }[]; poses: T.Matrix4[]; small: boolean; wide: number };
+const fields: Field[] = [], CLOSE = 38; // metres from the camera within which the full shapes are used
 let stale = true;
 const seenFrom = new T.Matrix4(), seeing = new T.Matrix4(), view = new T.Frustum(), ballAt = new T.Sphere();
-function scatter(shape: T.BufferGeometry, material: T.Material, places: { x: number; z: number }[], small = false): Field {
-  const mesh = new T.InstancedMesh(shape, material, places.length), f: Field = { mesh, places, poses: places.map(() => new T.Matrix4()), small };
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.userData.coarse = material !== stoneMaterial ? 1 : small ? 2 : 1.3; // boulders are modelled small and scaled up
-  scene.add(mesh);
+function scatter(shape: T.BufferGeometry, material: T.Material, places: { x: number; z: number }[], small = false, wide = small ? 5 : 16, far: number | T.BufferGeometry = 0.2): Field {
+  const [mesh, plain] = [shape, typeof far === 'number' ? simpler(shape, far) : far].map(s => new T.InstancedMesh(s, material, places.length)), f: Field = { mesh, plain, places, poses: places.map(() => new T.Matrix4()), small, wide };
+  for (const m of [mesh, plain]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; }
+  scene.add(mesh, plain);
   fields.push(f);
   return f;
 }
@@ -38,11 +38,12 @@ function keepNear(x: number, z: number, reach: number, camera: T.PerspectiveCame
   stale = false;
   for (const f of fields) {
     const far = (f.small ? Math.min(reach, 170) : reach) + 14;
-    ballAt.radius = f.small ? 5 : 16;
-    let n = 0;
-    f.places.forEach((p, i) => { if (hypot(p.x - x, p.z - z) < far && (!camera || view.intersectsSphere(ballAt.set(ballAt.center.setFromMatrixPosition(f.poses[i]), ballAt.radius)))) f.mesh.setMatrixAt(n++, f.poses[i]); });
-    f.mesh.count = n;
-    f.mesh.instanceMatrix.needsUpdate = true;
+    ballAt.radius = f.wide;
+    let n = 0, m = 0;
+    const eye = camera?.position;
+    f.places.forEach((p, i) => { if (hypot(p.x - x, p.z - z) < far && f.poses[i].elements[15] && (!camera || view.intersectsSphere(ballAt.set(ballAt.center.setFromMatrixPosition(f.poses[i]), ballAt.radius)))) if (!eye || hypot(p.x - eye.x, groundAt(p.x, p.z) - eye.y, p.z - eye.z) < CLOSE + f.wide) f.mesh.setMatrixAt(n++, f.poses[i]); else f.plain.setMatrixAt(m++, f.poses[i]); });
+    for (const [mesh, count] of [[f.mesh, n], [f.plain, m]] as const) { mesh.count = count; mesh.visible = count > 0; mesh.instanceMatrix.needsUpdate = true; }
+    f.plain.castShadow = !eye || eye.y - groundAt(x, z) > 26; // low down, shadows do not reach that far
   }
 }
 
@@ -78,21 +79,52 @@ export function cutGround(at: { x: number; z: number; angle: number } | null, ed
     part.boundingBox = box;
     part.boundingSphere = box.getBoundingSphere(new T.Sphere());
     const ground = new T.Mesh(part, rockMaterial);
-    ground.receiveShadow = true;
+    ground.receiveShadow = ground.castShadow = true;
     squares.push(ground);
     scene.add(ground);
   }
 
-  for (const big of [true, false]) rockShapes(big).forEach((shape, k, all) => {
-    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % all.length === k), field = scatter(shape, stoneMaterial, some, !big);
+  const shapes = boulderShapes(), plainBoulders = boulderShapes(true);
+  for (const big of [true, false]) shapes.forEach((shape, k) => {
+    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % shapes.length === k), field = scatter(shape, cragMaterial, some, !big, undefined, plainBoulders[k]);
     some.forEach((r, i) => {
-      helper.position.set(r.x, groundAt(r.x, r.z) + r.size * 0.2, r.z);
-      helper.rotation.set(r.rx, r.ry, r.rz);
-      helper.scale.set(r.size, r.size * r.flat, r.size);
+      const s = r.size * 1.15;
+      helper.position.set(r.x, groundAt(r.x, r.z) + s * 0.22, r.z);
+      helper.rotation.set((r.rx - 1.5) * 0.25, r.ry, (r.rz - 1.5) * 0.25);
+      helper.scale.set(s, s * (0.8 + r.flat * 0.5), s);
       helper.updateMatrix();
       field.poses[i].copy(helper.matrix);
     });
   });
+}
+
+/* ---------- Rock formations ---------- */
+const plain = { columns: columnShapes(true), cliff: cliffShapes(true) };
+const formations: { field: Field; mine: typeof crags; stand: T.Matrix4[] }[] = [];
+for (const [kind, shapes] of [['columns', columnShapes()], ['cliff', cliffShapes()], ['arch', [archShape(5), archShape(12), archShape(31)]]] as [CragKind, T.BufferGeometry[]][]) shapes.forEach((shape, k) => {
+  const mine = crags.filter(c => c.kind === kind && c.shape === k);
+  if (!mine.length) return shape.dispose();
+  const field = scatter(shape, cragMaterial, mine, false, 22, kind === 'arch' ? 0.5 : plain[kind][k]);
+  mine.forEach((c, i) => {
+    // Stand on the lowest ground under it, so no edge hangs in the air.
+    const low = Math.min(...[-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => groundAt(c.x + a * c.reach * 0.5, c.z + b * c.reach * 0.45))));
+    helper.position.set(c.x, c.kind === 'cliff' ? low - 1.8 : lerp(low, groundAt(c.x, c.z), 0.35) - 0.3, c.z);
+    helper.rotation.set(0, c.angle, 0);
+    helper.scale.setScalar(c.size);
+    helper.updateMatrix();
+    field.poses[i].copy(helper.matrix);
+  });
+  formations.push({ field, mine, stand: field.poses.map(p => p.clone()) });
+});
+let left = crags;
+/** Take away the formations that stand where something has been built. */
+export function showCrags(buildings: Point[], roads: { a: Point; b: Point; c: Point }[]): void {
+  const now = cragsLeft(buildings, roads);
+  if (now === left) return;
+  left = now;
+  shadeCrags();
+  for (const f of formations) f.mine.forEach((c, i) => { f.field.poses[i].copy(f.stand[i]); if (!now.includes(c)) f.field.poses[i].elements[15] = 0; });
+  stale = true;
 }
 
 /* ---------- Deposits ---------- */
@@ -102,7 +134,7 @@ const depositShown: number[] = [];
 for (const kind of MINERALS) {
   const mine = depositSpots.filter(d => d.kind === kind);
   mine.forEach((d, i) => { depositSlot[d.id] = i; });
-  depositFields[kind] = scatter(depositShape(kind), kitMaterial, mine);
+  depositFields[kind] = scatter(depositShape(kind), oreMaterial, mine, false, 7, 0.22);
 }
 /** Resize any deposit whose amount changed since the last call. */
 export function showDeposits(deposits: Deposit[]): void {
@@ -153,7 +185,7 @@ function specks(room: number, material: T.MeshBasicMaterial, size: number, fall:
 }
 const dustMaterial = new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.3, depthWrite: false });
 const sparks = specks(140, new T.MeshBasicMaterial({ map: softSpot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), 0.42, 3, 0);
-const dust = specks(90, dustMaterial, 0.9, 0.6, 1.6);
+const dust = specks(220, dustMaterial, 0.9, 0.6, 1.6);
 /** Glowing sparks. */
 export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
 export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1, rise = 0.8): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size, rise);
@@ -208,6 +240,15 @@ const shadeSteps = (p: Pool) => p.radius > 4 ? 10 : 5;
   }
   for (const pools of squares.values()) scene.add(new T.Mesh(drape(pools, shadeSteps), shadeMaterial));
 }
+
+/** The dark at the foot of the pillars and arches, so they stand in the ground and not on it. */
+const cragShade = new T.Mesh(new T.BufferGeometry(), shadeMaterial);
+scene.add(cragShade);
+function shadeCrags(): void {
+  cragShade.geometry.dispose();
+  cragShade.geometry = drape(left.filter(c => c.kind !== 'cliff').flatMap(c => c.walls.map(w => ({ x: w.x, z: w.z, radius: w.r * 2.3, colour: '#000' }))), () => 10);
+}
+shadeCrags();
 
 /* ---------- Lights ---------- */
 const L = LOOK.light;
@@ -389,6 +430,9 @@ function lightCover(centre: T.Vector3): void {
 /** Keep the sky centred on a camera that is somewhere else than the game's. */
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
+/** Low drifting mist, drawn by picture.ts. */
+export const mist = { colour: new T.Color(), thick: 0 };
+
 /** Indoors, the world outside goes dim, so the room stands out. 0 to 1. */
 let indoors = 0;
 export const dimOutside = (much: number): void => { indoors = much; };
@@ -434,6 +478,8 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   lamp.color.set(L.lamp);
   lamp.position.set(centre.x, centre.y + 4, centre.z);
   torch.intensity = torchOn ? lerp(L.torchStrength[0], L.torchStrength[1], day) * torchPower : 0;
+  mist.colour.set(LOOK.mist.night).lerp(other.set(LOOK.mist.day), day).lerp(other.set(LOOK.sky.dusk[1]).multiplyScalar(1.5), dusk * 0.6);
+  mist.thick = coverYaw !== null ? 0 : lerp(LOOK.mist.thick[0], LOOK.mist.thick[1], day) * (1 + dusk * 0.5) * (1 - indoors);
   poolMaterial.opacity = lerp(0.2, 0.02, day);
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   if (coverYaw !== coverNow) hangGiant(coverYaw);

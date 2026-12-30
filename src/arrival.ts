@@ -9,7 +9,7 @@ import { clamp, lerp, smooth } from './maths.ts';
 import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
-import { groundScan, kitMaterial, stoneMaterial } from './surfaces.ts';
+import { groundScan, kitMaterial, cragMaterial } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
 import { endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
 import { NOISE, centreSky, farGiant, filmLamp, nebulaMap, scene } from './world.ts';
@@ -388,7 +388,7 @@ function endFilm(): void {
   camera.updateProjectionMatrix();
   if (space) { // the space scene is only seen once a game, so give its memory back
     space.before.fleet.forEach(f => f.removeFromParent()); // they share their shapes with the real ship
-    space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); if (o.material !== kitMaterial && o.material !== stoneMaterial) (o.material as T.Material).dispose(); } });
+    space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); if (o.material !== kitMaterial && o.material !== cragMaterial) (o.material as T.Material).dispose(); } });
     space.sun.shadow.dispose();
     planetMap.dispose();
     space = null;

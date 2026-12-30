@@ -12,8 +12,10 @@ import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts
 import { groundAt } from './planet.ts';
 import { berth, portShip } from './port.ts';
 import { floorUnder, roomAt } from './plans.ts';
+import { bareGround } from './roads.ts';
 import { softSpot } from './surfaces.ts';
 import { landingDust, settleDust } from './dust.ts';
+import { leaveTracks } from './tracks.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, atan2 } = Math;
@@ -82,8 +84,8 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const s = g.s, scenePlaying = g.cutscene;
   const landing = scenePlaying?.kind === 'landing', filmTime = scenePlaying ? scenePlaying.t + t / 60 : 0, out = landing ? stepOut(g, filmTime - FILM.touchdown - WALK_FROM) : null;
   showMan(g, out ?? between(before.man, s, t), d, out?.lift);
-  if (s.rover) showRover(g, rover ??= newRover(), between(before.rover, s.rover, t), true);
-  others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), r, false));
+  if (s.rover) showRover(g, rover ??= newRover(), between(before.rover, s.rover, t), true, d);
+  others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), r, false, d));
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5;
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
   else focus.copy(man.group.position).y += 1.4;
@@ -158,12 +160,18 @@ const floorAt = (g: Game, m: { x: number; z: number }): number => groundAt(m.x, 
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
   man.group.position.y = floorAt(g, m) + lift;
+  if (!g.s.inRover && !lift) leaveTracks(man, 'foot', m.x, m.z, m.heading, bare(g));
 }
 
+const bare = (g: Game) => (x: number, z: number) => bareGround(g.s.buildings, g.s.roads, { x, z });
+
+/** How a rover sits on its springs: tilt and height, each with its own speed. */
+type Springs = { speed: number; heading: number; x: number; z: number; steer: number; dive: number; diveV: number; roll: number; rollV: number; sink: number; sinkV: number; high: number };
+const springs = new WeakMap<RoverMesh, Springs>();
 function newRover(): RoverMesh { const r = makeRover(accent); scene.add(r.group); return r; }
 /** now: the one being driven, or driven last. */
-function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean): void {
-  const { group, wheels, arm, rack } = mesh, sx = sin(r.heading), cz = cos(r.heading);
+function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean, d: number): void {
+  const { group, body, wheels, arm, rack } = mesh, sx = sin(r.heading), cz = cos(r.heading);
   arm.visible = !!g.s.upgrades.arm;
   rack.visible = !!g.s.upgrades.rack;
   // Sit on the ground under the four corners.
@@ -172,6 +180,23 @@ function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean): void {
   group.position.set(r.x, (front + back + left + right) / 4 + 0.05, r.z);
   group.rotation.set(-atan2(front - back, 4.4), r.heading, atan2(left - right, 2.8));
   if (now) for (const w of wheels) w.rotation.x = g.wheel;
+  if (d > 0) {
+    let s = springs.get(mesh);
+    if (!s || distance(s, r) > 4) springs.set(mesh, s = { speed: 0, heading: r.heading, x: r.x, z: r.z, steer: 0, dive: 0, diveV: 0, roll: 0, rollV: 0, sink: 0, sinkV: 0, high: group.position.y });
+    // The body leans against what the wheels do: back when it pulls away, forwards when it brakes, outwards in a bend, and it bounces over bumps.
+    const speed = ((r.x - s.x) * sx + (r.z - s.z) * cz) / d, pull = clamp((speed - s.speed) / d, -30, 30), bend = clamp(Math.atan2(sin(r.heading - s.heading), cos(r.heading - s.heading)) / d, -2.5, 2.5), bump = clamp((group.position.y - s.high) / d, -4, 4), k = Math.min(d, 1 / 30);
+    s.speed = lerp(s.speed, speed, 0.35);
+    s.diveV += (-s.dive * 60 - s.diveV * 7 - pull * 0.12) * k; s.dive = clamp(s.dive + s.diveV * k, -0.07, 0.07);
+    s.rollV += (-s.roll * 60 - s.rollV * 7 + bend * speed * 0.24) * k; s.roll = clamp(s.roll + s.rollV * k, -0.08, 0.08);
+    s.sinkV += (-s.sink * 80 - s.sinkV * 6 - bump * 1.6 + (Math.abs(speed) > 2 ? sin(g.wheel * 5.3) * sin(g.wheel * 2.1) * 3 : 0)) * k; s.sink = clamp(s.sink + s.sinkV * k, -0.12, 0.12);
+    s.steer = lerp(s.steer, clamp(bend * 0.3, -0.45, 0.45), Math.min(1, d * 8));
+    s.heading = r.heading; s.x = r.x; s.z = r.z; s.high = group.position.y;
+    body.rotation.set(s.dive, 0, s.roll);
+    body.position.y = s.sink;
+    // Each wheel finds its own ground; the front pair steers one way and the back pair the other.
+    wheels.forEach((w, i) => { const side = i < 3 ? -1.45 : 1.45, along = (i % 3) * 2 - 2, flat = (front - back) / 4.4 * along + (right - left) / 2.8 * -side; w.position.y = 0.74 + clamp(h(along, side) - (front + back + left + right) / 4 - flat, -0.2, 0.2); w.rotation.y = s.steer * (along / 2); });
+    leaveTracks(mesh, 'wheel', r.x, r.z, r.heading, bare(g));
+  }
   arm.rotation.y = now && g.s.inRover && g.mining ? sin(g.s.time * 40) * 0.03 : 0;
 }
 
@@ -179,5 +204,9 @@ function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean): void {
 export function actorDust(g: Game): void {
   const r = g.s.rover, t = g.target;
   if (g.mining && t && hasOre(t) && Math.random() < 0.35) puff(t.x, groundAt(t.x, t.z) + 1, t.z, LOOK.mineral[t.kind], 1, 4, 0.8);
-  if (g.s.inRover && r && g.speed > TUNE.roverSpeed * 0.37 && Math.random() < 0.5) kickDust(r.x - sin(r.heading) * 2.6, groundAt(r.x, r.z) + 0.35, r.z - cos(r.heading) * 2.6, 1, 2.4, 2);
+  // Every wheel throws up its own dust, more of it the faster it goes. Roads are clean.
+  if (g.s.inRover && r && g.speed > 2) {
+    const s = sin(r.heading), c = cos(r.heading), much = g.speed / TUNE.roverSpeed * (bareGround(g.s.buildings, g.s.roads, r) ? 1 : 0.12);
+    for (const side of [-1.5, 1.5]) for (const back of [-2.4, 0]) if (Math.random() < much * (back ? 0.75 : 0.3)) { const x = r.x + s * back + c * side, z = r.z + c * back - s * side; kickDust(x, groundAt(x, z) + 0.25, z, 1, 1.6 + much * 1.2, 1.3 + much * 1.1, 1.1); }
+  }
 }

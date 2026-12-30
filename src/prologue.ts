@@ -4,49 +4,59 @@ import { makeCarrier, type Carrier } from './carrier.ts';
 import { FILM, between, glide } from './flight.ts';
 import { LOOK } from './look.ts';
 import { lerp } from './maths.ts';
-import { rockShapes } from './models.ts';
-import { softSpot, stoneMaterial } from './surfaces.ts';
+import { boulderShapes } from './stones.ts';
+import { cragMaterial, softSpot } from './surfaces.ts';
 
 const { sin, cos } = Math;
-const F = LOOK.film, ROCKS = 420;
+const F = LOOK.film;
+/** The big rocks of each shape: place and half their length, in metres. */
+const GIANTS = [[[-74, -30, 160, 40], [250, 20, 520, 70]], [[120, 46, 260, 46]], [[-150, 70, 330, 60], [70, -74, 300, 38]], [[230, -60, 420, 66], [-20, 34, 420, 34]]];
 let seed = 11;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-export type Prologue = { mars: T.Mesh; belt: T.Group; rocks: T.InstancedMesh[]; carrier: Carrier; fleet: T.Object3D[] };
+export type Prologue = { mars: T.Mesh; belt: T.Group; carrier: Carrier; fleet: T.Object3D[] };
 /** Everything a shot needs from the space scene. */
 export type Stage = { planet: T.Mesh; giant: T.Object3D; ship: T.Object3D; sun: T.Vector3; eye: T.Vector3; aim: T.Vector3 };
 
-const place = new T.Object3D();
+const place = new T.Object3D(), tint = new T.Color();
 /** The belt: a few giants close by, and hundreds of smaller rocks behind them. */
-function makeBelt(): { belt: T.Group; rocks: T.InstancedMesh[] } {
+function makeBelt(): T.Group {
   seed = 11;
-  const belt = new T.Group(), shapes = rockShapes(true), rocks = shapes.map((shape, k) => {
-    const mesh = new T.InstancedMesh(shape, stoneMaterial, ROCKS / 3);
-    for (let i = 0; i < mesh.count; i++) {
-      const giant = i < 2, far = giant ? 0 : random();
-      if (giant) place.position.set([-70, 150, -190, 95, 240, -330][k * 2 + i], [-34, 40, 60, -70, -10, -50][k * 2 + i], [150, 260, 330, 420, 520, 560][k * 2 + i]);
-      else place.position.set((random() - 0.5) * (260 + far * 900), (random() - 0.5) * (120 + far * 260), 40 + far * 1100);
+  const belt = new T.Group();
+  const fill = (shape: T.BufferGeometry, count: number, put: (i: number) => void) => {
+    const mesh = new T.InstancedMesh(shape, cragMaterial, count);
+    for (let i = 0; i < count; i++) {
+      put(i);
       place.rotation.set(random() * 6, random() * 6, random() * 6);
-      place.scale.set(1, 0.7 + random() * 0.4, 0.8 + random() * 0.4).multiplyScalar(giant ? 24 + random() * 16 : 0.5 + random() ** 4 * 9);
       place.updateMatrix();
       mesh.setMatrixAt(i, place.matrix);
+      mesh.setColorAt(i, tint.set(LOOK.film.asteroid).multiplyScalar(0.7 + random() * 0.6));
     }
     mesh.frustumCulled = false;
     belt.add(mesh);
-    return mesh;
-  });
+  };
+  boulderShapes().forEach((shape, k) => fill(shape, GIANTS[k].length, i => {
+    const [x, y, z, size] = GIANTS[k][i];
+    place.position.set(x, y, z);
+    place.scale.set(size, size * 1.35, size * 1.2);
+  }));
+  boulderShapes(true).forEach(shape => fill(shape, 110, () => {
+    const far = random();
+    place.position.set((random() - 0.5) * (260 + far * 900), (random() - 0.5) * (120 + far * 260), 40 + far * 1100);
+    place.scale.set(1, 1.2 + random() * 0.6, 1 + random() * 0.4).multiplyScalar(0.6 + random() ** 4 * 11);
+  }));
   // The haze of grit between them, catching the sun.
   const haze = new T.BufferGeometry();
   haze.setAttribute('position', new T.Float32BufferAttribute(Array.from({ length: 1500 }, () => [(random() - 0.5) * 900, (random() - 0.5) * 260, random() * 900]).flat(), 3));
   belt.add(new T.Points(haze, new T.PointsMaterial({ map: softSpot, color: F.grit, size: 1.1, transparent: true, opacity: 0.5, depthWrite: false })));
-  return { belt, rocks };
+  return belt;
 }
 
 export function makePrologue(room: T.Scene, mars: T.Mesh, ship: T.Object3D): Prologue {
-  const { belt, rocks } = makeBelt(), carrier = makeCarrier(), fleet = [ship.clone(), ship.clone()];
+  const belt = makeBelt(), carrier = makeCarrier(), fleet = [ship.clone(), ship.clone()];
   for (const f of fleet) f.position.set(0, 0, 0);
   room.add(mars, belt, carrier.group, ...fleet);
-  return { mars, belt, rocks, carrier, fleet };
+  return { mars, belt, carrier, fleet };
 }
 
 /** Set the stage for a moment before the lander sets off. Returns the lens. */
@@ -81,7 +91,6 @@ export function playPrologue(p: Prologue, s: Stage, t: number): number {
     p.fleet[0].position.set(lerp(88, 60, k), 26, lerp(190, 290, k));
     p.fleet[0].rotation.set(-0.04, -0.27, 0.1);
     p.fleet[1].visible = false;
-    p.belt.rotation.z = u * 0.004;
     sun.set(-0.72, 0.45, -0.4).normalize();
     eye.set(lerp(-8, 6, k), lerp(4, 9, k), lerp(0, 14, k));
     aim.set(lerp(-6, 8, k), lerp(-8, -2, k), 120);

@@ -57,20 +57,22 @@ export const LOOK = {
   ship: { pale: '#c3cace', grey: '#7d868d', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
 
   // The opening film.
-  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
+  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', asteroid: '#a89a8a', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
 
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
-  rock: '#6a727b',
-  // [stone, stone, crystal, bright crystal]
+  // Mist that drifts low over the ground: colour by day, by night, and how thick.
+  mist: { day: '#6f7f90', night: '#1d3350', thick: [1, 0.55] }, // night, day
+  crag: '#474c55', // bare rock: boulders, cliffs and pillars
+  // Mineral outcrops: [ore, its paler or purer form]
   deposit: {
-    iron: ['#1d1b1c', '#2b2322', '#c43a17', '#ff6a3d'],
-    silica: ['#2a2826', '#3d372c', '#b07a1e', '#ffc85c'],
-    ice: ['#2b444f', '#2f6679', '#2f9fc0', '#8fe6ff'],
-    titan: ['#1b1b28', '#2a2842', '#6a56e0', '#a493ff'],
-    copper: ['#1f2523', '#27332f', '#1f8a63', '#4fd6a0'],
-    lithium: ['#2a2629', '#3c3238', '#b04a7c', '#ff8fc0'],
-  } as Record<DepositKind, [string, string, string, string]>,
+    iron: ['#5c392c', '#7d4a35'],
+    silica: ['#a09888', '#cbc8c0'],
+    ice: ['#93aebb', '#d6e2e6'],
+    titan: ['#6a628f', '#a59be0'],
+    copper: ['#426458', '#9a6242'],
+    lithium: ['#a8718c', '#e0bccb'],
+  } as Record<DepositKind, [string, string]>,
   cable: { skin: '#0c0e10', light: '#ff9a4a' },
   dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],

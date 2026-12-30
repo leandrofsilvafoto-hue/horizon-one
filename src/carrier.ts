@@ -48,10 +48,17 @@ function body(): Part[] {
   return p;
 }
 
+/** Ground dust settles on the lowest metre of everything built. There is none in space, so the shapes sit high in their own space. */
+function clean(group: T.Group): T.Group {
+  const whole = new T.Group();
+  for (const o of group.children as T.Mesh[]) o.geometry.translate(0, 60, 0);
+  group.position.y = -60;
+  return whole.add(group);
+}
 export type Carrier = { group: T.Group; ring: T.Object3D };
 export function makeCarrier(): Carrier {
   const name = (s: 1 | -1) => [decal('@HELIX', 14, 4, [s * 6.56, -0.2, 53], 0, s * PI / 2, C.dark), decal('LONG PATIENCE', 8.4, 0.9, [s * 6.56, -2.1, 53], 0, s * PI / 2, C.dark)];
-  const group = meshes(model(body(), [...name(1), ...name(-1)])), wheel = meshes(model(ring()));
+  const group = clean(meshes(model(body(), [...name(1), ...name(-1)]))), wheel = clean(meshes(model(ring())));
   group.add(wheel);
   return { group, ring: wheel };
 }
