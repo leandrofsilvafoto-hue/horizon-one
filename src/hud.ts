@@ -1,5 +1,5 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
-import { binShare, binSize, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
+import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
 import { BLD, CORPS, DAY, DIG, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
 import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, digProblem, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
@@ -93,11 +93,13 @@ function noteworthy(g: Game): Note | null {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
-    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : b.kind === 'rig' ? `Digging ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${b.ore ?? 0} of ${binSize(b)} in the bin` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : b.kind === 'rig' ? binShare(b) : undefined };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${b.ore ?? 0} of ${binSize(b)} in the ${b.kind === 'rig' ? 'bin' : 'tank'}` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
   }
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const seam = nearestSeam(g, p, 9);
   if (seam) return { at: seam, up: 3.4, name: `${RES[seam.kind].name}, deep down`, text: `${leftIn(s, seam)} units. ${rigLevelFor(seam.kind) > 1 ? `Needs a level ${rigLevelFor(seam.kind)} mining rig` : 'Build a mining rig here'}`, item: seam.kind };
+  const vent = nearestSeam(g, p, 5, 'collector');
+  if (vent) return { at: vent, up: 1.5, name: vent.kind === 'ice' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'ice' ? 'Ice keeps forming here. A collector can draw it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
@@ -196,7 +198,7 @@ export function showHud(g: Game, d: number): void {
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
-  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && g.placing.kind !== 'rig' ? 'Turn' : ''); }
+  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');

@@ -1,4 +1,5 @@
 // Three levels for each building. You feed resources in at the command center, and it improves itself and the buildings around it, one at a time.
+import { isMachine } from './underground.ts';
 import { BLD, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId } from './data.ts';
 import type { Game } from './game.ts';
 import { distance } from './maths.ts';
@@ -11,7 +12,7 @@ export const topLevel = (kind: BuildingKind): Level => LEVELS[kind] ? 3 : 1;
 export const center = (g: Game): Building | null => g.s.buildings.find(b => b.kind === 'command') ?? null;
 export const reachOf = (c: Building) => TUNE.commandReach[levelOf(c) - 1];
 /** Rigs stand wherever the ore is, so they are improved from any distance. */
-export const inReach = (c: Building, b: Building) => b.kind === 'rig' || distance(b, c) <= reachOf(c);
+export const inReach = (c: Building, b: Building) => isMachine(b.kind) || distance(b, c) <= reachOf(c);
 
 /** What one building needs for its next level. left: seconds, or null while it is not being worked on. problem: why not, in words, or ''. */
 export type Upgrade = { level: Level; cost: Cost; fed: Readonly<Cost>; time: number; left: number | null; problem: string };
@@ -80,6 +81,7 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'workshop': return [speed];
     case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];
+    case 'collector': return [pair('Organics a minute', i => Math.round(60 / GAIN.skim[i])), pair('Ice a minute', i => Math.round(100 / GAIN.skim[i])), pair('Tank', i => GAIN.jar[i])];
     case 'rig': return [pair('Units a minute', i => Math.round(60 / GAIN.dig[i])), pair('Ore bin', i => GAIN.bin[i]), pair('Reaches', i => ['Iron to lithium', 'Titanium', 'Uranium and iridium'][i])];
     case 'command': return [pair('Reach', i => `${TUNE.commandReach[i]} m`), pair('Highest level for other buildings', i => i + 1)];
     default: return batches;

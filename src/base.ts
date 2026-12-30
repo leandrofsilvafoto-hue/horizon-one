@@ -53,6 +53,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))}, day and night`, 1) + flow(g, l),
+  collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(60 / rigTime(b)).toFixed(0)} units a minute`]); }).join('') + `<p class="hint">Walk or drive up to load it. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
   rig: (g, mine) => mine.map((b, i) => {
     const seam = seamOf(b)!, name = mine.length > 1 ? `Rig ${i + 1}, ${RES[seam.kind].name.toLowerCase()}` : `${RES[seam.kind].name} in the bin`;
     return meter(name, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Left in the ground', `${leftIn(g.s, seam)} of ${seam.full}`], ['Digs', rigProblem(g, b) || `${(60 / rigTime(b)).toFixed(0)} units a minute`]);
