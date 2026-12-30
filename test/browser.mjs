@@ -121,7 +121,7 @@ async function savesAndOffline() {
   await page.fill('textarea', old);
   await shot(page, '7-import');
   await page.tap('[data-id=put1]');
-  await page.waitForFunction(() => /landing pad/.test(document.querySelector('[data-slot="1"]')?.textContent));
+  await page.waitForFunction(() => /foundry/.test(document.querySelector('[data-slot="1"]')?.textContent));
   await shot(page, '8-slots');
   await page.tap('[data-slot="1"]');
   await page.tap('[data-id=continue]');
@@ -144,12 +144,12 @@ async function savesAndOffline() {
   assert.equal(await page.textContent('#sheetTitle'), 'System');
   await page.tap('#shut');
 
-  // Build a landing pad and drive.
+  // Build a foundry and drive.
   await page.tap('#third');
   await page.waitForTimeout(300);
   await shot(page, '10-build');
   await page.tap('[data-id="see:battery"]');
-  assert.match(await page.textContent('.detail'), /Stores 100 more power/);
+  assert.match(await page.textContent('.detail'), /Stores 100 power/);
   await page.tap('[data-id="see:solar"]');
   await page.tap('[data-id=solar]');
   await page.waitForTimeout(700);
@@ -229,7 +229,7 @@ async function otherScreens() {
   await page.tap('[data-id=import]');
   await page.fill('textarea', old);
   await page.tap('[data-id=put2]');
-  await page.waitForSelector('[data-slot="2"]:has-text("landing pad")');
+  await page.waitForSelector('[data-slot="2"]:has-text("foundry")');
   // Portrait and phone.
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.tap('[data-id=back]');

@@ -12,6 +12,7 @@ import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { openBase, openBuilding } from './base.ts';
+import { resetCables, showCables } from './cables.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
@@ -61,6 +62,7 @@ function startGame(into: number, s: State): void {
 function dress(): void {
   resetActors();
   resetBuildings();
+  resetCables();
 }
 
 async function saveGame(): Promise<void> {
@@ -174,6 +176,7 @@ function frame(now: number): void {
     showDeposits(g.deposits);
     showBuildings(g.s.buildings);
     showPlacing(g.placing);
+    showCables(g, playing ? d : 0);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
     if (playing) showHud(g, d);

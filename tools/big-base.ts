@@ -12,7 +12,7 @@ for (const kind of want) {
     const a = i * 0.35, far = r + 8 + i * 0.12, x = Math.sin(a) * far, z = Math.cos(a) * far;
     if (Math.hypot(x - 5, z - 12) < r + 3 || roughness(x, z, r) > r * 0.3) continue;
     if (g.s.buildings.some(b => Math.hypot(b.x - x, b.z - z) < r + BLD[b.kind].radius + 1) || depositSpots.some(d => Math.hypot(d.x - x, d.z - z) < r + 1.5)) continue;
-    g.s.buildings.push(newBuilding(g.s.nextId++, kind, x, z, a + Math.PI, 1));
+    g.s.buildings.push({ ...newBuilding(g.s.nextId++, kind, x, z, a + Math.PI, 1), charge: kind === 'battery' ? 100 : 0 });
     break;
   }
 }
