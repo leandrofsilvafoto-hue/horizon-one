@@ -62,7 +62,9 @@ export const LOOK = {
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
   // Mist that drifts low over the ground: colour by day, by night, and how thick.
-  mist: { day: '#6f7f90', night: '#1d3350', thick: [1, 0.55] }, // night, day
+  // near: how much of it is left right around what you look at, so the base stays easy to read. shade: how dark the slow shadows are that pass over the ground. lit: how far lamps glow into it.
+  mist: { day: '#7d8b99', night: '#2c4053', thick: [1.15, 1], near: 0.3, shade: [0.15, 0.42], lit: 3 }, // thick, shade: night, day
+  air: { dust: 0.2, day: 2.7, night: 2.4, crack: '#6b5f58' }, // dust on the wind and steam, brighter than the mist by this much
   crag: '#474c55', // bare rock: boulders, cliffs and pillars
   // Mineral outcrops: [ore, its paler or purer form]
   deposit: {
@@ -82,9 +84,9 @@ export const LOOK = {
   flame: ['#ffd58a', '#ff5630'],
 
   // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
-  sky: { day: ['#050b18', '#33475c'], dusk: ['#060a17', '#4d4350'], night: ['#02040b', '#0d2140'] },
-  fogShade: 0.6, // distant ground is darker than the sky behind it, so ridges stand out
-  fog: { near: 60, far: 560 },
+  sky: { day: ['#070f1d', '#6a7c8e'], dusk: ['#080c1a', '#705e5e'], night: ['#02040b', '#1a2f44'] },
+  fogShade: 0.88, // distant ground is darker than the sky behind it, so ridges stand out
+  fog: { near: 62, far: 330 },
   nebula: { cool: '#175488', warm: '#26486e', strengthNight: 1, strengthDay: 0.45 },
   giant: { light: '#b4c3cd', dark: '#24405e', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
 
