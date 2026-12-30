@@ -122,10 +122,12 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
 type Out = Pose & { lift: number; stride: number; walked: number };
 function stepOut(g: Game, t: number): Out | null {
   if (t < 0) return null;
-  const door = fromShip(g.ship.heading, 1.2, RAMP.z), way = { x: g.s.x - door.x, z: g.s.z - door.z }, long = Math.hypot(way.x, way.z), time = FILM.end - FILM.touchdown - WALK_FROM - 0.25;
-  const u = clamp(t / time, 0, 1), x = door.x + way.x * u, z = door.z + way.z * u, foot = fromShip(-g.ship.heading, x, z).x - RAMP.x;
-  const heading = turn(atan2(way.x, way.z), g.s.heading, clamp(u * 5 - 4, 0, 1));
-  return { x, z, heading, lift: foot < 0 ? RAMP.y : Math.max(0, RAMP.y - foot * RAMP_SLOPE), stride: u < 1 ? 0.8 : 0, walked: u * long * 1.7 };
+  // Straight down the ramp, then across to the starting place.
+  const door = fromShip(g.ship.heading, 1.2, RAMP.z), foot = fromShip(g.ship.heading, 6.4, RAMP.z), long = distance(door, foot), rest = distance(foot, g.s);
+  const u = clamp(t / (FILM.end - FILM.touchdown - WALK_FROM - 0.25), 0, 1), gone = u * (long + rest), k = Math.min(1, gone / long), far = clamp((gone - long) / rest, 0, 1);
+  const x = lerp(lerp(door.x, foot.x, k), g.s.x, far), z = lerp(lerp(door.z, foot.z, k), g.s.z, far), out = 1.2 + k * long - RAMP.x;
+  const heading = turn(turn(atan2(foot.x - door.x, foot.z - door.z), atan2(g.s.x - foot.x, g.s.z - foot.z), clamp((gone - long + 0.5) * 1.5, 0, 1)), g.s.heading, clamp(u * 5 - 4, 0, 1));
+  return { x, z, heading, lift: Math.min(RAMP.y, Math.max(0, RAMP.y - out * RAMP_SLOPE)), stride: u < 1 ? 0.8 : 0, walked: gone * 1.7 };
 }
 
 function showMan(g: Game, m: Pose, out: Out | null = null): void {
