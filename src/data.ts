@@ -7,7 +7,7 @@ export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare';
 
@@ -66,6 +66,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -1, height: 9, one: true },
   reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels. Runs on uranium.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4, uranium: 8 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
   rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 12, copper: 6, circuit: 2, powerCell: 1 }, time: 75, radius: 5, power: 0, work: 3, height: 11 },
+  collector: { name: 'Organic collector', text: 'Stands on a vent. On warm ground it skims the living mats for organics, on a frozen spring it draws ice. Neither runs out.', cost: { ironBar: 10, glass: 8, circuit: 2 }, time: 60, radius: 4, power: 0, work: 2, height: 6 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
@@ -83,12 +84,15 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   comms: [{ cost: { ironBar: 6, circuit: 6, powerCell: 2 }, time: 60 }, { cost: { titanBar: 8, circuit: 10, powerCell: 4, iridium: 5 }, time: 120 }],
   reactor: [{ cost: { titanBar: 10, circuit: 8, water: 20, uranium: 10 }, time: 120 }, { cost: { titanBar: 20, circuit: 14, powerCell: 6, water: 30, iridium: 8, uranium: 16 }, time: 200 }],
   rig: [{ cost: { ironBar: 12, circuit: 4, powerCell: 3 }, time: 70 }, { cost: { titanBar: 10, circuit: 6, powerCell: 2, iridium: 4 }, time: 140 }],
+  collector: [{ cost: { ironBar: 8, glass: 8, circuit: 3, powerCell: 1 }, time: 60 }, { cost: { titanBar: 6, glass: 12, circuit: 5, iridium: 3 }, time: 120 }],
   command: [{ cost: { ironBar: 20, glass: 10, circuit: 6, powerCell: 2 }, time: 90 }, { cost: { titanBar: 16, circuit: 12, powerCell: 6, iridium: 8 }, time: 180 }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
 export const GAIN = {
   dig: [4, 2.6, 1.6], // seconds a rig takes for one easy unit
   bin: [60, 120, 200], // units a rig's bin holds
+  skim: [10, 6.5, 4], // seconds a collector takes for one unit of organics
+  jar: [40, 80, 140], // units a collector holds
   output: [1, 1.5, 2],
   upkeep: [1, 1.25, 1.5],
   solar: [1, 1.6, 2.4],
@@ -174,6 +178,7 @@ export const TUNE = {
   cablePiece: 4, // metres one piece of cable reaches
   cableLongest: 60, // metres
   rigCable: 120, // metres, when one end is a mining rig: its mast is tall
+  smellVents: { foot: 65, rover: 100 }, // metres you notice the vapour of a field from
   rigReach: 9, // metres from the middle of a rig to load ore from its bin
   deepScan: { foot: 50, rover: 90 }, // metres the ground scanner looks around you
   crewLoad: 10, // units each home's crew brings from the rigs in one round

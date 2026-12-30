@@ -81,7 +81,7 @@ export const FOOT: Record<BuildingKind, { front: number; back: number; side: num
   solar: { front: 3.2, back: 3.2, side: 3.2 }, battery: { front: 1.6, back: 1.6, side: 2.2 }, oxygen: { front: 3.2, back: 3.2, side: 3.2 },
   foundry: { front: 3.4, back: 4, side: 5.9, door: 1.8 }, habitat: { front: 5.4, back: 5, side: 5 }, workshop: { front: 3, back: 3, side: 4, door: 1.7 },
   hydro: { front: 6.4, back: 6.4, side: 6.4 }, depot: { front: 4.5, back: 4.5, side: 10.6 }, pad: { front: 8, back: 8, side: 8 },
-  comms: { front: 4.6, back: 4.6, side: 4.6 }, spaceport: { front: 12.2, back: 12, side: 13 }, command: { front: 6, back: 6, side: 6 }, reactor: { front: 6, back: 6, side: 6 }, rig: { front: 4.6, back: 4.6, side: 4.6 },
+  comms: { front: 4.6, back: 4.6, side: 4.6 }, spaceport: { front: 12.2, back: 12, side: 13 }, command: { front: 6, back: 6, side: 6 }, reactor: { front: 6, back: 6, side: 6 }, rig: { front: 4.6, back: 4.6, side: 4.6 }, collector: { front: 3.7, back: 3.7, side: 3.7 },
 };
 
 /** Where a place on the ground lies in the building's own plan, and back again. */

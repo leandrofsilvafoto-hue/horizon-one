@@ -5,6 +5,7 @@ import { distance, type Point } from './maths.ts';
 import { mines, isBelow, type Mine } from './mines.ts';
 import { lookingFor } from './story.ts';
 import { seams } from './underground.ts';
+import { fields, type Field } from './vents.ts';
 
 /** Mines share the list with the deposits, as negative numbers. */
 const mineKey = (id: number) => -1 - id;
@@ -23,11 +24,18 @@ function mouths(g: Game, p: Point, metres: number): Mine[] {
   for (const m of fresh) findMine(g, m.id);
   return fresh;
 }
+/** Remember the vents of every field within some metres of its edge. Returns the new fields. */
+function smell(g: Game, p: Point, metres: number): Field[] {
+  const fresh = fields.filter(f => !g.found.has(f.vents[0].id) && distance(f, p) < metres + f.radius);
+  for (const v of fresh.flatMap(f => f.vents)) g.found.add(v.id);
+  return fresh;
+}
 /** Notice what you walk or drive past. */
 export function lookOut(g: Game, d: number): void {
   if ((g.sightTimer -= d) > 0) return;
   g.sightTimer = 0.25;
   reveal(g, me(g), g.s.inRover ? TUNE.sight.rover : TUNE.sight.foot);
+  if (smell(g, me(g), g.s.inRover ? TUNE.smellVents.rover : TUNE.smellVents.foot).length) g.events.push({ type: 'toast', text: fields.some(f => f.kind === 'thermal' && distance(f, me(g)) < 100) ? 'Vapour ahead. The ground is warm there.' : 'Cold mist ahead. There is a frozen spring.', time: 5 }, { type: 'save' });
   // Their lamps can be seen from further off than a rock.
   for (const m of mouths(g, me(g), g.s.inRover ? 90 : 55)) g.events.push({ type: 'toast', text: `Mine entrance ahead: ${m.name}`, time: 5 }, { type: 'save' });
 }
@@ -54,13 +62,13 @@ function lookBelow(g: Game, p: Point): { found: string; trace: string } {
 /** Send out a pulse. It shows what is near on the map, and which way the closest thing further out lies. Returns the new deposits. */
 export function scan(g: Game): Deposit[] {
   if (g.pulse && g.pulse.t < TUNE.scan.rest) return [];
-  const p = me(g), reach = g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot, fresh = reveal(g, p, reach), opened = mouths(g, p, reach), want = lookingFor(g);
+  const p = me(g), reach = g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot, fresh = reveal(g, p, reach), opened = mouths(g, p, reach), steam = smell(g, p, reach), want = lookingFor(g);
   g.pulse = { t: 0, x: p.x, z: p.z, reach };
   const kinds = MINERALS.filter(k => fresh.some(d => d.kind === k)).map(k => RES[k].name.toLowerCase());
   const next = !fresh.length || (want && !fresh.some(d => d.kind === want)) ? trace(g, want) ?? trace(g, null) : null;
   const far = next && Math.max(50, Math.round(distance(next, p) / 50) * 50);
   const deep = g.s.upgrades.scanner && !isBelow(p) ? lookBelow(g, p) : { found: '', trace: '' };
-  const words = [deep.found, opened.length ? `Found a mine: ${opened.map(m => m.name).join(' and ')}.` : '', fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : opened.length || deep.found ? '' : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : '', deep.trace];
+  const words = [steam.length ? `Found a ${steam.map(f => f.kind === 'ice' ? 'frozen spring' : 'thermal field').join(' and a ')}.` : '', deep.found, opened.length ? `Found a mine: ${opened.map(m => m.name).join(' and ')}.` : '', fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : steam.length || opened.length || deep.found ? '' : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : '', deep.trace];
   g.events.push({ type: 'sound', name: 'scan' }, { type: 'toast', text: words.filter(Boolean).join(' '), time: 6 }, { type: 'save' });
   return fresh;
 }

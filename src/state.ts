@@ -1,5 +1,5 @@
 // What a saved game contains, and how older saves are brought up to date.
-import { seams } from './underground.ts';
+import { isMachine, spotsFor } from './underground.ts';
 import { mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
@@ -153,7 +153,7 @@ function check(s: State): void {
     need([1, 2, 3].includes(b.level ?? 1));
     if (b.improving !== undefined) number(b.improving);
     if (b.ore !== undefined) number(b.ore);
-    need(b.kind !== 'rig' || seams.some(o => o.id === b.seam));
+    need(!isMachine(b.kind) || spotsFor(b.kind).some(o => o.id === b.seam));
     if (b.fed) items(b.fed);
     if (b.chests) Object.values(b.chests).forEach(items);
   }

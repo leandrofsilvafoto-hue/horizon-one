@@ -3,7 +3,7 @@ import { BLD, GAIN, TUNE } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { SHIP, levelOf, type Building, type Cable, type State } from './state.ts';
 import type { Game } from './game.ts';
-import { rigBusy } from './underground.ts';
+import { isMachine, rigBusy } from './underground.ts';
 
 /**
  * Everything joined by cables, directly or through each other.
@@ -106,6 +106,6 @@ export function whyOff(g: Game, b: Building): string {
   const grid = gridOf(g, b.id), linked = cablesOf(g.s, b.id).length > 0;
   if (!linked && (grid.level > 0 || b.kind === 'solar' || b.kind === 'battery')) return 'No cable connected';
   if (grid.level === 2) return 'No power left on this line';
-  if (grid.level === 1 && (b.jobs.length || b.kind === 'rig')) return 'Too little power to work';
+  if (grid.level === 1 && (b.jobs.length || isMachine(b.kind))) return 'Too little power to work';
   return '';
 }

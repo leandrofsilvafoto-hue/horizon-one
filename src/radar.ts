@@ -8,6 +8,7 @@ import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
 import { mineFound } from './finding.ts';
 import { goalOf } from './story.ts';
 import { isFree, seamsKnown } from './underground.ts';
+import { fields } from './vents.ts';
 import { look } from './view.ts';
 
 const { hypot, PI, sin, cos } = Math;
@@ -120,6 +121,12 @@ export function drawRadar(g: Game): void {
     c.globalAlpha = 1; c.lineWidth = 2; c.strokeStyle = R.ring;
   }
   for (const n of g.deposits) if (hasOre(n) && g.found.has(n.id)) dot(n, 5 * small, LOOK.mineral[n.kind]);
+  for (const f of fields) if (g.found.has(f.vents[0].id)) { // a broken ring around each field
+    c.strokeStyle = LOOK.mineral[f.kind === 'ice' ? 'ice' : 'organics']; c.lineWidth = 3;
+    c.setLineDash([7, 6]);
+    c.beginPath(); c.arc((f.x - p.x) * scale, (f.z - p.z) * scale, Math.max(8, f.radius * scale), 0, 7); c.stroke();
+    c.setLineDash([]);
+  }
   for (const o of seamsKnown(g)) if (isFree(g, o)) { // underground: a ring around a dot
     dot(o, 3 * small, LOOK.mineral[o.kind]);
     c.strokeStyle = LOOK.mineral[o.kind]; c.lineWidth = 3;

@@ -1,9 +1,9 @@
-// A survey stake and a circle on the ground above every underground deposit that has been found and has no rig yet.
+// A survey stake and a circle on the ground above every underground deposit that has been found and has no rig yet, and on free vents while you place a collector.
 import * as T from 'three';
 import type { Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { groundAt } from './planet.ts';
-import { isFree, seams } from './underground.ts';
+import { isFree, seams, spotsFor } from './underground.ts';
 import { scene } from './world.ts';
 
 const pole = new T.CylinderGeometry(0.05, 0.07, 2.6, 6).translate(0, 1.3, 0), lamp = new T.OctahedronGeometry(0.24).translate(0, 2.8, 0), metal = new T.MeshStandardMaterial({ color: LOOK.model.metal, roughness: 0.5, metalness: 0.6 });
@@ -21,8 +21,8 @@ function circle(x: number, z: number): T.BufferGeometry {
 }
 
 export function showStakes(g: Game | null): void {
-  for (const seam of seams) {
-    const on = !!g && isFree(g, seam);
+  for (const seam of [...seams, ...spotsFor('collector')]) {
+    const on = !!g && isFree(g, seam) && (!seam.vent || g.placing?.kind === 'collector');
     let stake = shown.get(seam.id);
     if (!on) { if (stake) stake.visible = false; continue; }
     if (!stake) {
