@@ -18,12 +18,16 @@ export const crags: Crag[] = [];
 const REACH: Record<CragKind, number> = { columns: 4.6, cliff: 9, arch: 11 };
 
 function place(kind: CragKind, near: number, far: number): void {
-  for (let tries = 0; tries < 60; tries++) {
+  for (let tries = 0; tries < 400; tries++) {
     const a = random() * 2 * PI, d = near + random() * (far - near), x = sin(a) * d, z = cos(a) * d, shape = Math.floor(random() * 3), size = kind === 'columns' ? 0.75 + random() ** 2 * 1.5 : 0.8 + random() * 0.6, reach = REACH[kind] * size, turn = random() * 2 * PI;
     if (hypot(x - ZERO.x, z - ZERO.z) < 24 + reach || hypot(x - HILL.x, z - HILL.z) < 26 + reach) continue;
     if (depositSpots.some(o => hypot(o.x - x, o.z - z) < reach + 5) || crags.some(o => hypot(o.x - x, o.z - z) < reach + o.reach + 4)) continue;
     const down = { x: groundAt(x - 6, z) - groundAt(x + 6, z), z: groundAt(x, z - 6) - groundAt(x, z + 6) }, steep = hypot(down.x, down.z) / 12;
-    if (kind === 'cliff' ? steep < 0.16 || steep > 0.75 : roughness(x, z, reach) > reach * 0.3) continue; // cliffs break out of hillsides, the rest stands on fairly level ground
+    const rise = (back: number, side: number) => groundAt(x - (down.x * back + down.z * side) / (steep * 12), z - (down.z * back - down.x * side) / (steep * 12));
+    // The hill has to cover a cliff's back and shoulders, or it stands there like a board.
+    const buried = kind !== 'cliff' || [-6, 0, 6].every(k => rise(7 * size, k * size) - rise(-3 * size, k * size) > 5.2 * size);
+    if (!buried) continue;
+    if (kind === 'cliff' ? steep > 1.1 : roughness(x, z, reach) > reach * 0.3) continue; // cliffs break out of hillsides, the rest stands on fairly level ground
     const angle = kind === 'cliff' ? Math.atan2(down.x, down.z) : turn, at = (side: number, r: number) => ({ x: x + cos(angle) * side * size, z: z - sin(angle) * side * size, r: r * size });
     crags.push({ kind, shape, x, z, angle, size, reach, walls: kind === 'columns' ? [at(0, 3.3)] : kind === 'cliff' ? [at(-5, 3.2), at(0, 3.6), at(5, 3.2)] : [at(-8, 3), at(8, 3)] });
     return;

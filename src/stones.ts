@@ -25,7 +25,7 @@ export const cliffShapes = (plain = false) => (plain ? scans.farCliffs : scans.c
 function pillar(out: { places: number[]; index: number[] }, x: number, z: number, r: number, h: number, leanX: number, leanZ: number, roll: () => number, plain: boolean, sides = 6): void {
   const first = out.places.length / 3, turn = roll() * 0.25, ring = Array.from({ length: sides }, (_, i) => { const a = turn + (i + (roll() - 0.5) * 0.35) / sides * PI * 2, k = r * (0.9 + roll() * 0.18); return [sin(a) * k, cos(a) * k]; });
   const tiltX = (roll() - 0.5) * 0.5, tiltZ = (roll() - 0.5) * 0.5, bevel = r * 0.16;
-  const rings = plain ? [[-0.6, 1.04], [h, 0.92]] : [[-0.6, 1.04], [h - bevel, 1], [h, 0.82]], last = rings.length - 1;
+  const rings = plain ? [[-3, 1.04], [h, 0.92]] : [[-3, 1.04], [h - bevel, 1], [h, 0.82]], last = rings.length - 1;
   for (const [y, k] of rings) for (const [a, b] of ring) {
     const top = y < 0 ? 0 : (a * tiltX + b * tiltZ);
     out.places.push(x + a * k + leanX * max(0, y), y + top, z + b * k + leanZ * max(0, y));
