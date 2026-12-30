@@ -65,7 +65,7 @@ export const LOOK = {
     copper: ['#1f2523', '#27332f', '#1f8a63', '#4fd6a0'],
     lithium: ['#2a2629', '#3c3238', '#b04a7c', '#ff8fc0'],
   } as Record<DepositKind, [string, string, string, string]>,
-  cable: '#0c0e10',
+  cable: { skin: '#0c0e10', light: '#ff9a4a' },
   dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],
 
