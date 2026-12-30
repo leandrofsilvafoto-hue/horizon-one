@@ -201,7 +201,7 @@ export function paintNebula(renderer: T.WebGLRenderer): void {
         float band = exp(-across * across * 11.);
         float gas = cloud(d * 3.4 + cloud(d * 5. + 3.) * 1.4), lanes = smoothstep(.42, .68, cloud(d * 6.5 + 11.));
         vec3 c = mix(cool, warm, smoothstep(.38, .62, cloud(d * 1.9 + 20.))) * band * pow(gas, 2.2) * 2.6 * (1. - lanes * .85);
-        c += vec3(.75, .85, 1.) * pow(hash(floor(d * 600.)), 160.) * (.05 + band) * .35;
+        c += vec3(.75, .85, 1.) * pow(hash(floor(d * 600.)), 160.) * (.05 + band) * .2;
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
@@ -252,7 +252,7 @@ const giant = new T.Mesh(new T.SphereGeometry(GIANT, 72, 48), new T.ShaderMateri
       // The rings lay a thin shadow across the clouds.
       float ringAt = length((d - light * (d.y / light.y)).xz);
       float shade = 1. - .55 * smoothstep(1.32, 1.38, ringAt) * (1. - smoothstep(1.8, 1.9, ringAt)) * step(d.y * light.y, 0.);
-      c *= smoothstep(-.06, .55, sun) * 1.15 * shade * (1. - .35 * edge);
+      c *= (smoothstep(-.06, .55, sun) * 1.15 * shade + .012) * (1. - .35 * edge);
       c += rim * pow(edge, 3.5) * smoothstep(-.25, .5, sun) * 1.3;
       float low = exp(-max(away.y, 0.) * 11.) * haze;
       gl_FragColor = vec4(mix(c, horizon, clamp(low, 0., 1.)), 1.);
@@ -283,8 +283,38 @@ scene.add(heaven);
 const mixed = new T.Color(), other = new T.Color();
 const skyColour = (i: 0 | 1, day: number, dusk: number) => mixed.set(LOOK.sky.night[i]).lerp(other.set(LOOK.sky.day[i]), day).lerp(other.set(LOOK.sky.dusk[i]), dusk);
 
+/** On the cover the giant hangs straight ahead, dark, with the star behind it. In the game it always has the same place. */
+let coverNow: number | null = null;
+const coverTurn = new T.Quaternion(), upright = new T.Vector3(0, 1, 0);
+function hangGiant(yaw: number | null): void {
+  coverNow = yaw;
+  if (yaw === null) { giant.position.set(-470, 300, -830); giant.rotation.copy(tilt); giant.scale.setScalar(1); lightOnGiant.value.copy(giantLight); }
+  else {
+    coverTurn.setFromAxisAngle(upright, yaw);
+    giant.position.set(290, 318, -900).applyQuaternion(coverTurn);
+    giant.quaternion.copy(coverTurn).multiply(new T.Quaternion().setFromEuler(new T.Euler(0.06, 0, 0.42)));
+    giant.scale.setScalar(0.86);
+    lightOnGiant.value.set(0.62, 0.42, -0.5).normalize().applyQuaternion(coverTurn);
+  }
+  lightOnGiant.value.applyQuaternion(giant.quaternion.clone().invert());
+}
+function lightCover(centre: T.Vector3): void {
+  const C = LOOK.cover;
+  top.value.set(C.sky[0]);
+  horizon.value.set(C.sky[1]);
+  fog.color.copy(horizon.value).multiplyScalar(0.3);
+  gas.value = C.gas;
+  sun.position.set(0.72, 0.42, -0.6).normalize().multiplyScalar(130).applyQuaternion(coverTurn).add(centre);
+  sun.color.set(C.key);
+  sun.intensity = C.keyStrength;
+  sunAt.value.set(0.585, 0.185, -0.9).normalize().applyQuaternion(coverTurn);
+  sunColour.value.set(C.star).multiplyScalar(0.3);
+  fill.intensity = C.fill;
+  lamp.intensity = torch.intensity = 0;
+}
+
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
-export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number): void {
+export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null): void {
   const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04));
   top.value.copy(skyColour(0, day, dusk * 0.6));
   horizon.value.copy(skyColour(1, day, dusk * 0.7));
@@ -308,6 +338,8 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   torch.intensity = torchOn ? lerp(L.torchStrength[0], L.torchStrength[1], day) * torchPower : 0;
   poolMaterial.opacity = lerp(0.2, 0.02, day);
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
+  if (coverYaw !== coverNow) hangGiant(coverYaw);
+  if (coverYaw !== null) lightCover(centre);
   heaven.position.copy(camera);
   sun.shadow.needsUpdate = oddFrame = !oddFrame; // redrawing shadows every second frame halves their cost and cannot be seen
 }

@@ -75,7 +75,7 @@ const C = LOOK.model;
 /** What each paint feels like. Anything not listed is painted metal, such as corporation colours. */
 const FINISH: Record<string, Finish> = {
   [C.hull]: [0.1, 0.42, 1, 0], [C.dark]: [0.6, 0.5, 0.8, 0], [C.frame]: [0.75, 0.42, 0.4, 0], [C.metal]: [0.9, 0.34, 0.6, 0],
-  [C.suit]: [0, 0.75, 0, 0], [C.visor]: [1, 0.12, 0, 0], [C.tyre]: [0, 0.9, 0, 0], [C.drill]: [1, 0.3, 0, 0], [C.solarCell]: [0.75, 0.16, 0, 0],
+  [C.suit]: [0, 0.75, 0, 0], [C.cloth]: [0, 0.85, 0, 0], [C.visor]: [1, 0.12, 0, 0], [C.tyre]: [0, 0.9, 0, 0], [C.drill]: [1, 0.3, 0, 0], [C.solarCell]: [0.75, 0.16, 0, 0],
   [C.wreck]: [0.4, 0.75, 1, 0], [C.wreckDark]: [0.4, 0.85, 0.8, 0], [C.ice]: [0.2, 0.2, 0, 0.35],
 };
 const PAINT: Finish = [0.25, 0.42, 0.7, 0];
@@ -323,25 +323,33 @@ export type ManMesh = { group: T.Group; legs: T.Group[]; arms: T.Group[] };
 export function makeMan(accent: string): ManMesh {
   const group = new T.Group();
   const limb = (x: number, y: number, ...p: Part[]) => { const m = meshes(model(p, [], 0, true)); m.position.set(x, y, 0); group.add(m); return m; };
-  // A black pressure suit under rounded white armour, with the joints left bare.
-  const shell = (rx: number, ry: number, rz: number, ...r: Rest) => part(new T.SphereGeometry(1, 20, 14).scale(rx, ry, rz), r);
+  // A thick white pressure suit with black joints, armour on the chest and a large air pack.
+  const shell = (rx: number, ry: number, rz: number, ...r: Rest) => part(new T.SphereGeometry(1, 24, 16).scale(rx, ry, rz), r);
   const sleeve = (points: [number, number][], ...r: Rest) => turned(points, 18, ...r);
+  const smooth = (p: Part): Part => as([0.05, 0.3, 0, 0], p);
   group.add(meshes(model([
-    part(new T.CapsuleGeometry(0.25, 0.34, 5, 18).scale(1.1, 1, 0.84), [C.suit, 0, 1.32, 0]),
-    ...[1.12, 1.18, 1.24].map(y => part(new T.TorusGeometry(0.245, 0.022, 6, 24).scale(1.08, 0.84, 1), [C.suit, 0, y, 0, PI / 2])),
-    part(new T.SphereGeometry(0.34, 26, 16, 0, PI * 2, 0.5, 1.35).scale(1.08, 0.86, 0.86), [C.hull, 0, 1.47, 0]), box(0.36, 0.2, 0.12, C.hull, 0, 1.46, 0.27, -0.08), box(0.24, 0.11, 0.05, C.dark, 0.03, 1.48, 0.335, -0.08), lit(box(0.1, 0.03, 0.02, accent, 0.07, 1.5, 0.362, -0.08), 3), box(0.09, 0.07, 0.04, accent, -0.2, 1.56, 0.26, -0.3, -0.5),
-    tube(0.26, 0.24, 0.1, 22, C.dark, 0, 1.04, 0), box(0.16, 0.14, 0.12, C.hull, 0.24, 1.02, 0.13, 0, 0.6), box(0.16, 0.14, 0.12, C.hull, -0.24, 1.02, 0.13, 0, -0.6), box(0.12, 0.08, 0.05, accent, 0, 1.04, 0.25), part(new T.CapsuleGeometry(0.2, 0.1, 4, 16).scale(1.15, 0.8, 0.9), [C.suit, 0, 0.94, 0]),
-    turned([[0.17, 0], [0.23, 0.01], [0.24, 0.05], [0.19, 0.09]], 24, C.metal, 0, 1.75, 0),
-    // Air pack.
-    box(0.5, 0.66, 0.24, C.hull, 0, 1.46, -0.36), box(0.4, 0.09, 0.26, C.dark, 0, 1.83, -0.34), box(0.51, 0.07, 0.25, accent, 0, 1.66, -0.365), tube(0.085, 0.085, 0.56, 16, C.metal, -0.29, 1.42, -0.36), tube(0.085, 0.085, 0.56, 16, C.metal, 0.29, 1.42, -0.36), tube(0.09, 0.09, 0.08, 16, C.dark, -0.29, 1.62, -0.36), tube(0.09, 0.09, 0.08, 16, C.dark, 0.29, 1.62, -0.36),
-    box(0.28, 0.2, 0.05, C.dark, 0, 1.38, -0.49), lit(box(0.2, 0.03, 0.03, accent, 0, 1.44, -0.515), 3), lit(box(0.05, 0.03, 0.03, C.airGlow, -0.07, 1.36, -0.515), 3), pipe(0.026, C.dark, [0.2, 1.8, -0.3], [0.33, 1.72, -0.05], [0.2, 1.5, 0.24]), pipe(0.026, C.dark, [-0.2, 1.8, -0.3], [-0.33, 1.72, -0.05], [-0.2, 1.42, 0.25]),
-    // Helmet with a wide dark visor.
-    shell(0.265, 0.275, 0.29, C.hull, 0, 2.03, -0.03), shell(0.245, 0.19, 0.27, C.visor, 0, 2.04, 0.075), part(new T.TorusGeometry(0.215, 0.022, 8, 30).scale(1.08, 0.86, 1), [C.dark, 0, 2.04, 0.13]), box(0.1, 0.06, 0.34, accent, 0, 2.29, -0.06), box(0.06, 0.16, 0.18, C.dark, -0.27, 2.03, -0.04), box(0.06, 0.16, 0.18, C.dark, 0.27, 2.03, -0.04), lit(box(0.05, 0.06, 0.05, C.lamp, 0.28, 2.1, 0.08), 4), lit(box(0.05, 0.06, 0.05, C.lamp, -0.28, 2.1, 0.08), 4)], [], 0, true)));
-  const leg = () => [limbShape(0.115, 0.22, C.suit, 0, -0.18, 0), limbShape(0.095, 0.26, C.suit, 0, -0.56, 0), sleeve([[0.12, -0.3], [0.145, -0.28], [0.155, -0.08], [0.12, -0.03]], C.hull), shell(0.095, 0.09, 0.08, C.dark, 0, -0.4, 0.07), box(0.09, 0.05, 0.03, accent, 0, -0.4, 0.15),
-    sleeve([[0.115, -0.72], [0.135, -0.7], [0.13, -0.52], [0.105, -0.48]], C.hull), sleeve([[0.12, -0.8], [0.13, -0.78], [0.125, -0.74], [0.11, -0.73]], C.dark), box(0.21, 0.13, 0.36, C.hull, 0, -0.845, 0.04), box(0.225, 0.06, 0.4, C.dark, 0, -0.92, 0.045)];
-  const arm = () => [shell(0.14, 0.13, 0.15, C.hull, 0, -0.03, 0), limbShape(0.075, 0.22, C.suit, 0, -0.26, 0), limbShape(0.07, 0.2, C.suit, 0, -0.53, 0), sleeve([[0.09, -0.29], [0.105, -0.27], [0.105, -0.17], [0.09, -0.15]], accent), sleeve([[0.08, -0.65], [0.1, -0.63], [0.098, -0.46], [0.08, -0.43]], C.hull), limbShape(0.065, 0.06, C.dark, 0, -0.73, 0.01)];
+    part(new T.CapsuleGeometry(0.27, 0.3, 6, 22).scale(1.12, 1, 0.84), [C.cloth, 0, 1.36, 0]), ...[1.13, 1.19].map(y => part(new T.TorusGeometry(0.25, 0.03, 6, 26).scale(1.1, 0.86, 1), [C.suit, 0, y, 0, PI / 2])),
+    shell(0.17, 0.15, 0.17, C.cloth, -0.27, 1.6, 0), shell(0.17, 0.15, 0.17, C.cloth, 0.27, 1.6, 0),
+    // Chest armour with its control panel.
+    box(0.4, 0.27, 0.14, C.hull, 0, 1.49, 0.22, -0.1), box(0.26, 0.13, 0.05, C.dark, 0.03, 1.5, 0.3, -0.1), lit(box(0.1, 0.03, 0.02, accent, 0.08, 1.52, 0.328, -0.1), 3), box(0.05, 0.05, 0.03, accent, -0.14, 1.51, 0.3, -0.1),
+    shell(0.27, 0.17, 0.215, C.cloth, 0, 1, 0), tube(0.265, 0.26, 0.07, 24, C.dark, 0, 1.08, 0), box(0.13, 0.15, 0.1, C.hull, 0.26, 1.02, 0.08, 0, 1), box(0.13, 0.15, 0.1, C.hull, -0.26, 1.02, 0.08, 0, -1), box(0.11, 0.07, 0.05, accent, 0, 1.08, 0.24),
+    turned([[0.17, 0], [0.225, 0.01], [0.235, 0.05], [0.19, 0.09]], 28, C.metal, 0, 1.74, 0),
+    // Air pack: a rounded shell, two bottles, a dark service panel and hoses.
+    part(new RoundedBoxGeometry(0.54, 0.74, 0.27, 3, 0.09), [C.hull, 0, 1.47, -0.37]), part(new RoundedBoxGeometry(0.42, 0.16, 0.24, 2, 0.06), [C.cloth, 0, 1.86, -0.35]), box(0.35, 0.3, 0.04, C.dark, 0, 1.5, -0.5), box(0.31, 0.018, 0.02, C.metal, 0, 1.56, -0.525), box(0.31, 0.018, 0.02, C.metal, 0, 1.52, -0.525), box(0.31, 0.018, 0.02, C.metal, 0, 1.48, -0.525),
+    lit(box(0.12, 0.022, 0.02, accent, -0.08, 1.61, -0.525), 3), lit(box(0.035, 0.022, 0.02, C.airGlow, 0.1, 1.61, -0.525), 3), box(0.3, 0.05, 0.03, accent, 0, 1.74, -0.505), box(0.4, 0.09, 0.2, C.dark, 0, 1.1, -0.37),
+    limbShape(0.062, 0.4, C.metal, -0.32, 1.42, -0.36), limbShape(0.062, 0.4, C.metal, 0.32, 1.42, -0.36), ...[-0.32, 0.32].flatMap(x => [tube(0.068, 0.068, 0.05, 16, C.dark, x, 1.32, -0.36), tube(0.068, 0.068, 0.05, 16, C.dark, x, 1.54, -0.36)]),
+    pipe(0.024, C.dark, [0.17, 1.82, -0.3], [0.31, 1.76, -0.08], [0.2, 1.52, 0.24]), pipe(0.024, C.dark, [-0.17, 1.82, -0.3], [-0.31, 1.76, -0.08], [-0.2, 1.44, 0.25]), pipe(0.03, C.cloth, [0.13, 1.5, 0.05], [0.2, 1.72, 0.06], [0.2, 1.74, -0.22]), pipe(0.03, C.cloth, [-0.13, 1.5, 0.05], [-0.2, 1.72, 0.06], [-0.2, 1.74, -0.22]),
+    // Helmet with a wide dark visor and a thin stripe.
+    smooth(shell(0.245, 0.255, 0.27, C.hull, 0, 2.01, -0.03)), shell(0.225, 0.18, 0.25, C.visor, 0, 2.02, 0.07), part(new T.TorusGeometry(0.2, 0.018, 8, 32).scale(1.08, 0.87, 1), [C.dark, 0, 2.02, 0.12]), as([0.1, 0.4, 0, 0], part(new T.TorusGeometry(0.262, 0.009, 6, 30, PI * 0.8), [accent, 0.0, 2.01, -0.035, 0, PI / 2, 0])),
+    ...[-1, 1].flatMap(s => [tube(0.062, 0.062, 0.05, 18, C.dark, s * 0.245, 2.01, -0.04, 0, 0, PI / 2), box(0.045, 0.05, 0.1, C.dark, s * 0.245, 2.1, 0.03), lit(box(0.035, 0.035, 0.02, C.lamp, s * 0.245, 2.1, 0.085), 4)])], [], 0, true)));
+  const leg = () => [
+    sleeve([[0.1, -0.36], [0.135, -0.34], [0.155, -0.2], [0.16, -0.06], [0.12, 0.04], [0, 0.06]], C.cloth), sleeve([[0.09, -0.46], [0.122, -0.44], [0.13, -0.4], [0.122, -0.36], [0.09, -0.33]], C.suit), box(0.15, 0.14, 0.07, C.hull, 0, -0.4, 0.11), box(0.09, 0.03, 0.02, accent, 0, -0.4, 0.15),
+    sleeve([[0.1, -0.76], [0.135, -0.74], [0.142, -0.6], [0.125, -0.46], [0.09, -0.43]], C.cloth), sleeve([[0.12, -0.83], [0.145, -0.81], [0.145, -0.74], [0.12, -0.72]], C.dark), part(new RoundedBoxGeometry(0.22, 0.14, 0.38, 2, 0.055), [C.cloth, 0, -0.85, 0.05]), box(0.235, 0.05, 0.41, C.dark, 0, -0.925, 0.05)];
+  const arm = () => [
+    sleeve([[0.08, -0.3], [0.105, -0.28], [0.118, -0.14], [0.125, -0.02], [0.08, 0.06], [0, 0.08]], C.cloth), sleeve([[0.126, -0.17], [0.13, -0.16], [0.134, -0.09], [0.128, -0.08]], accent), sleeve([[0.07, -0.38], [0.097, -0.36], [0.1, -0.32], [0.07, -0.28]], C.suit),
+    sleeve([[0.08, -0.6], [0.104, -0.58], [0.108, -0.46], [0.095, -0.37], [0.07, -0.35]], C.cloth), sleeve([[0.08, -0.65], [0.1, -0.64], [0.1, -0.59], [0.08, -0.58]], C.metal), limbShape(0.068, 0.07, C.suit, 0, -0.71, 0.01)];
   const legs = [limb(-0.16, 0.95, ...leg()), limb(0.16, 0.95, ...leg())];
-  const arms = [limb(-0.4, 1.66, ...arm()), limb(0.4, 1.66, ...arm(), box(0.12, 0.16, 0.66, C.dark, 0, -0.76, 0.26), box(0.13, 0.05, 0.3, accent, 0, -0.68, 0.2), tube(0.035, 0.05, 0.3, 12, C.metal, 0, -0.76, 0.7, PI / 2), lit(tube(0.038, 0.038, 0.03, 12, C.cutter, 0, -0.76, 0.86, PI / 2), 2.5))];
+  const arms = [limb(-0.38, 1.62, ...arm()), limb(0.38, 1.62, ...arm(), box(0.12, 0.16, 0.66, C.dark, 0, -0.76, 0.26), box(0.13, 0.05, 0.3, accent, 0, -0.68, 0.2), tube(0.035, 0.05, 0.3, 12, C.metal, 0, -0.76, 0.7, PI / 2), lit(tube(0.038, 0.038, 0.03, 12, C.cutter, 0, -0.76, 0.86, PI / 2), 2.5))];
   return { group, legs, arms };
 }
 

@@ -48,7 +48,14 @@ async function newGame() {
   await shot(page, '1-title');
 
   // A new game in slot 1, by touch.
-  await page.tap('[data-slot="0"]');
+  assert.equal(await page.locator('[data-id=resume]').count(), 0, 'nothing to continue yet');
+  await page.tap('[data-id=settings]');
+  await page.tap('[data-id=fps]');
+  assert.equal(await page.getAttribute('[data-id=fps]', 'aria-checked'), 'true');
+  await shot(page, '1b-settings');
+  await page.tap('[data-id=fps]');
+  await page.tap('#shut');
+  await page.tap('[data-id=new]');
   await page.tap('[data-corp="solace"]');
   await shot(page, '2-corporation');
   await page.tap('[data-id=begin]');
@@ -91,7 +98,10 @@ async function newGame() {
   assert.equal((await state(page)).time, paused, 'the menu pauses the game');
   await shot(page, '6-menu');
   await page.tap('[data-id=quit]');
-  await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="0"]')?.textContent));
+  await page.waitForFunction(() => /played/.test(document.querySelector('[data-id=resume]')?.textContent));
+  await shot(page, '6b-continue');
+  await page.tap('[data-id=resume]');
+  await page.waitForFunction(() => window.horizon.game?.s.corp === 'solace');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, [], 'nothing loads from another site');
@@ -104,6 +114,7 @@ async function savesAndOffline() {
   let { context, page } = await open();
   await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
   // The prototype's save goes into slot 2, and bad text is refused.
+  await page.tap('[data-id=load]');
   await page.tap('[data-id=import]');
   await page.fill('textarea', 'nonsense');
   await page.tap('[data-id=put1]');
@@ -146,6 +157,7 @@ async function savesAndOffline() {
   await new Promise(ok => files.close(ok));
   ({ context, page } = await open());
   await page.waitForTimeout(500);
+  await page.tap('[data-id=load]');
   await page.tap('[data-slot="1"]');
   await page.tap('[data-id=continue]');
   await page.waitForTimeout(2500);
@@ -160,6 +172,7 @@ async function savesAndOffline() {
   await page.tap('#menu');
   await page.tap('[data-id=quit]');
   await page.waitForSelector('#title:not(.hide)');
+  await page.tap('[data-id=load]');
   await page.tap('[data-slot="1"]');
   await page.evaluate(() => { navigator.canShare = () => false; });
   const [file] = await Promise.all([page.waitForEvent('download'), page.tap('[data-id=file]')]);
@@ -172,6 +185,17 @@ async function savesAndOffline() {
   await page.tap('[data-id=put2]');
   await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="2"]')?.textContent));
 
+  // With every slot full, a new game asks before replacing one, and erases nothing until it begins.
+  for (const n of [0, 1]) { await page.tap('[data-id=import]'); await page.fill('textarea', text); await page.tap(`[data-id=put${n}]`); await page.waitForFunction(n => /played/.test(document.querySelector(`[data-slot="${n}"]`)?.textContent), n); }
+  await page.tap('[data-id=back]');
+  await page.tap('[data-id=new]');
+  await shot(page, '13b-full');
+  await page.tap('[data-id=over0]');
+  await page.waitForSelector('[data-corp]');
+  await page.tap('[data-id=back]');
+  await page.tap('[data-id=load]');
+  assert.match(await page.textContent('[data-slot="0"]'), /played/, 'going back keeps the old save');
+
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, [], 'nothing loads from another site');
   await context.close();
@@ -182,14 +206,19 @@ async function otherScreens() {
   const { files, open, errors, outside } = await device();
   const { context, page } = await open();
   await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  await page.tap('[data-id=load]');
   await page.tap('[data-id=import]');
   await page.fill('textarea', old);
   await page.tap('[data-id=put2]');
   await page.waitForSelector('[data-slot="2"]:has-text("landing pad")');
   // Portrait and phone.
   await page.setViewportSize({ width: 820, height: 1180 });
+  await page.tap('[data-id=back]');
   await page.waitForTimeout(700);
   await shot(page, '14-portrait-title');
+  for (const [name, width, height] of [['14b-phone-title', 390, 844], ['14c-phone-landscape-title', 844, 390]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(700); await shot(page, name); }
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.tap('[data-id=load]');
   await page.tap('[data-slot="2"]');
   await page.tap('[data-id=continue]');
   await page.waitForTimeout(2000);

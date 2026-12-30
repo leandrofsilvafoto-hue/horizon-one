@@ -4,7 +4,7 @@ import '@fontsource/geist-sans/latin-400.css';
 import '@fontsource/geist-sans/latin-500.css';
 import '@fontsource/geist-sans/latin-600.css';
 import './style.css';
-import { actorDust, focus, remember, resetActors, showActors, type Before } from './actors.ts';
+import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import type { CorpId } from './data.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
@@ -15,13 +15,13 @@ import { setUpOffline } from './offline.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
-import { closeSheet, openBuild, openLog, openMenu, openUpgrades, sheetOpen } from './sheets.ts';
+import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, sheetOpen } from './sheets.ts';
 import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
-import { setUpTitle, showTitle } from './title.ts';
+import { onCover, setUpTitle, showTitle } from './title.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
 import { movePuffs, puff, showDeposits } from './world.ts';
 
@@ -103,11 +103,19 @@ function menu(): void {
   openMenu(settings, id => {
     if (id === 'go') closeSheet();
     if (id === 'quit') { closeSheet(); void quit(); }
-    if (id === 'sound') settings.muted = !settings.muted;
-    if (id === 'fps') settings.showFps = !settings.showFps;
-    if (id === 'sound' || id === 'fps') { applySettings(); void writeSettings(settings); menu(); }
+    if (change(id)) menu();
   });
 }
+/** Flip one setting. Returns false if that is not a setting. */
+function change(id: string): boolean {
+  if (id === 'sound') settings.muted = !settings.muted;
+  else if (id === 'fps') settings.showFps = !settings.showFps;
+  else return false;
+  applySettings();
+  void writeSettings(settings);
+  return true;
+}
+function titleSettings(): void { openSettings(settings, id => { if (change(id)) titleSettings(); }); }
 function applySettings(): void { setMuted(settings.muted); show(el('fps'), settings.showFps); }
 
 const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
@@ -138,7 +146,7 @@ function frame(now: number): void {
   watchFrameRate(real);
   readController(controls, d);
   const g = game;
-  if (!g) aimTitleCamera();
+  if (!g) { poseForTitle(onCover()); aimTitleCamera(onCover()); }
   else {
     const running = !sheetOpen();
     if (running) {
@@ -184,7 +192,7 @@ async function boot(): Promise<void> {
   addEventListener('pagehide', leave);
   listen(controls);
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
-  setUpTitle(startGame, corp => { if (!game) dress(corp); });
+  setUpTitle(startGame, corp => { if (!game) dress(corp); }, titleSettings);
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
