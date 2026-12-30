@@ -53,7 +53,8 @@ export const LOOK = {
   // The opening film.
   film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
 
-  ground: { low: '#1c2127', mid: '#32383f', high: '#5a626a', cliff: '#121519' },
+  ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
+  path: { floor: '#8d959c', track: '#4d545b', lamp: '#ffd9a0' },
   rock: '#6a727b',
   // [stone, stone, crystal, bright crystal]
   deposit: {
@@ -73,14 +74,14 @@ export const LOOK = {
   giant: { light: '#b4c3cd', dark: '#24405e', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
 
   light: {
-    sunDay: '#fff3e2',
+    sunDay: '#ffeacd',
     sunDusk: '#ff8f5e',
     moon: '#7fa9d6',
-    sunStrength: [1.1, 4.6], // night, day
-    skyFill: '#9fb9d0',
+    sunStrength: [1.3, 6.4], // night, day
+    skyFill: '#86a9d4',
     groundFill: '#2b2622',
-    fillStrength: [0.8, 1.0], // night, day
-    reflections: [0.35, 0.75], // night, day
+    fillStrength: [0.75, 0.62], // night, day
+    reflections: [0.35, 0.6], // night, day
     lamp: '#ffe2b8',
     lampStrength: 9,
     torch: '#e9f2ff',
@@ -90,9 +91,10 @@ export const LOOK = {
   },
   // The cover behind the main menu: night, with a star rising behind the giant.
   cover: { sky: ['#01040a', '#1b4f74'], star: '#cfe6ff', key: '#bfdcff', keyStrength: 5.5, fill: 0.9, gas: 1.15 },
-  // The finished picture. glow: how much lights bleed into the dark. grain also hides banding in the dark sky.
-  picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.022 },
+  // The finished picture. glow: how much lights bleed into the dark. contact: how dark it gets where things meet. grain also hides banding in the dark sky.
+  picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
 
+  commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },
   radar: { back: '#0b0f13e8', ring: '#3a4853', building: '#9babb5', home: '#ffffff' },
   thumb: { back: '#1a2128', ground: '#20262c' },

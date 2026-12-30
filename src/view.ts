@@ -2,10 +2,10 @@
 import * as T from 'three';
 import { BLD } from './data.ts';
 import type { Game } from './game.ts';
-import { clamp, lerp, turn } from './maths.ts';
+import { clamp, lerp, smooth, turn } from './maths.ts';
 import { el } from './page.ts';
 import { groundAt } from './planet.ts';
-import { HILL, focus } from './actors.ts';
+import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections } from './surfaces.ts';
 import { light, paintNebula, scene } from './world.ts';
@@ -16,24 +16,29 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 scene.environment = reflections(renderer);
 paintNebula(renderer);
-export const camera = new T.PerspectiveCamera(52, 1, 0.3, 1600);
+export const camera = new T.PerspectiveCamera(34, 1, 0.5, 1600);
 
-export const look = { yaw: PI * 0.12, pitch: 0.24, zoom: 13, draggedAt: 0 };
+/** The usual view: from above and well back, like a strategy game. Pinch to go anywhere from beside the commander to high over the base. */
+const START = { yaw: PI * 0.2, pitch: 0.76, zoom: 54 };
+export const look = { ...START, draggedAt: 0 };
 export function turnCamera(dx: number, dy: number): void {
   look.yaw -= dx;
-  look.pitch = clamp(look.pitch + dy, 0.12, 1.25);
+  look.pitch = clamp(look.pitch + dy, 0.12, 1.35);
   look.draggedAt = performance.now();
 }
-export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 6, 34); };
+export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 9, 105); };
 
 const centre = new T.Vector3(0, 3, 0);
-let distanceNow = 13, riseNow = 0;
+let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = START.pitch;
+/** Coming closer also brings the camera down, towards eye level. */
+const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
 /** Start a game with the camera already in place. */
-export function resetCamera(): void { Object.assign(look, { yaw: PI * 0.12, pitch: 0.24, zoom: 13 }); centre.copy(focus); }
+export function resetCamera(): void { Object.assign(look, START); distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
 
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
-  const dx = sin(look.yaw) * cos(look.pitch), dy = sin(look.pitch), dz = cos(look.yaw) * cos(look.pitch);
+  if (wanted > 24) return distanceNow = wanted; // from up there buildings hide very little
+  const dx = sin(look.yaw) * cos(pitchNow), dy = sin(pitchNow), dz = cos(look.yaw) * cos(pitchNow);
   const blocks = g.ship.circles.map(c => ({ ...c, h: groundAt(0, 0) + 5.6 }));
   for (const b of g.s.buildings) if (BLD[b.kind].height) blocks.push({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.5, h: groundAt(b.x, b.z) + BLD[b.kind].height + 0.5 });
   let clear = wanted;
@@ -44,38 +49,47 @@ function clearDistance(g: Game, wanted: number): number {
 
 /** The cover: behind the commander on a hill, looking past the lander at the giant. */
 export function aimTitleCamera(): void {
+  lens(true);
   const t = performance.now() / 1000, tall = innerWidth < innerHeight, yaw = Math.atan2(HILL.x, HILL.z), ahead = { x: -sin(yaw), z: -cos(yaw) }, side = { x: -ahead.z, z: ahead.x };
   const back = tall ? 9.5 : 9, across = (tall ? -1.3 : -1.7) + sin(t * 0.11) * 0.22, y = groundAt(HILL.x, HILL.z);
   camera.position.set(HILL.x - ahead.x * back + side.x * across, y + 1.75 + sin(t * 0.17) * 0.06, HILL.z - ahead.z * back + side.z * across);
   camera.position.y = max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 0.7);
   const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
+  showDetail(true, 0);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
 
 export function aimGameCamera(g: Game, d: number): void {
+  lens(false);
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
-  const far = watching ? 34 : clearDistance(g, look.zoom);
-  centre.lerp(focus, watching ? 1 : min(1, d * 12));
-  const flat = cos(look.pitch) * far;
-  camera.position.set(centre.x + sin(look.yaw) * flat, centre.y + sin(look.pitch) * far, centre.z + cos(look.yaw) * flat);
+  // The camera glides: it zooms, tilts and follows with a little give.
+  zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));
+  pitchNow = lerp(pitchNow, wantedPitch(), min(1, d * 9));
+  const far = watching ? 60 : clearDistance(g, zoomNow);
+  centre.lerp(focus, watching ? 1 : min(1, d * lerp(10, 5, smooth(15, 45, zoomNow))));
+  const flat = cos(pitchNow) * far;
+  camera.position.set(centre.x + sin(look.yaw) * flat, centre.y + sin(pitchNow) * far, centre.z + cos(look.yaw) * flat);
   // Rise over any hill between the camera and the commander.
   let rise = 0;
-  for (let t = 2; t < flat; t += 1.5) rise = max(rise, (groundAt(centre.x + sin(look.yaw) * t, centre.z + cos(look.yaw) * t) + 0.9 - centre.y) / t * flat - sin(look.pitch) * far);
+  for (let t = 2; t < flat; t += 1.5) rise = max(rise, (groundAt(centre.x + sin(look.yaw) * t, centre.z + cos(look.yaw) * t) + 0.9 - centre.y) / t * flat - sin(pitchNow) * far);
   riseNow = watching ? 0 : lerp(riseNow, rise, min(1, d * 6));
   camera.position.y = max(camera.position.y + riseNow, groundAt(camera.position.x, camera.position.z) + 1.2);
-  // Look a little above the commander, more so when the camera is low, to keep the horizon and sky in the picture.
-  camera.lookAt(centre.x, centre.y + (watching ? 0 : far * 0.16 * clamp(1.2 - look.pitch, 0, 1)), centre.z);
-  light(g.s.time, centre, camera.position, renderer.getPixelRatio());
+  // Look a little above the commander when the camera is low, to keep the horizon and sky in the picture.
+  camera.lookAt(centre.x, centre.y + (watching ? 0 : far * 0.14 * clamp(1.1 - pitchNow * 1.6, 0, 1)), centre.z);
+  // How far away the ground at the top of the picture is. Low down the camera sees to the horizon.
+  const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
+  showDetail(far < 30, smooth(20, 34, far));
+  light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach);
 }
 
 /** other: a scene to show in place of the planet's surface. */
-export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow);
+export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact);
 
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.
-const QUALITY = [{ sharp: 1, glow: true }, { sharp: 0.85, glow: true }, { sharp: 0.85, glow: false }, { sharp: 0.7, glow: false }, { sharp: 0.6, glow: false }];
+const QUALITY = [{ sharp: 1, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: false }, { sharp: 0.85, glow: false, contact: false }, { sharp: 0.7, glow: false, contact: false }, { sharp: 0.6, glow: false, contact: false }];
 let quality = 0, frames = 0, spent = 0, slowBefore = 0, settled = false;
 export let fps = 0;
 
@@ -83,8 +97,13 @@ export function fitScreen(): void {
   renderer.setPixelRatio(min(devicePixelRatio || 1, 1.75) * QUALITY[quality].sharp);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = innerWidth < innerHeight ? 62 : 52;
   camera.updateProjectionMatrix();
+}
+/** The cover is a wide shot. The game looks through a longer lens, which keeps buildings upright and calm. */
+export const gameLens = (): number => innerWidth < innerHeight ? 44 : 34;
+function lens(cover: boolean): void {
+  const wide = !cover ? gameLens() : innerWidth < innerHeight ? 62 : 52;
+  if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); }
 }
 
 export function watchFrameRate(d: number): void {

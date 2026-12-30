@@ -10,7 +10,7 @@ import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
 import { groundScan } from './surfaces.ts';
-import { camera, renderer } from './view.ts';
+import { camera, gameLens, renderer } from './view.ts';
 import { NOISE, centreSky, farGiant, nebulaMap, scene } from './world.ts';
 
 const { sin, cos } = Math;
@@ -305,7 +305,7 @@ function onGround(g: Game, t: number): void {
   if (home > 0) {
     camera.position.lerp(endEye, home);
     camera.quaternion.slerp(endTurn, home);
-    camera.fov = lerp(camera.fov, 52 * (wideness() > 1 ? 62 / 52 : 1), home);
+    camera.fov = lerp(camera.fov, gameLens(), home);
     camera.updateProjectionMatrix();
   }
   centreSky(camera.position);
@@ -361,7 +361,7 @@ function endFilm(): void {
   comeBack();
   engineSound(0, 0);
   show(el('film'), false);
-  camera.fov = innerWidth < innerHeight ? 62 : 52;
+  camera.fov = gameLens();
   camera.updateProjectionMatrix();
   if (space) { // the space scene is only seen once a game, so give its memory back
     space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); (o.material as T.Material).dispose(); } });

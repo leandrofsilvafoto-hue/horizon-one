@@ -4,15 +4,17 @@ import { TUNE, ZERO } from './data.ts';
 import { findBuilding, hasOre, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, smooth, turn } from './maths.ts';
-import { discard, makeMan, makeRover, meshes, wreckModel, type ManMesh, type RoverMesh } from './models.ts';
+import { discard, makeRover, meshes, wreckModel, type RoverMesh } from './models.ts';
+import { resetCrew, showCrew } from './crew.ts';
+import { makeMan, type Man } from './man.ts';
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
 import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
-const { sin, cos, abs, atan2 } = Math;
-let ship: Ship, man: ManMesh, rover: RoverMesh | null = null, crewShip: Ship | null = null, rampOut = 0;
+const { sin, cos, atan2 } = Math;
+let ship: Ship, man: Man, rover: RoverMesh | null = null, crewShip: Ship | null = null, rampOut = 0;
 const accent = LOOK.accent;
 const wreck = meshes(wreckModel());
 wreck.position.set(ZERO.x, groundAt(ZERO.x, ZERO.z), ZERO.z);
@@ -27,9 +29,10 @@ export const remember = (g: Game): Before => ({ man: pose(g.s), rover: g.s.rover
 const between = (a: Pose | null, b: Pose, t: number): Pose => !a || distance(a, b) > 3 ? pose(b) : { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), heading: turn(a.heading, b.heading, t) };
 
 export function resetActors(): void {
-  if (ship) { ship.discard(); discard(man.group); }
+  if (ship) { ship.discard(); man.discard(); }
   if (rover) discard(rover.group);
   crewShip?.discard();
+  resetCrew();
   rover = crewShip = null;
   rampOut = 0;
   ship = makeShip(accent);
@@ -52,11 +55,21 @@ export const HILL = { x: 62, z: 120 };
 export function poseForTitle(): void {
   man.group.position.set(HILL.x, groundAt(HILL.x, HILL.z), HILL.z);
   man.group.rotation.y = atan2(-HILL.x, -HILL.z) - 0.25;
-  man.arms[0].rotation.x = 0.1;
-  man.arms[1].rotation.x = -0.12;
-  man.legs[0].rotation.x = -0.1;
-  man.legs[1].rotation.x = 0.1;
+  man.rest(performance.now() / 1000);
 }
+
+/** Finer bodies when the camera is close. */
+export function showDetail(near: boolean, ring: number): void {
+  man.close(near);
+  marker.visible = ring > 0 && man.group.visible;
+  marker.position.copy(man.group.position).y += 0.12;
+  marker.material.opacity = ring * 0.6;
+}
+/** A thin ring on the ground, so the commander is easy to find among the crew from high up. */
+const marker = new T.Mesh(new T.RingGeometry(0.86, 0.95, 56).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: LOOK.commanderRing, transparent: true, depthWrite: false }));
+marker.visible = false;
+marker.renderOrder = 1;
+scene.add(marker);
 
 /** What the camera should follow. */
 export const focus = new T.Vector3();
@@ -64,11 +77,11 @@ export const focus = new T.Vector3();
 export function showActors(g: Game, before: Before, t: number, d: number): void {
   const s = g.s, scenePlaying = g.cutscene;
   const landing = scenePlaying?.kind === 'landing', filmTime = scenePlaying ? scenePlaying.t + t / 60 : 0, out = landing ? stepOut(g, filmTime - FILM.touchdown - WALK_FROM) : null;
-  showMan(g, out ?? between(before.man, s, t), out);
+  showMan(g, out ?? between(before.man, s, t), d, out?.lift);
   if (s.rover) showRover(g, between(before.rover, s.rover, t));
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5;
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
-  else focus.copy(man.group.position).y += 2;
+  else focus.copy(man.group.position).y += 1.4;
   const lead = s.inRover ? rover!.group : man.group;
   aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying);
 
@@ -78,6 +91,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
     crewShip.group.position.set(pad.x, groundAt(pad.x, pad.z) + 0.52, pad.z);
     crewShip.group.rotation.set(0, pad.angle, 0);
   }
+  showCrew(g, d, !scenePlaying || scenePlaying.kind === 'blackout');
   man.group.visible = !s.inRover && (!landing || !!out);
   if (landing) { if (filmTime >= FILM.sky) comeDown(ship, 0, groundAt(0, 0), 0, g.ship.heading, filmTime - FILM.touchdown, d); }
   else {
@@ -119,7 +133,7 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
 }
 
 /** The commander walks from the door, down the ramp, to where play begins. Null before they appear. */
-type Out = Pose & { lift: number; stride: number; walked: number };
+type Out = Pose & { lift: number };
 function stepOut(g: Game, t: number): Out | null {
   if (t < 0) return null;
   // Straight down the ramp, then across to the starting place.
@@ -127,18 +141,17 @@ function stepOut(g: Game, t: number): Out | null {
   const u = clamp(t / (FILM.end - FILM.touchdown - WALK_FROM - 0.25), 0, 1), gone = u * (long + rest), k = Math.min(1, gone / long), far = clamp((gone - long) / rest, 0, 1);
   const x = lerp(lerp(door.x, foot.x, k), g.s.x, far), z = lerp(lerp(door.z, foot.z, k), g.s.z, far), out = 1.2 + k * long - RAMP.x;
   const heading = turn(turn(atan2(foot.x - door.x, foot.z - door.z), atan2(g.s.x - foot.x, g.s.z - foot.z), clamp((gone - long + 0.5) * 1.5, 0, 1)), g.s.heading, clamp(u * 5 - 4, 0, 1));
-  return { x, z, heading, lift: Math.min(RAMP.y, Math.max(0, RAMP.y - out * RAMP_SLOPE)), stride: u < 1 ? 0.8 : 0, walked: gone * 1.7 };
+  return { x, z, heading, lift: Math.min(RAMP.y, Math.max(0, RAMP.y - out * RAMP_SLOPE)) };
 }
 
-function showMan(g: Game, m: Pose, out: Out | null = null): void {
-  const s = g.s, stride = out?.stride ?? g.stride, walked = out?.walked ?? g.walked, swing = stride ? sin(walked) * 0.75 : 0, [legL, legR] = man.legs, [armL, armR] = man.arms;
-  legL.rotation.x = swing;
-  legR.rotation.x = -swing;
-  armL.rotation.x = -swing * 0.7;
-  armR.rotation.x = g.mining ? -1.25 + sin(s.time * 30) * 0.08 : swing * 0.7;
-  const floor = s.buildings.find(b => (b.kind === 'pad' && distance(b, m) < 7.7) || (b.kind === 'depot' && distance(b, m) < 4.8));
-  man.group.position.set(m.x, groundAt(m.x, m.z) + (floor ? (floor.kind === 'pad' ? 0.5 : 0.3) : 0) + (out?.lift ?? 0) + abs(cos(walked)) * 0.06 * stride, m.z);
-  man.group.rotation.y = m.heading;
+/** The top of a pad or depot floor, if that is what somebody stands on. */
+const floorAt = (g: Game, m: { x: number; z: number }): number => {
+  const b = g.s.buildings.find(b => (b.kind === 'pad' && distance(b, m) < 7.7) || (b.kind === 'depot' && distance(b, m) < 4.8));
+  return groundAt(m.x, m.z) + (b ? b.kind === 'pad' ? 0.5 : 0.3 : 0);
+};
+function showMan(g: Game, m: Pose, d: number, lift = 0): void {
+  man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
+  man.group.position.y = floorAt(g, m) + lift;
 }
 
 function showRover(g: Game, r: Pose): void {

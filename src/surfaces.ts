@@ -81,19 +81,30 @@ rockMaterial.onBeforeCompile = s => {
   Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal; vPlace = (modelMatrix * vec4(position, 1.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap, groundWide, groundClose; varying vec3 vPlace, vUp;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D rockMap, groundWide, groundClose; varying vec3 vPlace, vUp;
+      // Old craters, one to a square. Gives how the ground leans in xy, and how bright it is in z.
+      vec3 crater(vec2 p, float size, float deep, float chance) {
+        vec2 id = floor(p / size), spot = fract(p / size);
+        vec3 r = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
+        float wide = .13 + .23 * r.z * r.z; vec2 off = spot - (wide * 1.35 + (1. - wide * 2.7) * r.xy); float d = length(off) / wide;
+        if (r.x + r.y > chance * 2. || d > 1.9) return vec3(0.);
+        float rim = exp(-pow((d - 1.02) * 5.5, 2.)), slope = d < 1. ? smoothstep(.15, .85, d) * (1. - smoothstep(.93, 1.02, d)) : -exp(-(d - 1.) * 5.) * .55;
+        return vec3(-off / max(length(off), 1e-4) * slope * deep, rim * .5 - .3 * (1. - smoothstep(.5, .95, d)));
+      }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
+      vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .75, .5) * .8;
       vec2 flatOn = vPlace.xz, turned = vec2(flatOn.x * .8 - flatOn.y * .6, flatOn.x * .6 + flatOn.y * .8);
       vec3 far3 = texture2D(groundWide, turned * .0137 + .3).rgb, mid3 = texture2D(groundWide, flatOn * .052).rgb, cliff3 = texture2D(groundWide, (abs(vUp.x) > abs(vUp.z) ? vPlace.zy : vPlace.xy) * .021).rgb, near3 = texture2D(groundClose, turned * .19).rgb;
       float swell = smoothstep(.25, .8, texture2D(rockMap, flatOn.yx * .021 + .37).b);
       float sheer = smoothstep(.12, .45, 1. - vUp.y); mid3 = mix(mid3, cliff3, sheer);
       float nearby = 1. - smoothstep(14., 60., vFogDepth);
-      diffuseColor.rgb *= (.5 + far3.b) * (.45 + 1.1 * mid3.b) * (.65 + .7 * swell) * mix(1., .4 + 1.2 * near3.b, nearby);`)
+      diffuseColor.rgb *= (.5 + far3.b) * (.45 + 1.1 * mid3.b) * (.65 + .7 * swell) * mix(1., .4 + 1.2 * near3.b, nearby) * (1. + pits.z * (1. - sheer));`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(1. - .4 * swell * mid3.b, .5, 1.);')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec2 a3 = (far3.rg - .5) * 1.6, b3 = (near3.rg - .5) * 2.2 * nearby;
       vec2 lean = (mid3.rg - .5) * 2.4 * (1. - .6 * smoothstep(60., 220., vFogDepth)) + vec2(a3.x * .8 + a3.y * .6, a3.y * .8 - a3.x * .6) + vec2(b3.x * .8 + b3.y * .6, b3.y * .8 - b3.x * .6);
-      normal = normalize(normal + mat3(viewMatrix) * vec3(lean.x, 0., lean.y) * (1. - sheer) + mat3(viewMatrix) * ((abs(vUp.x) > abs(vUp.z) ? vec3(0., cliff3.g - .5, cliff3.r - .5) : vec3(cliff3.rg - .5, 0.)) * 3.2 * sheer));`);
+      normal = normalize(normal + mat3(viewMatrix) * vec3(lean.x + pits.x, 0., lean.y + pits.y) * (1. - sheer) + mat3(viewMatrix) * ((abs(vUp.x) > abs(vUp.z) ? vec3(0., cliff3.g - .5, cliff3.r - .5) : vec3(cliff3.rg - .5, 0.)) * 3.2 * sheer));`);
 };
 
 /** Boulders: scanned moon rocks, with dust settled on top. */

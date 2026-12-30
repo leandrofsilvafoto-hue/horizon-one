@@ -14,6 +14,32 @@ const fog = new T.Fog('#000', LOOK.fog.near, LOOK.fog.far);
 scene.fog = fog;
 const helper = new T.Object3D();
 
+/* ---------- Things scattered over the planet ---------- */
+/** Many copies of one shape, of which only those near the camera are drawn. */
+type Field = { mesh: T.InstancedMesh; places: { x: number; z: number }[]; poses: T.Matrix4[]; small: boolean };
+const fields: Field[] = [];
+let nearX = 0, nearZ = 0, reachNow = 0, stale = true;
+function scatter(shape: T.BufferGeometry, material: T.Material, places: { x: number; z: number }[], small = false): Field {
+  const mesh = new T.InstancedMesh(shape, material, places.length), f: Field = { mesh, places, poses: places.map(() => new T.Matrix4()), small };
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  fields.push(f);
+  return f;
+}
+/** Draw only what lies within `reach` metres. */
+function keepNear(x: number, z: number, reach: number): void {
+  if (!stale && hypot(x - nearX, z - nearZ) < 8 && abs(reach - reachNow) < 8) return;
+  nearX = x; nearZ = z; reachNow = reach; stale = false;
+  for (const f of fields) {
+    const far = (f.small ? Math.min(reach, 170) : reach) + 14;
+    let n = 0;
+    f.places.forEach((p, i) => { if (hypot(p.x - x, p.z - z) < far) f.mesh.setMatrixAt(n++, f.poses[i]); });
+    f.mesh.count = n;
+    f.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /* ---------- Ground and rocks ---------- */
 {
   const g = new T.BufferGeometry(), places: number[] = [], colours: number[] = [], index: number[] = [], L = LOOK.ground;
@@ -35,31 +61,25 @@ const helper = new T.Object3D();
   scene.add(ground);
 
   for (const big of [true, false]) rockShapes(big).forEach((shape, k, all) => {
-    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % all.length === k), field = new T.InstancedMesh(shape, stoneMaterial, some.length);
-    field.castShadow = field.receiveShadow = true;
-    field.frustumCulled = false;
+    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % all.length === k), field = scatter(shape, stoneMaterial, some, !big);
     some.forEach((r, i) => {
       helper.position.set(r.x, groundAt(r.x, r.z) + r.size * 0.2, r.z);
       helper.rotation.set(r.rx, r.ry, r.rz);
       helper.scale.set(r.size, r.size * r.flat, r.size);
       helper.updateMatrix();
-      field.setMatrixAt(i, helper.matrix);
+      field.poses[i].copy(helper.matrix);
     });
-    scene.add(field);
   });
 }
 
 /* ---------- Deposits ---------- */
-const depositMeshes = {} as Record<DepositKind, T.InstancedMesh>;
+const depositFields = {} as Record<DepositKind, Field>;
 const depositSlot: number[] = [];
 const depositShown: number[] = [];
 for (const kind of MINERALS) {
-  const mine = depositSpots.filter(d => d.kind === kind), mesh = new T.InstancedMesh(depositShape(kind), kitMaterial, mine.length);
+  const mine = depositSpots.filter(d => d.kind === kind);
   mine.forEach((d, i) => { depositSlot[d.id] = i; });
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  depositMeshes[kind] = mesh;
+  depositFields[kind] = scatter(depositShape(kind), kitMaterial, mine);
 }
 /** Resize any deposit whose amount changed since the last call. */
 export function showDeposits(deposits: Deposit[]): void {
@@ -70,8 +90,8 @@ export function showDeposits(deposits: Deposit[]): void {
     helper.rotation.set(0, d.angle, 0);
     helper.scale.setScalar(hasOre(d) ? d.size * (0.5 + 0.5 * d.amount / d.full) : 0.0001);
     helper.updateMatrix();
-    depositMeshes[d.kind].setMatrixAt(depositSlot[d.id], helper.matrix);
-    depositMeshes[d.kind].instanceMatrix.needsUpdate = true;
+    depositFields[d.kind].poses[depositSlot[d.id]].copy(helper.matrix);
+    stale = true;
   }
 }
 
@@ -164,7 +184,7 @@ sun.castShadow = true;
 sun.shadow.autoUpdate = false;
 let oddFrame = false;
 sun.shadow.mapSize.set(L.shadowMap, L.shadowMap);
-Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 320 });
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 420 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
 scene.add(fill, sun, sun.target, lamp, torch, torch.target);
@@ -330,8 +350,22 @@ function lightCover(centre: T.Vector3): void {
 /** Keep the sky centred on a camera that is somewhere else than the game's. */
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
+const sunWay = new T.Vector3(), sunSide = new T.Vector3(), sunUp = new T.Vector3(), shadowAt = new T.Vector3();
+/** Shadows cover what the camera can see. They move in whole dots of the shadow map, so their edges do not crawl as the camera glides. */
+function aimSun(centre: T.Vector3, across: number): void {
+  const half = clamp(Math.ceil(across * 1.15 / 8) * 8, 24, 112), c = sun.shadow.camera, dot = half * 2 / L.shadowMap;
+  if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix(); sun.shadow.normalBias = 0.03 + half * 0.0008; }
+  sunSide.set(0, 1, 0).cross(sunWay).normalize();
+  sunUp.copy(sunWay).cross(sunSide);
+  const u = centre.dot(sunSide), v = centre.dot(sunUp);
+  shadowAt.copy(centre).addScaledVector(sunSide, Math.round(u / dot) * dot - u).addScaledVector(sunUp, Math.round(v / dot) * dot - v);
+  sun.target.position.copy(shadowAt);
+  sun.position.copy(shadowAt).addScaledVector(sunWay, 170);
+}
+
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
-export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null): void {
+export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500): void {
+  keepNear(centre.x, centre.z, reach);
   const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04));
   top.value.copy(skyColour(0, day, dusk * 0.6));
   horizon.value.copy(skyColour(1, day, dusk * 0.7));
@@ -341,12 +375,13 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   starScale.value = sharpness;
   haze.value = lerp(0.9, 1, day);
   const night = h < 0, a = night ? 0.9 : clamp(angle % (2 * PI), 0.28, PI - 0.28);
-  sun.position.set(centre.x + cos(a) * 120, centre.y + sin(a) * 110 + 18, centre.z + 55);
-  sun.target.position.copy(centre);
+  // The sun never climbs high, so everything has a long shadow and a bright side.
+  sunWay.set(cos(a) * 1.15, 0.3 + sin(a) * 0.5, -0.42).normalize();
+  aimSun(centre, across);
   sun.intensity = lerp(L.sunStrength[0], L.sunStrength[1], day);
   sun.color.set(night ? L.moon : L.sunDay).lerp(other.set(L.sunDusk), dusk * 0.6);
   // The sun itself sinks to the horizon even though its shadows stop getting longer.
-  sunAt.value.set(cos(angle) * 120, h * 110 + 4, 55).normalize();
+  sunAt.value.set(cos(angle) * 120, h * 110 + 4, -44).normalize();
   sunColour.value.set(L.sunDay).lerp(other.set(L.sunDusk), dusk).multiplyScalar(smooth(-0.12, 0.02, h));
   fill.intensity = lerp(L.fillStrength[0], L.fillStrength[1], day);
   scene.environmentIntensity = lerp(L.reflections[0], L.reflections[1], day);

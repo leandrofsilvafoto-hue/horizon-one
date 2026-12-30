@@ -16,28 +16,52 @@ const pass = (body: string, uniforms: Record<string, T.IUniform>, more: Partial<
 });
 const target = (samples = 0) => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples, depthBuffer: samples > 0 });
 
-const full = target(4), steps = [target(), target(), target(), target()]; // 1/4, 1/8, 1/16, 1/32 of the screen
+const full = target(4), near = [target(), target()], steps = [target(), target(), target(), target()]; // 1/4, 1/8, 1/16, 1/32 of the screen
+full.depthTexture = new T.DepthTexture(4, 4);
 const four = (k: string) => `vec3 c = (texture2D(map, at + px * vec2(-${k}, -${k})).rgb + texture2D(map, at + px * vec2(${k}, -${k})).rgb + texture2D(map, at + px * vec2(-${k}, ${k})).rgb + texture2D(map, at + px * vec2(${k}, ${k})).rgb) * .25;`;
 const map = { value: null as T.Texture | null }, px = { value: new T.Vector2() };
 const bright = pass(`uniform float from; void main() { ${four('1.')} c = min(c, vec3(12.)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(from, from * 2.2, l), 1.); }`, { map, px, from: { value: P.glowFrom } });
 const down = pass(`void main() { ${four('1.')} gl_FragColor = vec4(c, 1.); }`, { map, px });
 const up = pass(`void main() { ${four('.9')} gl_FragColor = vec4(c, 1.); }`, { map, px }, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor });
-const last = pass(`uniform sampler2D glowMap; uniform float exposure, glow, vignette, grain, time;
+// Contact shadows: every dot looks around itself for things that close it in, so corners and feet go softly dark.
+const depthMap = { value: full.depthTexture }, lens = { value: new T.Vector4() };
+const contact = pass(`uniform sampler2D depthMap; uniform vec4 lens;
+  float far(vec2 p) { return lens.w / (texture2D(depthMap, p).r * 2. - 1. + lens.z); }
+  vec3 spot(vec2 p) { float z = far(p); return vec3((p * 2. - 1.) * lens.xy * z, -z); }
+  void main() {
+    vec3 here = spot(at); float z = -here.z;
+    if (z > 400.) { gl_FragColor = vec4(1., z, 0., 1.); return; }
+    vec2 e = px * 2.; vec3 r = spot(at + vec2(e.x, 0.)) - here, l = here - spot(at - vec2(e.x, 0.)), u = spot(at + vec2(0., e.y)) - here, d = here - spot(at - vec2(0., e.y));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+    float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), sum = 0., wide = clamp(1.7 / z / lens.y * .5, .004, .16);
+    for (int i = 0; i < 11; i++) {
+      float k = (float(i) + .5) / 11., a = turn + float(i) * 2.39996; vec3 v = spot(at + vec2(cos(a) * lens.y / lens.x, sin(a)) * wide * k) - here;
+      sum += max(dot(v, n) - .012 - z * .0009, 0.) / (dot(v, v) + .06) * smoothstep(3.4, 1.2, length(v));
+    }
+    gl_FragColor = vec4(clamp(1. - sum * .2, 0., 1.), z, 0., 1.);
+  }`, { map, px, depthMap, lens });
+const soften = pass(`void main() { vec2 c = texture2D(map, at).rg; float sum = 0., all = 0.;
+  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 s = texture2D(map, at + px * vec2(x, y)).rg; float w = max(1. - abs(s.g - c.g) / (.02 * c.g + .15), .001); sum += s.r * w; all += w; }
+  gl_FragColor = vec4(sum / all, c.g, 0., 1.); }`, { map, px });
+const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn; uniform float exposure, glow, vignette, grain, time;
   vec3 film(vec3 v) { v *= .6; return clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0., 1.); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
-    vec3 c = texture2D(map, at).rgb + texture2D(glowMap, at).rgb * glow;
+    vec3 c = texture2D(map, at).rgb;
+    if (closeIn > 0.) c *= mix(mix(1., texture2D(nearMap, at).r, closeIn), 1., smoothstep(.9, 2.6, max(c.r, max(c.g, c.b))));
+    c += texture2D(glowMap, at).rgb * glow;
     vec2 d = at - .5;
     c = film(c * exposure * (1. - vignette * smoothstep(.1, .62, dot(d, d) * 1.5)));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
     gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + time) - .5) * grain, 1.);
-  }`, { map, px, glowMap: { value: null }, exposure: { value: P.exposure }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
+  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, exposure: { value: P.exposure }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
 
 const size = new T.Vector2();
-export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.Camera, glowing: boolean): void {
+export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean): void {
   renderer.getDrawingBufferSize(size);
   if (full.width !== size.x || full.height !== size.y) {
     full.setSize(size.x, size.y);
+    near.forEach(n => n.setSize(Math.max(1, size.x >> 1), Math.max(1, size.y >> 1)));
     steps.forEach((s, i) => s.setSize(Math.max(1, size.x >> (i + 2)), Math.max(1, size.y >> (i + 2))));
   }
   renderer.setRenderTarget(full);
@@ -49,6 +73,15 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.C
     renderer.setRenderTarget(to);
     renderer.render(stage, camera);
   };
+  if (touching) {
+    const e = view.projectionMatrix.elements;
+    lens.value.set(1 / e[0], 1 / e[5], e[10], e[14]);
+    // depth on screen = (e10 * z + e14) / -z, so z = e14 / (depth + e10), with z counted forwards
+    lens.value.z = -e[10];
+    lens.value.w = -e[14];
+    run(contact, full, near[0]);
+    run(soften, near[0], near[1]);
+  }
   if (glowing) {
     run(bright, full, steps[0]);
     for (let i = 1; i < steps.length; i++) run(down, steps[i - 1], steps[i]);
@@ -58,6 +91,7 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.C
   }
   last.uniforms.glowMap.value = steps[0].texture;
   last.uniforms.glow.value = glowing ? P.glow : 0;
+  last.uniforms.closeIn.value = touching ? P.contact : 0;
   last.uniforms.time.value = performance.now() % 1000;
   run(last, full, null);
 }
