@@ -281,6 +281,7 @@ export function lampHere(p: Point): { colour: T.Color; strength: number } {
 }
 
 /* ---------- The mouths ---------- */
+const mouthOf = (pose: T.Matrix4): Mine => { const p = { x: pose.elements[12], z: pose.elements[14] }; return mines.reduce((a, b) => distance(b, p) < distance(a, p) ? b : a); };
 {
   const boulders = boulderShapes(), roll = dice(77), spots: { shape: T.BufferGeometry; pose: T.Matrix4 }[] = [], turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3();
   for (const m of mines) {
@@ -300,5 +301,6 @@ export function lampHere(p: Point): { colour: T.Color; strength: number } {
     g.position.set(m.x, y, m.z); g.rotation.y = m.angle;
     scene.add(g);
   }
-  for (const shape of boulders) { const mine = spots.filter(s => s.shape === shape), mesh = new T.InstancedMesh(shape, cragMaterial, mine.length); mine.forEach((s, i) => mesh.setMatrixAt(i, s.pose)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh); }
+  // One group for each mouth, so that only those in the picture cost anything.
+  for (const m of mines) for (const shape of boulders) { const mine = spots.filter(s => s.shape === shape && mouthOf(s.pose) === m); if (!mine.length) continue; const mesh = new T.InstancedMesh(shape, cragMaterial, mine.length); mine.forEach((s, i) => mesh.setMatrixAt(i, s.pose)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh); }
 }

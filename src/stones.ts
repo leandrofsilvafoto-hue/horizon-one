@@ -123,14 +123,20 @@ export function depositShape(kind: DepositKind): T.BufferGeometry {
       stone(1, 0.7, 0.8, 0.7, 1.15, 0.05, 0.6, 0, 1); stone(2, 0.5, 0.8, 0.7, -1.1, 0.05, 0.75);
       break;
     }
-    case 'uranium': // short yellow-green needles crusting a dark boulder
-      stone(1, 1, 1, 0.5, 0, 0.3, 0, 0, 2.2); stone(2, 0.6, 1, 0.4, -0.95, 0.1, 0.4, 0, 1);
-      spray(9, 0.1, 0.55, 0.1, 0.13, 0.75, 1.1); spray(7, -0.75, 0.35, 0.35, 0.1, 0.5, 1.1); spray(6, 0.7, 0.2, -0.5, 0.1, 0.55, 0.9);
+    case 'uranium': { // pitch-black, split rock, with fans of thin yellow-green leaves growing out of the splits
+      const black = (which: number, size: number, tall: number, ...at: At) => lumps.push({ shape: put(boulders[which].clone().scale(size, size * tall, size), at), colour: LOOK.uraniumRock, finish: [0.55, 0.35, 0] });
+      black(1, 1.05, 1.15, -0.5, 0.35, 0, 0.1, 2.2, 0.28); black(2, 0.95, 1.3, 0.62, 0.3, 0.1, 0, 0.6, -0.3); black(3, 0.6, 0.9, 0.1, 0.05, 1.15, 0, 3); black(0, 0.45, 1, -1.3, 0.05, 0.85, 0.2, 1);
+      for (const [x, y, z, n, r] of [[0.05, 0.95, 0.05, 18, 0.24], [0.12, 0.75, 0.6, 14, 0.2], [0.05, 0.75, -0.5, 14, 0.2], [-0.8, 0.95, 0.35, 10, 0.15], [0.95, 0.9, 0.35, 10, 0.15], [-0.5, 0.05, 1.05, 9, 0.15], [0.75, 0.05, 1.0, 8, 0.13], [-1.3, 0.1, -0.4, 8, 0.14]])
+        for (let i = 0; i < n; i++) { const a = i / n * PI * 2 + roll(), open = 0.2 + roll() * 0.95, k = r * (0.7 + roll() * 0.6), leaf = sheet(...cube(k), 0.1).scale(1, 1.25, 0.09).translate(0, k * 0.6, 0); lumps.push({ shape: put(leaf, [x + sin(a) * r * 0.7, y, z + cos(a) * r * 0.7, cos(a) * open, a, -sin(a) * open]), colour: roll() < 0.35 ? pale : ore, finish: [0.3, 0, 1] }); }
       break;
-    case 'iridium': // blocks of bright, cold metal in dull rock
-      stone(3, 1.1, 0.85, 0.2, 0, 0.1, 0, 0, 1.4); stone(0, 0.7, 0.8, 0.2, 0.9, 0, -0.4, 0, 3);
-      for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.15 + i * 0.1, k = 0.5 - i * 0.03; lumps.push({ shape: put(sheet(...cube(k), 0.1), [sin(a) * d, 0.75 - i * 0.055, cos(a) * d, roll() * 0.7, a, roll() * 0.7]), colour: i % 3 ? pale : ore, finish: [0.22, 0.9, 0.35] }); }
+    }
+    case 'iridium': { // cold, mirror-bright metal grown in steps, block upon block, out of a broken grey shell
+      stone(3, 1.25, 0.6, 0.1, 0, 0, 0, 0, 1.4); stone(0, 0.65, 0.9, 0.1, 1.15, 0, -0.45, 0, 3); stone(2, 0.55, 0.9, 0.1, -1.15, 0, 0.5, 0.2, 5);
+      const block = (r: number, at: At, colour: string) => lumps.push({ shape: put(sheet(...cube(r), 0.1), at), colour, finish: [0.16, 1.1, 0.28] });
+      for (const [x, z, r, tall, turn, lean] of [[0, 0, 0.72, 4, 0.5, 0.1], [0.72, 0.42, 0.5, 3, 1.3, -0.25], [-0.68, 0.3, 0.54, 3, 0.1, 0.3], [0.15, -0.72, 0.46, 3, 2, -0.12], [-0.25, 0.95, 0.36, 2, 0.8, 0.35]])
+        for (let i = 0; i < tall; i++) { const k = r * 0.8 ** i, y = 0.2 + r * i * 0.5; block(k, [x + sin(lean) * y * 0.8 + (roll() - 0.5) * 0.14, y, z + (roll() - 0.5) * 0.14, lean * 0.6 + (roll() - 0.5) * 0.9, turn + roll() * 1.2, -lean + (roll() - 0.5) * 0.9], i % 2 ? pale : ore); if (i < tall - 1) block(k * 0.45, [x + sin(turn + i * 2) * k * 0.62, y + k * 0.35, z + cos(turn + i * 2) * k * 0.62, roll() * 1.5, turn, roll() * 1.5], pale); }
       break;
+    }
     case 'lithium': // stacked leaves, like the pages of a book
       stone(0, 1.05, 1.1, 0.35, 0, 0.1, 0, 0, 0.3); stone(3, 0.65, 1, 0.35, 0.95, 0, 0.35);
       for (let b = 0; b < 4; b++) { const a = b * 1.75 + 0.4; for (let i = 0; i < 4; i++) { const p = plate(0.52 - b * 0.05, 0.035, roll); p.rotateZ(PI / 2).translate(i * 0.115, 0.35 - i * 0.05, 0); lumps.push({ shape: put(p, [sin(a) * 0.5, 0.35, cos(a) * 0.5, cos(a) * 0.35, a, -sin(a) * 0.35]), colour: i % 2 ? pale : ore, finish: [0.3, 0, 0.75] }); } }

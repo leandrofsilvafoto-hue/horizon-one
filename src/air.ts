@@ -8,9 +8,12 @@ import { nearMouth } from './mines.ts';
 import { depositSpots, groundAt, roughness } from './planet.ts';
 import { pebbleShapes } from './stones.ts';
 import { cragMaterial } from './surfaces.ts';
+import { fieldGround, fieldTime } from './fields.ts';
+import { fields } from './vents.ts';
 
 const { sin, cos, hypot, PI } = Math, A = LOOK.air;
 export const air = new T.Group();
+air.add(fieldGround);
 const time = { value: 0 }, middle = { value: new T.Vector3() }, bright = { value: new T.Color() }, fade = { value: 1 };
 const chance = (i: number, k: number) => { const v = sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -52,32 +55,39 @@ export const vents: (Point & { size: number })[] = [];
 for (let i = 0; vents.length < 11 && i < 600; i++) {
   const a = chance(i, 5) * 2 * PI, d = 62 + chance(i, 6) ** 0.8 * 210, x = sin(a) * d, z = cos(a) * d;
   if (hypot(x - ZERO.x, z - ZERO.z) < 34 || hypot(x - 62, z - 120) < 34 || roughness(x, z, 4) > 2 || vents.some(v => hypot(v.x - x, v.z - z) < 48)) continue;
-  if (depositSpots.some(o => hypot(o.x - x, o.z - z) < 7) || crags.some(c => hypot(c.x - x, c.z - z) < c.reach + 5) || nearMouth({ x, z }, 8)) continue;
+  if (depositSpots.some(o => hypot(o.x - x, o.z - z) < 7) || crags.some(c => hypot(c.x - x, c.z - z) < c.reach + 5) || nearMouth({ x, z }, 8) || fields.some(f => hypot(f.x - x, f.z - z) < f.radius + 40)) continue;
   vents.push({ x, z, size: 0.8 + chance(i, 7) * 0.7 });
 }
-const PUFFS = 14, puffs = new T.InstancedBufferGeometry();
+/** Vapour that is always there. rise: how high it goes, against the plain cracks. */
+type Source = Point & { size: number; rise: number; tint: number[] };
+const F = LOOK.field, always: Source[] = fields.flatMap(f => [
+  ...f.vents.map((v, i): Source => f.kind === 'thermal' ? { ...v, size: 1.05 + i % 3 * 0.2, rise: 1.15, tint: F.steam } : { ...v, size: 1.25, rise: 0.2, tint: F.cold }),
+  ...f.lava.map((l): Source => ({ ...l, size: l.r * 0.42, rise: 0.7, tint: F.smoke })),
+]);
+const MOST = vents.length + always.length, PUFFS = 14, puffs = new T.InstancedBufferGeometry();
 puffs.setAttribute('position', flecks.attributes.position);
 puffs.setIndex([0, 1, 2, 0, 2, 3]);
-const from = new T.InstancedBufferAttribute(new Float32Array(vents.length * PUFFS * 4), 4), turnOf = new T.InstancedBufferAttribute(new Float32Array(vents.length * PUFFS), 1);
+const from = new T.InstancedBufferAttribute(new Float32Array(MOST * PUFFS * 4), 4), turnOf = new T.InstancedBufferAttribute(new Float32Array(MOST * PUFFS), 1), manner = new T.InstancedBufferAttribute(new Float32Array(MOST * PUFFS * 4), 4);
+puffs.setAttribute('manner', manner);
 puffs.setAttribute('from', from);
 puffs.setAttribute('age', turnOf);
 const steam = new T.Mesh(puffs, new T.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: { time, bright, fade },
-  vertexShader: `attribute vec4 from; attribute float age; uniform float time; varying vec2 on; varying float strong, twist;
+  vertexShader: `attribute vec4 from, manner; attribute float age; varying vec3 tint; uniform float time; varying vec2 on; varying float strong, twist;
     void main() {
-      float t = fract(time * .075 + age), s = from.w; twist = age * 40.;
-      vec3 p = from.xyz + vec3(t * t * 7. + sin(t * 9. + age * 30.) * .5 * t, pow(t, .8) * 13., t * t * 3.4) * s;
+      float t = fract(time * .075 + age), s = from.w; twist = age * 40.; tint = manner.rgb; float low = 1. - manner.a;
+      vec3 p = from.xyz + vec3(t * t * 7. + sin(t * 9. + age * 30.) * .5 * t, pow(t, .8) * 13. * manner.a + .3 * max(low, 0.), t * t * 3.4) * s;
       vec4 v = viewMatrix * vec4(p, 1.);
-      float a = age * 50. + t * 1.6, wide = (.35 + t * 3.1) * s;
+      float a = age * 50. + t * 1.6, wide = (.35 + t * 3.1) * s * (1. + max(low, 0.) * .5);
       v.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * wide;
       strong = smoothstep(0., .07, t) * pow(1. - t, 1.5) * smoothstep(5., 14., -v.z);
       on = position.xy;
       gl_Position = projectionMatrix * v;
     }`,
-  fragmentShader: `uniform vec3 bright; varying vec2 on; varying float strong, twist;
+  fragmentShader: `uniform vec3 bright; varying vec2 on; varying vec3 tint; varying float strong, twist;
     void main() {
       float r = length(on), a = atan(on.y, on.x), edge = 1. + .16 * sin(a * 3. + twist) + .1 * sin(a * 5. - twist * 2.);
-      gl_FragColor = vec4(bright * (.75 + .25 * on.y), strong * .62 * pow(max(1. - r * edge, 0.), 1.3));
+      gl_FragColor = vec4(bright * tint * (.75 + .25 * on.y), strong * .62 * pow(max(1. - r * edge, 0.), 1.3));
     }`,
 }));
 steam.frustumCulled = false;
@@ -90,15 +100,16 @@ rims.castShadow = rims.receiveShadow = true;
 rims.frustumCulled = false;
 air.add(rims);
 
-let gone = '';
+let gone = 'nothing yet';
 /** Cracks give way to whatever is built near them. */
 function openVents(built: Point[]): Point[] {
   const open = vents.filter(v => !built.some(b => hypot(b.x - v.x, b.z - v.z) < 17)), key = open.map(v => v.x | 0).join();
   if (key === gone) return open;
   gone = key;
   let stones = 0, puff = 0;
+  const breathe = (v: Source) => { for (let k = 0; k < PUFFS; k++) { from.setXYZW(puff, v.x, groundAt(v.x, v.z) + 0.1, v.z, v.size); manner.setXYZW(puff, v.tint[0], v.tint[1], v.tint[2], v.rise); turnOf.setX(puff++, k / PUFFS + chance(k, v.x) * 0.04); } };
+  always.forEach(breathe);
   for (const v of open) {
-    const y = groundAt(v.x, v.z);
     for (let k = 0; k < 9; k++) {
       const a = k / 9 * 2 * PI + chance(k, v.x) * 0.5, r = (0.25 + chance(k, v.z) ** 2 * 1.3) * v.size, x = v.x + sin(a) * r * 1.6, z = v.z + cos(a) * r * 0.8, s = (0.16 + chance(k, v.x + 9) ** 2 * 0.6) * v.size;
       helper.position.set(x, groundAt(x, z) + s * 0.2, z);
@@ -108,10 +119,10 @@ function openVents(built: Point[]): Point[] {
       rims.setMatrixAt(stones, helper.matrix);
       rims.setColorAt(stones++, burnt);
     }
-    for (let k = 0; k < PUFFS; k++) { from.setXYZW(puff, v.x, y + 0.1, v.z, v.size); turnOf.setX(puff++, k / PUFFS + chance(k, v.x) * 0.04); }
+    breathe({ ...v, rise: 1, tint: [1, 1, 1] });
   }
   rims.count = stones;
-  rims.instanceMatrix.needsUpdate = from.needsUpdate = turnOf.needsUpdate = true;
+  rims.instanceMatrix.needsUpdate = from.needsUpdate = manner.needsUpdate = turnOf.needsUpdate = true;
   if (rims.instanceColor) rims.instanceColor.needsUpdate = true;
   puffs.instanceCount = puff;
   return open;
@@ -121,10 +132,12 @@ function openVents(built: Point[]): Point[] {
 export function showAir(centre: T.Vector3, distance: number, day: number, colour: T.Color, much: number, built: Point[]): void {
   air.visible = true;
   time.value = performance.now() / 1000 % 3600;
+  fieldTime.value = time.value;
   middle.value.copy(centre);
   bright.value.copy(colour).multiplyScalar(lerp(A.night, A.day, day));
   fade.value = much * A.dust;
   dust.visible = much > 0.02 && distance < 80;
   const open = openVents(built);
-  steam.visible = rims.visible = much > 0.02 && open.some(v => hypot(v.x - centre.x, v.z - centre.z) < 260);
+  fieldGround.visible = much > 0;
+  steam.visible = rims.visible = much > 0.02 && [...open, ...always].some(v => hypot(v.x - centre.x, v.z - centre.z) < 260);
 }
