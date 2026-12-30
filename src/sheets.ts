@@ -9,6 +9,7 @@ import type { Settings } from './save.ts';
 import { buildProblem, canBuild, startCable, startRoad } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
+import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 
 export type Tab = 'commander' | 'base' | 'build' | 'menu';
@@ -77,7 +78,7 @@ export const facts = (...all: [name: string, value: string][]) => `<dl>${all.map
 /** What something costs, against what the base has. */
 export const costList = (g: Game, cost: Cost) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
   const have = g.s.stores[k], need = cost[k]!;
-  return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
+  return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${symbol(k)}${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
 }).join('') + '</div>' + whereFrom(g, cost);
 /** Where to get what is missing and does not come out of the ground. */
 const whereFrom = (g: Game, cost: Cost) => {
@@ -87,8 +88,8 @@ const whereFrom = (g: Game, cost: Cost) => {
 /** A name, a value and a bar. share: 0 to 1. */
 export const meter = (name: string, value: string, share: number) => `<div class="meter" style="--share:${Math.max(0, Math.min(1, share)).toFixed(3)}"><span>${name}</span><b>${value}</b><i></i></div>`;
 export const photo = (picture: string) => `<img alt="" src="${picture}">`;
-/** A coloured stone, for an item. */
-export const gem = (k: ItemKind) => `<i class="gem" style="--mineral:${LOOK.mineral[k]}"></i>`;
+/** An item's symbol in a frame. */
+export const gem = (k: ItemKind) => `<i class="gem">${symbol(k)}</i>`;
 /** One line of a list. art: a photo or gem, or nothing. */
 export const item = (id: string, art: string, name: string, note: string, on: boolean, ready: boolean) =>
   `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${art}<span><b>${name}</b><small>${note}</small></span></button>`;

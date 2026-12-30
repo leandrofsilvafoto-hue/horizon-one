@@ -11,6 +11,7 @@ import { act, closeSheet, deck, facts, item, meter, openSheet, photo, wire } fro
 import { startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { levelOf, type Building } from './state.ts';
+import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 
 const missing = (u: Upgrade) => ITEMS.filter(k => (u.fed[k] ?? 0) < (u.cost[k] ?? 0));
@@ -51,7 +52,7 @@ function page(g: Game, b: Building, name: string): string {
   const need = missing(u), can = need.some(k => g.s.stores[k] > 0), shut = u.problem && need.length > 0;
   const rows = ITEMS.filter(k => u.cost[k]).map(k => {
     const fed = u.fed[k] ?? 0, cost = u.cost[k]!, have = g.s.stores[k], from = RES[k].raw ? '' : `, from the ${BLD[RECIPES[recipeFor(k)!].at].name.toLowerCase()}`;
-    return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost}"><span><b>${RES[k].name}</b><small>${fed >= cost ? 'All in' : have ? `${have} in the stores` : `None in the stores${from}`}</small></span><em>${fed}<small>/${cost}</small></em><button data-id="feed:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${fed >= cost || !have || shut ? 'disabled' : ''}><i data-is="${fed >= cost ? 'Confirm' : 'Add'}"></i></button><i></i></div>`;
+    return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost}">${symbol(k)}<span><b>${RES[k].name}</b><small>${fed >= cost ? 'All in' : have ? `${have} in the stores` : `None in the stores${from}`}</small></span><em>${fed}<small>/${cost}</small></em><button data-id="feed:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${fed >= cost || !have || shut ? 'disabled' : ''}><i data-is="${fed >= cost ? 'Confirm' : 'Add'}"></i></button><i></i></div>`;
   }).join('');
   return title + gains + `<h4>Put in to reach level ${u.level}</h4>${rows}` + (u.problem ? `<p class="stop">${u.problem}</p>` : '')
     + act('all', can && !shut, !need.length ? 'Waiting to start' : can ? 'Put in all you have' : 'Nothing to put in') + `<p class="hint">Work takes ${clock(u.time)} and starts by itself once everything is in.</p>`;

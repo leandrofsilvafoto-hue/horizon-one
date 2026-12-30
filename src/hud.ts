@@ -1,6 +1,6 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
 import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
@@ -15,6 +15,7 @@ import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
+import { symbol } from './symbols.ts';
 import { STEPS, currentStep, stepNumber } from './story.ts';
 import { camera } from './view.ts';
 
@@ -24,7 +25,7 @@ export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
 /** A length of time in minutes and seconds. */
 export const clock = (seconds: number) => `${floor(seconds / 60)}:${pad(floor(seconds % 60))}`;
 
-el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}"><i></i><b>0</b><span>${RES[k].name}</span></div>`).join('');
+el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
 el('face').innerHTML = helixEmblem('badge');
 el('vitals').innerHTML = `<div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div>`
   + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
@@ -74,7 +75,7 @@ function digging(g: Game, t: Deposit): { text: string; progress?: number } {
   return { text: `${time} until ${end}`, progress: 1 - left / (dig.from * unitTime(g)) };
 }
 
-type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; share?: number; progress?: number };
+type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; item?: ItemKind; share?: number; progress?: number };
 /** What the thin line in the world points at: whatever the large button would act on. */
 function noteworthy(g: Game): Note | null {
   const s = g.s, p = me(g), t = g.target;
@@ -92,13 +93,14 @@ function noteworthy(g: Game): Note | null {
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
     return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
   }
-  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
+  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
   return null;
 }
 
+let marked: ItemKind | undefined; // whose symbol the callout shows
 let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', wasInside = false, corner = [0, 0];
 addEventListener('resize', () => { goalKey = ''; });
 export function showHud(g: Game, d: number): void {
@@ -137,13 +139,17 @@ export function showHud(g: Game, d: number): void {
     write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
     write(text[1], step.title);
     write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : ''));
-    text[3].innerHTML = needs.map(n => n && `<div style="--mineral:${LOOK.mineral[ITEMS.find(k => RES[k].name === n[1])!]};--share:${+n[2] / +n[3]}"><span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`).join('');
+    text[3].innerHTML = needs.map(n => {
+      const k = n && ITEMS.find(k => RES[k].name === n[1]);
+      return n && `<div style="--mineral:${k ? LOOK.mineral[k] : 'var(--text)'};--share:${+n[2] / +n[3]}">${k ? symbol(k) : ''}<span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`;
+    }).join('');
     corner = [el('topLeft'), el('topRight')].map(e => e.getBoundingClientRect().bottom + 60);
   }
   if (goal) write(marker.children[1], round(distance(goal, p)) + ' m');
   if (note) {
     write(callout.children[1].children[0], note.name);
     write(callout.children[1].children[1], note.text);
+    if (note.item !== marked) { marked = note.item; callout.children[1].children[3].innerHTML = marked ? symbol(marked) : ''; callout.classList.toggle('ore', !!marked); }
     callout.classList.toggle('bad', !!note.bad);
     callout.classList.toggle('busy', note.progress !== undefined);
   }

@@ -6,6 +6,7 @@ import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { costList, facts, openSheet } from './sheets.ts';
 import { gearOnScreen, setStage, showGear } from './stage.ts';
+import { symbol } from './symbols.ts';
 
 const IDS = Object.keys(SLOTS) as SlotId[];
 // Outlines of the weapons that will go here, drawn as thin plans.
@@ -26,7 +27,7 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   const hold = Array.from({ length: many }, (_, i) => cells[Math.floor(i * each)] ?? '<i></i>').join('');
   const identity = `<small class="cap">Veyra, sol ${sol(s)}</small><h3>${corp.name} expedition</h3>`
     + facts(['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Units mined', String(total(s.mined))], ['Crew on Veyra', String(s.crew)])
-    + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `${RES[k].name} ${load[k]}`).join(', ') : 'Empty. Minerals you mine go here until you unload them at the base.'}</p></div>`;
+    + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `<span>${symbol(k)}${RES[k].name} ${load[k]}</span>`).join('') : 'Empty. Minerals you mine go here until you unload them at the base.'}</p></div>`;
 
   let detail = '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';
   if (seen) {
