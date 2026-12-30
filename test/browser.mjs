@@ -81,9 +81,8 @@ async function newGame() {
   await page.waitForSelector('#action:not(.hide)');
   const box = await page.locator('#action').boundingBox();
   await finger('touchStart', [box.x + 50, box.y + 50, 3]);
+  await page.waitForFunction(() => /\d:\d\d until/.test(document.querySelector('#callout.busy:not(.hide)')?.textContent), null, { timeout: 60000 });
   await page.waitForFunction(() => window.horizon.game.s.pack.iron >= 3, null, { timeout: 60000 });
-  await page.waitForSelector('#callout.busy');
-  assert.match(await page.textContent('#callout'), /\d:\d\d until/);
   await shot(page, '5-mining');
   await finger('touchEnd');
   await page.waitForTimeout(300);
