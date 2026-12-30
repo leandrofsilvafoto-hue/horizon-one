@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, GAIN, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
@@ -12,7 +12,7 @@ import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState } from './state.ts';
 import {
-  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, findBuilding, hasOre, landingSite,
+  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, digProblem, skillOf, findBuilding, hasOre, landingSite,
   me, pay, others, radiusOf, roverRange, rovers, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
@@ -209,7 +209,13 @@ function mine(g: Game, d: number): void {
   g.mineTimer = 0;
   t.amount--;
   bag(g)[t.kind]++;
+  const skill = skillOf(s);
   s.mined[t.kind]++;
+  if (skillOf(s) > skill) {
+    const now = skillOf(s), opens = MINERALS.filter(k => DIG[k].skill === now).map(k => RES[k].name.toLowerCase());
+    toast(g, `Mining skill ${now}. You dig faster${opens.length ? `, and know how to work ${opens.join(' and ')}` : ''}.`, 6);
+    sound(g, 'online');
+  }
   g.events.push({ type: 'mined', deposit: t });
   sound(g, s.inRover ? 'mineRover' : 'mineHand');
   if (bagFull(g)) toast(g, 'Cargo full. Unload at the ship.');
@@ -304,7 +310,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building, station: g.use.station }); return; }
-  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : 'Too hard for hand tools. Use the rover drill arm.');
+  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : digProblem(g, g.target.kind) + '.');
 }
 
 /** The second button, or F: drive, get out, or cancel a building. */

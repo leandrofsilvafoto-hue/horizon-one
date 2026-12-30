@@ -1,5 +1,5 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
-import { BLD, CORPS, DAY, GAIN, ITEMS, TUNE, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
+import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
 import { distance, type Point } from './maths.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
@@ -120,14 +120,22 @@ export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)):
   return best;
 }
 
-export const canMine = (g: Game) => !!g.target && !bagFull(g) && (g.target.kind !== 'titan' || g.s.inRover);
+/** Mining skill, from 1 up, by everything dug since landing. */
+export const skillOf = (s: State) => SKILL.filter(n => total(s.mined) >= n).length;
+/** Why you cannot dig this mineral the way you are now, in words for the player, or ''. */
+export function digProblem(g: Game, kind: DepositKind): string {
+  const { hand, rover, skill } = DIG[kind], tool = g.s.inRover ? rover : hand, up = g.s.upgrades;
+  if (tool && !up[tool]) return !g.s.inRover && up[rover] ? 'Too hard by hand. Use the rover' : `Needs the ${(kind === 'titan' ? 'rover drill arm' : UPG[tool].name).toLowerCase()}`;
+  return skill && skillOf(g.s) < skill ? `Needs mining skill ${skill}` : '';
+}
+export const canMine = (g: Game) => !!g.target && !bagFull(g) && !digProblem(g, g.target.kind);
 /** The building the commander is inside of, or null. */
 export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g));
 /** A room with power has air in it. */
 const airInside = (g: Game): boolean => { const b = inside(g); return !!b && isPowered(g, b); };
 export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || airInside(g) || g.s.buildings.some(b => b.kind === 'oxygen' && isPowered(g, b) && distance(b, me(g)) < GAIN.air[levelOf(b) - 1]) || powered(g, 'habitat', 10);
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining;
+export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);

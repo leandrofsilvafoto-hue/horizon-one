@@ -25,7 +25,7 @@ export const costProgress = (g: Game, cost: Cost) =>
 
 let missingKind: DepositKind | null = null;
 /** The nearest known deposit. When there is none, that is what you are looking for. */
-const deposit = (g: Game, kind: DepositKind) => { const d = nearestDeposit(g, kind); if (!d) missingKind = kind; return d; };
+const deposit = (g: Game, kind: DepositKind): Point | null => { const d = nearestDeposit(g, kind); if (!d) missingKind = kind; return d; };
 /** The mineral the current step needs and nobody has found yet, or null. */
 export function lookingFor(g: Game): DepositKind | null { missingKind = null; return currentStep(g.s).where(g) ? null : missingKind; }
 
@@ -82,6 +82,7 @@ export const STEPS: Step[] = [
   make('bars', 'ironBar', 'Smelt iron bars', 'Open the foundry and melt iron. It keeps working while you mine.', 'Light it up. Iron takes a while to melt, so go and find copper while you wait. Look for the green stones, east of the ship.', g => g.s.made.ironBar >= 10, ['ironBar', 10]),
   build('habitat', 'Build living quarters', 'Four beds, one galley. Your suit is not a home.', 'Real iron, made on Veyra. Nobody has ever said that before. Next, somewhere to sleep.'),
   build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand cutter, build a workshop.'),
+  make('cutter', 'drill', 'Make a better cutter', 'Lithium is too hard for the hand cutter. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
   build('battery', 'Store some power', 'Make a power cell at the workshop, then build a battery bank and connect it.', 'Everything you run stops when the sun goes down. There is lithium west of you, in the pink stone. Make a cell and bank some daylight.'),
   build('hydro', 'Build the hydroponics hall', 'The oxygen plant can melt ice into water.', 'Your crew will need to eat, and we are not sending groceries. Build somewhere to grow things.'),
   make('organics', 'organics', 'Grow the first harvest', 'Start the growing racks. This one takes time, so keep the power on.', 'Seeds are in the hold, vacuum packed. Give them water and light, and then leave them alone.', g => g.s.made.organics >= 6, ['organics', 6]),

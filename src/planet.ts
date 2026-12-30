@@ -92,8 +92,21 @@ for (let c = 0; c < 24; c++) {
   for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
 }
 
+// The two rarest came last: a few pairs of rocks, far out.
+let rareSeed = 4421;
+const rare = () => { rareSeed = (rareSeed * 16807) % 2147483647; return rareSeed / 2147483647; };
+for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind, number][]) for (let c = 0; c < 4; c++) {
+  const a = turn + c * 1.57 + (rare() - 0.5) * 0.5, d = 215 + c * 22 + rare() * 15;
+  for (let k = 0, left = 2; k < 12 && left; k++) {
+    const x = cos(a) * d + (rare() - 0.5) * 18, z = sin(a) * d + (rare() - 0.5) * 18;
+    if (hypot(x - ZERO.x, z - ZERO.z) < 24 || depositSpots.some(o => hypot(o.x - x, o.z - z) < 5)) continue;
+    depositSpots.push({ id: depositSpots.length, kind, x, z, full: 10 + floor(rare() * 5), size: 0.9 + rare() * 0.4, angle: rare() * 6 });
+    left--;
+  }
+}
+
 // Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
-const KEEP: Record<DepositKind, number> = { iron: 2, silica: 2, ice: 3, titan: 2, copper: 2, lithium: 2 }; // one cluster in this many
+const KEEP: Record<DepositKind, number> = { iron: 2, silica: 2, ice: 3, titan: 2, copper: 2, lithium: 2, uranium: 1, iridium: 1 }; // one cluster in this many
 for (const kind of Object.keys(KEEP) as DepositKind[]) {
   const clusters: DepositSpot[][] = [];
   for (const d of depositSpots) {

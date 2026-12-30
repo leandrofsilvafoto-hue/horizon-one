@@ -1,7 +1,7 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, DIG, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, digProblem, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
@@ -68,7 +68,7 @@ export function onScreen(at: Point, up: number): { x: number; y: number; ahead: 
 let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
 /** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
 function digging(g: Game, t: Deposit): { text: string; progress?: number } {
-  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm' }; }
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : digProblem(g, t.kind) }; }
   const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
   if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
   if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
@@ -129,7 +129,11 @@ export function showHud(g: Game, d: number): void {
   const room = inside(g);
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
-  MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
+  MINERALS.forEach((k, i) => {
+    const e = el('stores').children[i];
+    write(e.children[1], String(s.stores[k]));
+    if (DIG[k].tier === 4) show(e, s.mined[k] > 0); // the rare ones take up room only once you have some
+  });
 
   // The goal, with one thin bar for each thing it still needs.
   const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;

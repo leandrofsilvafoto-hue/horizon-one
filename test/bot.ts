@@ -1,5 +1,5 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
-import { BLD, ITEMS, MINERALS, RECIPES, TUNE, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
+import { BLD, DIG, ITEMS, MINERALS, RECIPES, TUNE, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
 import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
 import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
@@ -131,6 +131,8 @@ export class Bot {
     const g = this.g;
     while (!canAfford(g, cost)) {
       const want = MINERALS.find(k => g.s.stores[k] + bag(g)[k] < (cost[k] ?? 0));
+      const tool = want && !g.s.inRover && DIG[want].hand;
+      if (tool === 'drill' && !g.s.upgrades.drill) { this.make('drill'); continue; }
       const d = want && nearestDeposit(g, want);
       if (want && !d && total(bag(g)) < bagSize(g)) { this.search(want); continue; }
       if (!d || total(bag(g)) >= bagSize(g) || !this.airFor(d)) { this.goHome(); this.breathe(); if (want && !this.airFor(d!)) throw new Error('No reachable ' + want); continue; }
