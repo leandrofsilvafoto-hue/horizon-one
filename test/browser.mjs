@@ -158,6 +158,16 @@ async function savesAndOffline() {
   await page.waitForFunction(() => window.horizon.game.cabling && document.querySelector('#second').textContent === 'Cancel');
   await page.tap('#second');
 
+  // A locker: put something away and take it out again.
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); g.s.stores.iron = 9; g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'locker' }); });
+  await page.tap('[data-id=stores]');
+  await page.tap('[data-id="in:iron:all"]');
+  assert.match(await page.textContent('.detail'), /9\/60/);
+  await shot(page, '9e-locker');
+  await page.tap('[data-id="out:iron:all"]');
+  assert.match(await page.textContent('.detail'), /Empty/);
+  await page.tap('#shut');
+
   // Build a foundry and drive.
   await page.tap('#third');
   await page.waitForTimeout(300);

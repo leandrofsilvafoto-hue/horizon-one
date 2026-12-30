@@ -74,6 +74,12 @@ test('things put in a chest stay there, through a save', () => {
   assert.equal(chestOf(same, 'chest').iron, 0);
   again.s.pack.iron = 500;
   assert.equal(moveItem(again, same, 'chest', 'iron', 500, 'chest'), TUNE.chestSize, 'a full chest takes no more');
+  // The stores of the base: made goods are there, and there is always room.
+  again.s.stores.glass = 8;
+  assert.equal(moveItem(again, same, 'locker', 'glass', 6, 'chest', 'stores'), 6);
+  assert.equal(again.s.stores.glass, 2);
+  assert.equal(moveItem(again, same, 'locker', 'glass', Infinity, 'bag', 'stores'), 6);
+  assert.equal(again.s.stores.glass, 8);
 });
 
 test('the rover drives into the garage, stays there, and drives out again', () => {

@@ -1,7 +1,8 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, RES } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
@@ -10,6 +11,7 @@ import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
 import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
+import { PLANS, fromPlan } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { play } from './sound.ts';
 import { STEPS, currentStep, stepNumber } from './story.ts';
@@ -83,8 +85,10 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use) {
-    const b = buildingById(s, g.use.building)!, work = workOf(g, b);
-    return { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
+    const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = PLANS[b.kind]?.stations.find(o => o.id === g.use!.station);
+    const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
+    if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
   }
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
@@ -93,7 +97,7 @@ function noteworthy(g: Game): Note | null {
   return null;
 }
 
-let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', corner = [0, 0];
+let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', wasInside = false, corner = [0, 0];
 addEventListener('resize', () => { goalKey = ''; });
 export function showHud(g: Game, d: number): void {
   if (radioLeft > 0 && (radioLeft -= d) <= 0) show(el('radio'), false);
@@ -118,6 +122,8 @@ export function showHud(g: Game, d: number): void {
 
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
+  const room = inside(g);
+  if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
   MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
 
@@ -164,8 +170,8 @@ export function showHud(g: Game, d: number): void {
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
   write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
   const facing = bearing();
-  write(el('bearing').children[0], `${pad(facing, 3)}° ${wayName(facing)}`);
-  write(el('bearing').children[1], `${reach()} m`);
+  write(el('bearing').children[0], room ? BLD[room.kind].name : `${pad(facing, 3)}° ${wayName(facing)}`);
+  write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
@@ -173,12 +179,12 @@ export function showHud(g: Game, d: number): void {
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
-    label('second', s.inRover ? 'Exit' : g.canBoard ? 'Drive' : '');
+    label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover ? '' : 'Build');
   }
   el('action').style.setProperty('--share', String(note?.share ?? 1));
   el('action').classList.toggle('off', !!note?.bad);
-  drawRadar(g);
+  if (!room) drawRadar(g);
 }
 /** Refresh everything on the next frame. */
 export const refreshHud = () => { wait = 0; };

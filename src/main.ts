@@ -21,7 +21,8 @@ import { direction, holdingAction, letGo, listen, readController, type Controls 
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
-import { callShip } from './port.ts';
+import { isChest } from './chests.ts';
+import { openStorage } from './storage.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
@@ -94,9 +95,7 @@ function handle(e: GameEvent): void {
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
-    case 'open': letGo();
-      if (e.at === 'spaceport') { const problem = callShip(game!); if (problem) toast(problem, 4); return; }
-      return openBuilding(game!, e.building);
+    case 'open': letGo(); return isChest(e.station) ? openStorage(game!, e.building, e.station) : openBuilding(game!, e.building);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
 }

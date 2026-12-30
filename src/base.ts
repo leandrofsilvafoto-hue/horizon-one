@@ -7,6 +7,7 @@ import { cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, 
 import { clamp, distance } from './maths.ts';
 import { buildingById, cablesOf, gridOf, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, openSheet, photo, portrait, wire } from './sheets.ts';
+import { FLIGHT, callShip, portShip } from './port.ts';
 import { startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
 import { SHIP, type Building, type MakeId } from './state.ts';
@@ -43,7 +44,7 @@ const PAGES: Record<BuildingKind, (g: Game, n: number, line: Grid) => string> = 
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => (g.s.rover ? meter('Rover charge', round(g.s.rover.charge * 100) + '%', g.s.rover.charge) : '') + fitted(g, 'depot'),
   pad: g => facts(['Crew landed', String(g.s.crew)]),
-  spaceport: g => facts(['Crew landed', String(g.s.crew)]),
+  spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
 
@@ -105,9 +106,10 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     + (work.problem ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
-  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, 1, line)), tap => {
+  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, 1, line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
+    if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);
     if (what === 'drop') cancelJob(g, id, +which);
     else if (what === 'loop') repeatJob(g, id, +which, !b.jobs[+which]?.again);
@@ -115,6 +117,9 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     show(now, true);
   }, undefined, undefined, () => show(now, true));
 }
+
+/** Sends the crew ship up or calls it back. */
+const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portFlight ? 'The ship is moving' : !g.s.crew ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
 
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
