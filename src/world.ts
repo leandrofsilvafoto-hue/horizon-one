@@ -122,6 +122,7 @@ export function showCrags(buildings: Point[], roads: { a: Point; b: Point; c: Po
   const now = cragsLeft(buildings, roads);
   if (now === left) return;
   left = now;
+  shadeCrags();
   for (const f of formations) f.mine.forEach((c, i) => { f.field.poses[i].copy(f.stand[i]); if (!now.includes(c)) f.field.poses[i].elements[15] = 0; });
   stale = true;
 }
@@ -239,6 +240,15 @@ const shadeSteps = (p: Pool) => p.radius > 4 ? 10 : 5;
   }
   for (const pools of squares.values()) scene.add(new T.Mesh(drape(pools, shadeSteps), shadeMaterial));
 }
+
+/** The dark at the foot of the pillars and arches, so they stand in the ground and not on it. */
+const cragShade = new T.Mesh(new T.BufferGeometry(), shadeMaterial);
+scene.add(cragShade);
+function shadeCrags(): void {
+  cragShade.geometry.dispose();
+  cragShade.geometry = drape(left.filter(c => c.kind !== 'cliff').flatMap(c => c.walls.map(w => ({ x: w.x, z: w.z, radius: w.r * 2.3, colour: '#000' }))), () => 10);
+}
+shadeCrags();
 
 /* ---------- Lights ---------- */
 const L = LOOK.light;
