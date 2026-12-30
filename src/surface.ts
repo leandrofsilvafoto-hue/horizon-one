@@ -1,10 +1,10 @@
-// Smooth curved surfaces for the ship: a hull drawn through a few cross-sections, rounded shells that lie on it, and wings that melt into it.
+// Smooth curved surfaces for the ship: a hull drawn through a few cross-sections, plates of armour that lie on it, and arms that grow out of it.
 import * as T from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp } from './maths.ts';
 import { as, part, type Finish, type Part, type Spot } from './models.ts';
 
-const { sin, cos, abs, sign, sqrt, max, min, PI } = Math;
+const { sin, cos, abs, sign, max, min } = Math;
 
 /** Read a smooth curve through some points. Each row is [where, value, value, ...], and "where" runs downwards. */
 export function through(rows: number[][], where: number, k: number): number {
@@ -45,44 +45,39 @@ export function sheet(points: Spot[][], flip = false, crease = 0.75): T.BufferGe
   return toCreasedNormals(g, crease);
 }
 
-/** The edge of a shell: a fixed angle, or one that changes along the ship so that seams can sweep. */
+/** The edge of a plate: a fixed angle, or one that changes along the ship so that seams can sweep. */
 export type Edge = number | ((z: number) => number);
-type Shell = { side?: 1 | -1; lift?: number; round?: number; slant?: number; finish?: Finish };
-export const ARMOUR: Finish = [0.05, 0.34, 0.1, 0];
+type Plate = { side?: 1 | -1; lift?: number; deep?: number; corner?: number; slant?: number; finish?: Finish };
+export const ARMOUR: Finish = [0.3, 0.38, 0.5, 0];
 
-/** One shell of armour on a surface, with round corners and soft edges. z0 is its front, z1 its back. slant sweeps both ends back towards the belly. */
-export function shell(on: Surface, z0: number, z1: number, a0: Edge, a1: Edge, colour: string, { side = 1, lift = 0.12, round = 0.32, slant = 0, finish = ARMOUR }: Shell = {}): Part {
-  const at = (e: Edge, z: number) => typeof e === 'number' ? e : e(z), mid = (z0 + z1) / 2, long = z0 - z1;
-  const top = on(mid, at(a0, mid)), low = on(mid, at(a1, mid)), span = abs(at(a1, mid) - at(a0, mid));
-  const wide = max(Math.hypot(top[0] - low[0], top[1] - low[1]), span * 0.4), soft = min(0.09, wide * 0.2), r = min(round, wide * 0.48, long * 0.48);
-  // How far in from the edge each line of the grid runs: close together over the soft edge and the corner, then evenly.
-  const rim = [0, 0.12, 0.45, 1].map(k => k * soft), corner = r > soft * 1.3 ? [0.45, 1].map(k => lerp(soft, r, k)) : [];
+/** One plate of armour on a surface: flat face, thin bright bevel, straight sides that go down into the hull, corners cut off at an angle. z0 is its front, z1 its back. slant sweeps both ends back towards the belly. */
+export function armour(on: Surface, z0: number, z1: number, a0: Edge, a1: Edge, colour: string, { side = 1, lift = 0.04, deep = 0.2, corner = 0.1, slant = 0, finish = ARMOUR }: Plate = {}): Part {
+  const at = (e: Edge, z: number) => typeof e === 'number' ? e : e(z), mid = (z0 + z1) / 2, long = z0 - z1, bevel = 0.022;
+  const top = on(mid, at(a0, mid)), low = on(mid, at(a1, mid)), wide = max(0.05, Math.hypot(top[0] - low[0], top[1] - low[1])), cut = min(corner, wide * 0.3, long * 0.3);
+  // Lines of the grid, measured from the edge: bottom of the side, top of the side, inside of the bevel, end of the cut corner, then evenly.
   const lines = (size: number, step: number, ends: number[]) => {
     const inner = ends[ends.length - 1], n = max(1, Math.ceil((size - 2 * inner) / step));
     return [...ends, ...Array.from({ length: n - 1 }, (_, i) => lerp(inner, size - inner, (i + 1) / n)), ...ends.map(d => size - d).reverse()];
   };
-  const along = lines(long, 0.5, [...rim, ...corner]), across = lines(1, 0.2 / wide, rim.map(d => d / wide));
-  const points = along.map(d => {
-    const end = min(d, long - d), cut = end < r ? r - sqrt(r * r - (r - end) ** 2) : 0;
-    return across.map(v => {
-      const edge = min(end, min(v, 1 - v) * wide), up = lift * sqrt(1 - (1 - min(1, edge / soft)) ** 2), z = z0 - d;
-      const from = at(a0, z), to = at(a1, z), a = lerp(from, to, lerp(cut / wide, 1 - cut / wide, v));
-      return on(z - slant * (abs(a) - 1), a * side, up - (edge < 1e-6 ? 0.03 : 0));
+  const along = lines(long, 0.6, [0, 0, bevel, max(cut, bevel * 1.5)]), across = lines(1, 0.34 / wide, [0, 0, bevel / wide]);
+  const height = (i: number, all: number) => { const k = min(i, all - 1 - i); return k === 0 ? -deep : k === 1 ? lift - bevel * 0.7 : lift; };
+  const points = along.map((d, i) => {
+    const end = min(d, long - d), trim = max(0, cut - end) / wide, z = z0 - d, from = at(a0, z), to = at(a1, z);
+    return across.map((v, j) => {
+      const a = lerp(from, to, lerp(trim, 1 - trim, v));
+      return on(z - slant * (abs(a) - 1), a * side, min(height(i, along.length), height(j, across.length)));
     });
   });
-  return as(finish, part(sheet(points, (at(a1, mid) > at(a0, mid)) === (side > 0)), [colour]));
+  return as(finish, part(sheet(points, (at(a1, mid) > at(a0, mid)) === (side > 0), 0.3), [colour]));
 }
 
-/** A wing from the hull to an engine: t runs from 0 to 1 along it. Wide and thick where it leaves the hull, so the two flow into one another. */
+/** An arm from the hull to an engine: t runs from 0 to 1 along it. Flat faces with bevelled edges, wider and thicker where it leaves the hull. */
 export type Rib = { x: number; y: number; z: number; chord: number; thick: number };
+const BLADE = [[1, 0.1], [0.72, 1], [-0.62, 1], [-1, 0.3], [-1, -0.3], [-0.62, -1], [0.72, -1], [1, -0.1], [1, 0.1]]; // [front to back, up and down]
 export function wing(rib: (t: number) => Rib, from: number, to: number, steps: number, colour: string, finish: Finish = ARMOUR, grow = 0): Part {
-  const around = 20, rows = Array.from({ length: steps + 1 }, (_, i) => {
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
     const t = lerp(from, to, i / steps), r = rib(t), a = rib(t - 0.01), b = rib(t + 0.01), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) * sign(dx);
-    return Array.from({ length: around + 1 }, (_, j): Spot => {
-      // Blunt at the front, thin at the back, like a real wing.
-      const c = cos(j / around * 2 * PI), s = sin(j / around * 2 * PI), up = (r.thick / 2 + grow) * s * (0.68 + 0.32 * c);
-      return [r.x - dy / d * up, r.y + dx / d * up, r.z + (r.chord / 2 + grow) * sign(c) * abs(c) ** 0.9];
-    });
+    return BLADE.map(([c, s]): Spot => { const up = (r.thick / 2 + grow) * s; return [r.x - dy / d * up, r.y + dx / d * up, r.z + (r.chord / 2 + grow) * c]; });
   });
-  return as(finish, part(sheet(rows, rib(1).x < rib(0).x), [colour]));
+  return as(finish, part(sheet(rows, rib(1).x < rib(0).x, 0.3), [colour]));
 }

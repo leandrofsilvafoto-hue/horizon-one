@@ -18,7 +18,7 @@ export function descent(t: number): Descent {
     height: 260 * (left / 11) ** 2.2,
     pitch: 0.24 * smooth(9.5, 7, left) * smooth(2.2, 4.2, left),
     boosters: smooth(7.6, 4.4, left),
-    legs: smooth(6, 3.8, left),
+    legs: between(left, 6.5, 3.5),
     ramp: smooth(0.8, 2.4, t),
     main: smooth(5, 7.5, left),
     lift: t < 0 ? 0.72 + 0.28 * smooth(3, 7, left) : 1 - smooth(0, 0.7, t),

@@ -257,7 +257,7 @@ function inSpace(t: number): T.Scene {
   return s.room;
 }
 
-const CROSSING = 4.1; // seconds before the view cuts to the landing place
+const CROSSING = 4.1, GEAR_DOWN = 7.6; // seconds before the view cuts to the landing gear, then to the landing place
 /** The landing, seen from the ground. The game camera has already been aimed, and the film ends by easing into it. */
 function onGround(g: Game, t: number): void {
   // It arrives still burning, and the fire dies as it slows.
@@ -277,6 +277,18 @@ function onGround(g: Game, t: number): void {
     shoot(38);
     centreSky(camera.position);
     engineSound(0.5, 0.5);
+    return;
+  }
+  if (t < FILM.sky + GEAR_DOWN) {
+    // Flying beside the belly, close enough to see the doors open and the legs swing down.
+    const k = between(t, FILM.sky + CROSSING, FILM.sky + GEAR_DOWN), ship = landerShip().group;
+    ship.updateMatrixWorld();
+    ship.localToWorld(eye.set(lerp(9.5, 8, k), lerp(-0.4, 0.5, k), lerp(9.5, 12.5, k)));
+    ship.localToWorld(aim.set(0.6, lerp(2.7, 1.9, k), lerp(2.2, 2.8, k)));
+    shake(t, 0.035);
+    shoot(44);
+    centreSky(camera.position);
+    engineSound(0.8, 0.6);
     return;
   }
   const left = FILM.touchdown - t, k = between(t, FILM.sky + CROSSING, FILM.touchdown + 1.5), body = landerShip().group.position;
