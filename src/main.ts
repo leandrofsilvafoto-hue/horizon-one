@@ -11,6 +11,7 @@ import './console.css';
 import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
+import { openBase } from './base.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
@@ -89,7 +90,7 @@ function handle(e: GameEvent): void {
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
-    case 'open': return upgrades(e.at);
+    case 'open': letGo(); return e.at === 'workshop' || e.at === 'depot' ? upgrades(e.at) : openBase(game!, e.at);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
 }
@@ -152,7 +153,7 @@ function build(g: Game): void {
 function openTab(tab: Tab): void {
   const g = game;
   if (!g) return;
-  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else openCommander(g);
+  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else if (tab === 'base') openBase(g); else openCommander(g);
 }
 
 /* ---------- The loop ---------- */

@@ -34,6 +34,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Rover"] { --icon: url("./icons/car-suv.svg"); }
 [data-is="Menu"] { --icon: url("./icons/menu-2.svg"); }
 [data-is="Commander"] { --icon: url("./icons/helmet.svg"); }
+[data-is="Base"] { --icon: url("./icons/building-community.svg"); }
 [data-is="System"] { --icon: url("./icons/adjustments-horizontal.svg"); }
 [data-is="tool"] { --icon: url("./icons/pick.svg"); }
 [data-is="pack"] { --icon: url("./icons/backpack.svg"); }

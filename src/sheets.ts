@@ -8,11 +8,11 @@ import { setStage, showGear } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
 import { thumbs } from './thumbs.ts';
 
-export type Tab = 'commander' | 'build' | 'menu';
+export type Tab = 'commander' | 'base' | 'build' | 'menu';
 let onClose: (() => void) | undefined;
 export const sheetOpen = () => !el('sheet').classList.contains('hide');
 
-/** Open a menu. tap receives the data-id of any button pressed inside it. tab: which of the three game menus this is, if any. */
+/** Open a menu. tap receives the data-id of any button pressed inside it. tab: which of the game menus this is, if any. */
 export function openSheet(title: string, html: string, tap: (id: string) => void, closed?: () => void, tab?: Tab): void {
   const body = el('sheetBody'), again = sheetOpen() && el('sheetTitle').textContent === title;
   const scrolled = again ? [body, ...body.querySelectorAll('.side')].map(e => e.scrollTop) : [], focused = again ? (document.activeElement as HTMLElement | null)?.dataset.id : undefined;
@@ -42,7 +42,7 @@ export function closeSheet(): void {
   done?.();
 }
 el('shut').onclick = closeSheet;
-/** What the three tabs at the top do. */
+/** What the tabs at the top do. */
 export function setTabs(go: (tab: Tab) => void): void { el('tabs').onclick = e => { const t = (e.target as HTMLElement).closest('button')?.dataset.tab; if (t) go(t as Tab); }; }
 
 export const button = (id: string, text: string, red = false) => `<button data-id="${id}" class="${red ? 'red' : ''}">${text}</button>`;
@@ -56,9 +56,11 @@ export const costList = (g: Game, cost: Cost) => '<div class="costs">' + MINERAL
   const have = g.s.stores[k], need = cost[k]!;
   return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
 }).join('') + '</div>';
-const item = (id: string, picture: string, name: string, note: string, on: boolean, ready: boolean) =>
+export const item = (id: string, picture: string, name: string, note: string, on: boolean, ready: boolean) =>
   `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${picture ? `<img alt="" src="${picture}">` : ''}<span><b>${name}</b><small>${note}</small></span></button>`;
-const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
+/** A picture of the building with a line under it. */
+export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
+export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
 const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
 const NEXT: BuildingKind[] = ['solar', 'oxygen', 'habitat', 'workshop', 'depot', 'pad'];
@@ -81,7 +83,7 @@ export function openUpgrades(g: Game, at: 'workshop' | 'depot', make: (id: Upgra
   const note = (k: UpgradeId) => has[k] ? 'Fitted' : locked(k) ? 'Needs the rover' : canAfford(g, UPG[k].cost) ? 'Ready to make' : 'Needs minerals';
   if (at === 'depot') setStage('rover', { arm: !!has.arm || now === 'arm', rack: !!has.rack || now === 'rack' });
   else { setStage('commander'); showGear(({ drill: 'tool', pack: 'pack', tank: 'air' } as const)[now as 'drill' | 'pack' | 'tank']); }
-  openSheet(BLD[at].name, deck(all.map(k => item(k, '', UPG[k].name, note(k), k === now, !has[k] && !locked(k) && canAfford(g, UPG[k].cost))).join(''),
+  openSheet(BLD[at].name, deck(portrait(thumbs[at], `${countOnline(g, at)} online, uses ${Math.abs(BLD[at].power)} power`) + all.map(k => item(k, '', UPG[k].name, note(k), k === now, !has[k] && !locked(k) && canAfford(g, UPG[k].cost))).join(''),
     `<h3>${u.name}</h3><p>${u.text}</p>` + (has[now] ? '' : costList(g, u.cost)) + act(now, ok, has[now] ? 'Fitted' : locked(now) ? 'Needs the rover' : ok ? 'Make it' : 'Not enough minerals')), id => {
     if (id.startsWith('see:')) openUpgrades(g, at, make, id.slice(4) as UpgradeId); else make(id as UpgradeId);
   });

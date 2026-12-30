@@ -82,6 +82,8 @@ async function newGame() {
   const box = await page.locator('#action').boundingBox();
   await finger('touchStart', [box.x + 50, box.y + 50, 3]);
   await page.waitForFunction(() => window.horizon.game.s.pack.iron >= 3, null, { timeout: 60000 });
+  await page.waitForSelector('#callout.busy');
+  assert.match(await page.textContent('#callout'), /\d:\d\d until/);
   await shot(page, '5-mining');
   await finger('touchEnd');
   await page.waitForTimeout(300);
@@ -134,6 +136,11 @@ async function savesAndOffline() {
   assert.equal(await page.getAttribute('[data-id=pack]', 'aria-pressed'), 'true');
   await page.waitForTimeout(1500);
   await shot(page, '9b-commander');
+  await page.tap('[data-tab=base]');
+  await page.tap('[data-id="see:battery"]');
+  assert.match(await page.textContent('.detail'), /Stored in the base/);
+  await page.waitForTimeout(1200);
+  await shot(page, '9c-base');
   await page.tap('[data-tab=menu]');
   assert.equal(await page.textContent('#sheetTitle'), 'System');
   await page.tap('#shut');

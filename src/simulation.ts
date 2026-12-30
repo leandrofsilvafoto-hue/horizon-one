@@ -5,7 +5,7 @@ import { groundAt, roughness } from './planet.ts';
 import { noMinerals } from './state.ts';
 import {
   LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, countOnline, findBuilding, hasOre, isOnline,
-  me, pay, powerSize, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
+  me, pay, powerSize, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { CREW_STEP, RADIO, SIGNAL_STEP, STEPS } from './story.ts';
@@ -113,10 +113,13 @@ function lookAround(g: Game): void {
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) { if (!s.upgrades.arm) g.target = null; return; }
-  let closest = 3.2;
-  for (const b of s.buildings) if (b.built >= 1 && (b.kind === 'workshop' || b.kind === 'depot')) {
-    const m = distance(b, p) - radiusOf(b);
-    if (m < closest) { closest = m; g.use = { kind: b.kind }; }
+  // Every finished building can be opened. Where you make things comes first; the others give way to a deposit that is closer.
+  let closest = Infinity;
+  for (const b of s.buildings) {
+    const makes = b.kind === 'workshop' || b.kind === 'depot', m = distance(b, p) - radiusOf(b), order = makes ? m - 100 : m;
+    if (b.built < 1 || m > 3.2 || order > closest || (!makes && g.target && m > reach - 1.2)) continue;
+    closest = order;
+    g.use = { kind: b.kind };
   }
   if (!s.foundZero && s.step >= SIGNAL_STEP && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (s.rover && distance(s.rover, p) < 6) g.canBoard = true;
@@ -127,8 +130,8 @@ function mine(g: Game, d: number): void {
   g.mining = g.input.mine && !g.placing && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) s.heading = turn(s.heading, atan2(t.x - s.x, t.z - s.z), min(1, d * 9));
-  g.mineTimer += d * CORPS[s.corp].mining;
-  if (g.mineTimer < (s.inRover ? TUNE.mineTime.rover : s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand)) return;
+  g.mineTimer += d;
+  if (g.mineTimer < unitTime(g)) return;
   g.mineTimer = 0;
   t.amount--;
   bag(g)[t.kind]++;

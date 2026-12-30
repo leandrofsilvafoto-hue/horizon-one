@@ -13,7 +13,7 @@ export type GameEvent =
   | { type: 'radio'; text: string }
   | { type: 'sound'; name: SoundName }
   | { type: 'mined'; deposit: Deposit }
-  | { type: 'open'; at: 'workshop' | 'depot' }
+  | { type: 'open'; at: BuildingKind }
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'save' };
@@ -22,7 +22,7 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
-export type Target = { kind: 'workshop' | 'depot' | 'zero' };
+export type Target = { kind: BuildingKind | 'zero' };
 
 export type Input = { x: number; z: number; mine: boolean }; // x and z: which way to go, in world directions, length 0 to 1
 
@@ -96,6 +96,10 @@ export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)):
 }
 
 export const canMine = (g: Game) => !!g.target && !bagFull(g) && (g.target.kind !== 'titan' || g.s.inRover);
+/** Seconds of digging for one unit, with the tools in hand. */
+export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining;
+/** Units still to dig here before the deposit is empty or the cargo is full. */
+export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || (g.s.power > 0 && (within(g, 'oxygen', 45) || within(g, 'habitat', 10)));
 export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);
 export const canCharge = (g: Game) => {

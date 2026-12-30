@@ -110,6 +110,8 @@
 #callout > div { position: absolute; left: 41px; bottom: 52px; width: max-content; padding: 0 16px 7px 10px; border-bottom: 1px solid var(--text); transform: translateY(1px); background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 62%, transparent), transparent); }
 #callout b { display: block; font: 400 13px/1.5 var(--display); }
 #callout span { font-size: 13px; line-height: 1.35; color: color-mix(in srgb, var(--text) 85%, transparent); }
+#callout u { display: none; height: 6px; width: 190px; margin: 6px 0 3px; background: linear-gradient(var(--action), var(--action)) no-repeat; background-color: var(--hair); }
+#callout.busy u { display: block; }
 #callout.bad span { color: var(--warn-text); }
 
 /* Voices and short messages */

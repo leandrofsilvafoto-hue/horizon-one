@@ -60,3 +60,17 @@ test('the deposits are where old saves expect them', () => {
   assert.equal(depositSpots.reduce((n, d) => n + d.x * (d.id + 1) + d.z, 0).toFixed(3), FINGERPRINT.sum);
 });
 const FINGERPRINT = { count: 328, sum: '-877212.880' };
+
+test('every building opens, but one gives way to a closer deposit', () => {
+  const d = depositSpots.find(d => d.kind === 'iron')!, base = { ...newState('helix'), savedAt: 1, z: d.z };
+  const solar = (x: number) => ({ kind: 'solar' as const, x, z: d.z, angle: 0, built: 1 });
+  const near = makeGame({ ...base, x: d.x - 1.8, buildings: [solar(d.x - 7.8)] }); // 2.6 m from the array, beside the rock
+  tick(near);
+  assert.equal(near.use, null);
+  assert.equal(near.target?.id, d.id);
+  const by = makeGame({ ...base, x: d.x - 3.6, buildings: [solar(d.x - 7.2)] }); // right at the array
+  tick(by);
+  assert.equal(by.use?.kind, 'solar');
+  pressAction(by);
+  assert.ok(by.events.some(e => e.type === 'open' && e.at === 'solar'));
+});

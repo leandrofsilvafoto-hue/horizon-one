@@ -1,7 +1,7 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, MINERALS, RES } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, powerSize, suitAir, sunHeight, total, type Game } from './game.ts';
+import { BLD, CORPS, DAY, MINERALS, RES, TUNE } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, powerSize, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
@@ -16,6 +16,7 @@ import { camera } from './view.ts';
 const { hypot, round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
+/** A length of time in minutes and seconds. */
 export const clock = (seconds: number) => `${floor(seconds / 60)}:${pad(floor(seconds % 60))}`;
 
 el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}"><i></i><b>0</b><span>${RES[k].name}</span></div>`).join('');
@@ -58,7 +59,17 @@ function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean
   return { x: spot.x, y: spot.y, ahead: spot.z <= 1 };
 }
 
-type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; share?: number };
+let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
+/** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
+function digging(g: Game, t: Deposit): { text: string; progress?: number } {
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm' }; }
+  const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
+  if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
+  if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
+  return { text: `${time} until ${end}`, progress: 1 - left / (dig.from * unitTime(g)) };
+}
+
+type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; share?: number; progress?: number };
 /** What the thin line in the world points at: whatever the large button would act on. */
 function noteworthy(g: Game): Note | null {
   const s = g.s, p = me(g), t = g.target;
@@ -66,7 +77,9 @@ function noteworthy(g: Game): Note | null {
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use) { const b = s.buildings.filter(b => b.kind === g.use!.kind).sort((a, b) => distance(a, p) - distance(b, p))[0]; return { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name, text: 'Online' }; }
-  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', text: canMine(g) ? `${floor(t.amount)} of ${floor(t.full)} units left` : bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm', bad: !canMine(g), share: t.amount / t.full };
+  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
+  const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
+  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * TUNE.buildTime))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
   return null;
 }
@@ -92,6 +105,8 @@ export function showHud(g: Game, d: number): void {
     callout.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
+  if (note?.progress !== undefined) (callout.children[1].children[2] as HTMLElement).style.backgroundSize = `${(clamp(note.progress, 0, 1) * 100).toFixed(1)}% 100%`;
+
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
@@ -113,6 +128,7 @@ export function showHud(g: Game, d: number): void {
     write(callout.children[1].children[0], note.name);
     write(callout.children[1].children[1], note.text);
     callout.classList.toggle('bad', !!note.bad);
+    callout.classList.toggle('busy', note.progress !== undefined);
   }
 
   // Vitals.
