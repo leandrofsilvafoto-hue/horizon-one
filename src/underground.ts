@@ -3,6 +3,7 @@
 import { DIG, GAIN, RES, TUNE, ZERO, type DepositKind } from './data.ts';
 import type { Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
+import { mines } from './mines.ts';
 import { depositSpots, roughness } from './planet.ts';
 import { gridOf } from './power.ts';
 import { levelOf, type Building, type State } from './state.ts';
@@ -20,7 +21,7 @@ let seed = 90210;
 const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 for (const [kind, far, full] of WANTED) for (let tries = 0; tries < 400; tries++) {
   const a = random() * 6.28, d = far + (random() - 0.5) * 12, x = Math.sin(a) * d, z = Math.cos(a) * d, at = { x, z };
-  if (roughness(x, z, 5) > 1.4 || distance(at, ZERO) < 35 || depositSpots.some(o => !o.bare && distance(o, at) < 9) || seams.some(o => distance(o, at) < 45)) continue;
+  if (roughness(x, z, 5) > 1.4 || distance(at, ZERO) < 35 || mines.some(m => distance(m, at) < 32) || depositSpots.some(o => !o.bare && distance(o, at) < 9) || seams.some(o => distance(o, at) < 45)) continue;
   seams.push({ id: FIRST + seams.length, kind, x, z, full });
   break;
 }

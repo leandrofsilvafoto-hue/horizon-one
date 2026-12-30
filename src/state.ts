@@ -1,5 +1,6 @@
 // What a saved game contains, and how older saves are brought up to date.
 import { seams } from './underground.ts';
+import { mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
@@ -93,7 +94,7 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
   // Version 5: every road leads to the ship. The first bases with roads got loose pieces between their buildings, and older ones have none, so those are laid out again.
   4: old => {
     const s = { ...old, version: 5 };
-    if (!isTown(s)) replan(s, depositSpots.filter(d => (s.deposits[d.id] ?? d.full) >= 1));
+    if (!isTown(s)) replan(s, depositSpots.filter(d => (s.deposits[d.id] ?? d.full) >= 1).concat(mouthSpots as typeof depositSpots));
     return s;
   },
   // Version 6 adds uranium and iridium, so every pile of goods needs a place for them.

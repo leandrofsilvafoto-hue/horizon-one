@@ -1,6 +1,7 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
 import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
 import { distance, type Point } from './maths.ts';
+import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
 import { roomAt } from './plans.ts';
@@ -19,6 +20,7 @@ export type GameEvent =
   | { type: 'open'; at: BuildingKind; building: number; station?: string }
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
+  | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
   | { type: 'save' };
 export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan';
 
@@ -117,7 +119,7 @@ export const hasOre = (d: Deposit) => d.amount >= 1;
 /** The nearest one that has been found. */
 export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)): Deposit | null {
   let best: Deposit | null = null, reach = Infinity;
-  for (const d of g.deposits) if (d.kind === kind && hasOre(d) && g.found.has(d.id)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
+  for (const d of g.deposits) if (d.kind === kind && hasOre(d) && g.found.has(d.id) && isBelow(d) === isBelow(from)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
   return best;
 }
 

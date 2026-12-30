@@ -4,8 +4,7 @@ import { GAIN, MINERALS } from '../src/data.ts';
 import { scan } from '../src/finding.ts';
 import { makeGame, stateToSave } from '../src/game.ts';
 import { distance } from '../src/maths.ts';
-import { mines } from './mines-places.ts';
-import { depositSpots } from '../src/planet.ts';
+import { mines } from '../src/mines.ts';
 import { begin, buildProblem, placingProblem, tick } from '../src/simulation.ts';
 import { newBuilding, newState, readSave, stock } from '../src/state.ts';
 import { leftIn, rigLevelFor, rigProblem, rigWorking, seams } from '../src/underground.ts';
@@ -28,7 +27,6 @@ test('every underground deposit has room for a rig, and there is something of ev
     assert.equal(placingProblem(g, 'rig', o, Math.atan2(-o.x, -o.z)), '', `${o.id}`);
     assert.ok(mines.every(m => distance(m, o) > 25), `${o.id} is on a mine`);
   }
-  assert.equal(JSON.stringify(seams.map(o => [o.id, Math.round(o.x), Math.round(o.z)])).length > 0, true);
 });
 
 test('only the ground scanner sees them, and a rig needs one', () => {

@@ -19,6 +19,8 @@ import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { showGuides } from './guides.ts';
 import { showStakes } from './stakes.ts';
+import { showRigs, type RigNow } from './rigs.ts';
+import { binShare, rigWorking, seamOf } from './underground.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
@@ -40,7 +42,7 @@ import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
-import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
+import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, watchFrameRate } from './view.ts';
 import { movePuffs, puff, showCrags, showDeposits } from './world.ts';
 
 let game: Game | null = null;
@@ -95,6 +97,7 @@ async function quit(): Promise<void> {
   moveRoading(null, { x: 0, y: 0 }, 0);
   showGuides(null, null);
   showStakes(null);
+  showRigs([], { x: 0, z: 0 }, 0);
   resetHud();
   show(el('hud'), false);
   await showTitle();
@@ -109,6 +112,7 @@ function handle(e: GameEvent): void {
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, e.building, e.station) : openBuilding(game!, e.building);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
@@ -201,6 +205,7 @@ function frame(now: number): void {
     moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }], d);
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
+    showRigs(rigsNow(g), who, playing ? d : 0);
     showRoads(g.s.roads, g.s.buildings);
     showCrags(g.s.buildings, g.s.roads);
     showPlacing(g.placing);
@@ -221,6 +226,8 @@ function frame(now: number): void {
   if (room) showLeads();
   draw(room ?? film);
 }
+
+const rigsNow = (g: Game): RigNow[] => g.s.buildings.filter(b => b.kind === 'rig').map(b => ({ b, digging: rigWorking(g, b), full: binShare(b), colour: LOOK.mineral[seamOf(b)!.kind] }));
 
 /** Going to the background: save, and be paused on return. */
 function leave(): void {

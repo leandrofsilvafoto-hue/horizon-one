@@ -3,6 +3,7 @@
 // so changing the ORDER of the random calls below would break every existing save.
 import { ZERO, type DepositKind } from './data.ts';
 import { clamp, lerp, smooth } from './maths.ts';
+import { floorBelow, mines, veinSpots } from './mines.ts';
 
 const { sin, cos, max, hypot, floor } = Math;
 
@@ -36,11 +37,21 @@ for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) heights[j * (C
 
 /** Height of the drawn ground at a point. */
 export const groundAt = (x: number, z: number) => {
+  if (x > 700) return floorBelow(x, z); // down in a mine
   const gx = clamp((x + SIZE / 2) / CELL, 0, CELLS - 0.001), gz = clamp((z + SIZE / 2) / CELL, 0, CELLS - 0.001);
   const i = floor(gx), j = floor(gz), u = gx - i, v = gz - j, q = j * (CELLS + 1) + i;
   const a = heights[q], d = heights[q + 1], b = heights[q + CELLS + 1], c = heights[q + CELLS + 2];
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 };
+
+// Level ground in front of every mine, cut a little into the hill behind it.
+for (const m of mines) {
+  const level = groundAt(m.x, m.z);
+  for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) {
+    const dx = i * CELL - SIZE / 2 - m.x, dz = j * CELL - SIZE / 2 - m.z, out = dx * sin(m.angle) + dz * cos(m.angle), side = Math.abs(dx * cos(m.angle) - dz * sin(m.angle)), q = j * (CELLS + 1) + i;
+    if (out > -10 && out < 11 && side < 8) heights[q] = lerp(level, heights[q], smooth(5, 11, out));
+  }
+}
 
 /** Star directions on a unit half-sphere: x, y, z, x, y, z ... */
 export const stars: number[] = [];
@@ -117,6 +128,9 @@ for (const kind of Object.keys(KEEP) as DepositKind[]) {
   clusters.sort((a, b) => hypot(a[0].x, a[0].z) - hypot(b[0].x, b[0].z));
   clusters.forEach((c, i) => c.forEach((d, k) => { if (i % KEEP[kind] || k > (kind === 'iron' ? 2 : 1)) d.bare = true; }));
 }
+
+// Veins in the mines have numbers of their own.
+depositSpots.push(...veinSpots);
 
 /** Steepest change in ground height around a circle. */
 export const roughness = (x: number, z: number, radius: number) =>

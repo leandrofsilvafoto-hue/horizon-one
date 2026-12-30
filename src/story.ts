@@ -1,9 +1,10 @@
 // The story, one step at a time. Radio lines are one to three sentences.
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import type { Point } from './maths.ts';
-import { LANDER, findBuilding, isOnline, landingSite, nearestDeposit, type Game } from './game.ts';
+import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, type Game } from './game.ts';
 import { center, upgradeOf, type Upgrade } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
+import { mineAt } from './mines.ts';
 import { gridOf, isPowered } from './power.ts';
 import { nearestSeam, seamsKnown } from './underground.ts';
 import { SHIP, levelOf, type MakeId, type State, type StepId } from './state.ts';
@@ -118,6 +119,8 @@ export const STEPS: Step[] = [
 ];
 export const stepNumber = (s: State) => STEPS.findIndex(o => o.id === s.step);
 export const currentStep = (s: State) => STEPS[stepNumber(s)];
+/** Where to go next, or null. Down in a mine that is the way out. */
+export const goalOf = (g: Game): Point | null => { const m = mineAt(me(g)); return m ? { x: m.middle, z: 1 } : currentStep(g.s).where(g); };
 /** Seconds left on the current step when there is nothing to do but wait, or null. */
 export const stepWait = (g: Game) => currentStep(g.s).wait?.(g) ?? null;
 

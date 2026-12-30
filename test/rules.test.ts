@@ -61,7 +61,7 @@ test('buildings cannot be placed on the lander, and cost nothing when refused', 
 test('the deposits are where old saves expect them', () => {
   // If this fails, the random sequence in planet.ts changed and every existing save is broken.
   const first = depositSpots.slice(0, FINGERPRINT.count);
-  assert.equal(depositSpots.length, FINGERPRINT.all);
+  assert.equal(depositSpots.filter(d => d.mine === undefined).length, FINGERPRINT.all);
   assert.equal(first.reduce((n, d) => n + d.x * (d.id + 1) + d.z, 0).toFixed(3), FINGERPRINT.sum);
 });
 const FINGERPRINT = { count: 328, all: 411, sum: '-877212.880' };

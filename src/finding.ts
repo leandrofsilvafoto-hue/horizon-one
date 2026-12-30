@@ -2,6 +2,7 @@
 import { MINERALS, RES, TUNE, type DepositKind } from './data.ts';
 import { hasOre, me, type Deposit, type Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
+import { mines, isBelow, type Mine } from './mines.ts';
 import { lookingFor } from './story.ts';
 import { seams } from './underground.ts';
 
@@ -16,11 +17,19 @@ function reveal(g: Game, p: Point, metres: number): Deposit[] {
   for (const d of fresh) g.found.add(d.id);
   return fresh;
 }
+/** Remember every mine whose mouth lies within some metres. Returns the new ones. */
+function mouths(g: Game, p: Point, metres: number): Mine[] {
+  const fresh = mines.filter(m => !mineFound(g, m.id) && distance(m, p) < metres);
+  for (const m of fresh) findMine(g, m.id);
+  return fresh;
+}
 /** Notice what you walk or drive past. */
 export function lookOut(g: Game, d: number): void {
   if ((g.sightTimer -= d) > 0) return;
   g.sightTimer = 0.25;
   reveal(g, me(g), g.s.inRover ? TUNE.sight.rover : TUNE.sight.foot);
+  // Their lamps can be seen from further off than a rock.
+  for (const m of mouths(g, me(g), g.s.inRover ? 90 : 55)) g.events.push({ type: 'toast', text: `Mine entrance ahead: ${m.name}`, time: 5 }, { type: 'save' });
 }
 
 const WAYS = ['south', 'southeast', 'east', 'northeast', 'north', 'northwest', 'west', 'southwest'];
@@ -29,7 +38,7 @@ export const wayTo = (from: Point, to: Point) => WAYS[((Math.round(Math.atan2(to
 export function trace(g: Game, kind: DepositKind | null): Deposit | null {
   const p = me(g);
   // Mines keep their own secrets.
-  return g.deposits.filter(d => !g.found.has(d.id) && hasOre(d) && (!kind || d.kind === kind) && distance(d, p) < 1000).sort((a, b) => distance(a, p) - distance(b, p))[0] ?? null;
+  return g.deposits.filter(d => !g.found.has(d.id) && hasOre(d) && (!kind || d.kind === kind) && isBelow(d) === isBelow(p)).sort((a, b) => distance(a, p) - distance(b, p))[0] ?? null;
 }
 
 /** What the ground scanner picks up. */
@@ -45,13 +54,13 @@ function lookBelow(g: Game, p: Point): { found: string; trace: string } {
 /** Send out a pulse. It shows what is near on the map, and which way the closest thing further out lies. Returns the new deposits. */
 export function scan(g: Game): Deposit[] {
   if (g.pulse && g.pulse.t < TUNE.scan.rest) return [];
-  const p = me(g), reach = g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot, fresh = reveal(g, p, reach), want = lookingFor(g);
+  const p = me(g), reach = g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot, fresh = reveal(g, p, reach), opened = mouths(g, p, reach), want = lookingFor(g);
   g.pulse = { t: 0, x: p.x, z: p.z, reach };
   const kinds = MINERALS.filter(k => fresh.some(d => d.kind === k)).map(k => RES[k].name.toLowerCase());
   const next = !fresh.length || (want && !fresh.some(d => d.kind === want)) ? trace(g, want) ?? trace(g, null) : null;
   const far = next && Math.max(50, Math.round(distance(next, p) / 50) * 50);
-  const deep = g.s.upgrades.scanner ? lookBelow(g, p) : { found: '', trace: '' };
-  const words = [deep.found, fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : deep.found ? '' : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : '', deep.trace];
+  const deep = g.s.upgrades.scanner && !isBelow(p) ? lookBelow(g, p) : { found: '', trace: '' };
+  const words = [deep.found, opened.length ? `Found a mine: ${opened.map(m => m.name).join(' and ')}.` : '', fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : opened.length || deep.found ? '' : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : '', deep.trace];
   g.events.push({ type: 'sound', name: 'scan' }, { type: 'toast', text: words.filter(Boolean).join(' '), time: 6 }, { type: 'save' });
   return fresh;
 }

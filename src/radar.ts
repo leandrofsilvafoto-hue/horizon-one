@@ -4,7 +4,9 @@ import { others, rovers, hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { SIZE, groundAt } from './planet.ts';
-import { currentStep } from './story.ts';
+import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
+import { mineFound } from './finding.ts';
+import { goalOf } from './story.ts';
 import { isFree, seamsKnown } from './underground.ts';
 import { look } from './view.ts';
 
@@ -44,6 +46,28 @@ function heightLines(): HTMLCanvasElement {
   return sheet;
 }
 
+/** The mouth of a mine: a small arch that stays upright. */
+function arch(m: Mine, p: { x: number; z: number }, scale: number, size: number): void {
+  const x = (m.x - p.x) * scale, y = (m.z - p.z) * scale;
+  if (hypot(x, y) > INNER + 12) return;
+  c.save(); c.translate(x, y); c.rotate(-look.yaw);
+  c.fillStyle = '#0b1014'; c.strokeStyle = R.building; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(-size, size); c.lineTo(-size, 0); c.arc(0, 0, size, PI, 0); c.lineTo(size, size); c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
+/** Down in a mine the map shows the tunnels. */
+function drawTunnels(m: Mine, p: { x: number; z: number }, scale: number): void {
+  const { rooms, stretches } = tunnelsOf(m);
+  // Twice: once a little wider for the outline, then the open floor over it.
+  c.lineCap = 'round';
+  for (const [wider, colour] of [[0.9, R.contour], [0, '#1b242c']] as const) {
+    c.strokeStyle = c.fillStyle = colour;
+    for (const s of stretches) { c.lineWidth = (s.ar + s.br + wider * 2) * scale; c.beginPath(); c.moveTo((s.ax - p.x) * scale, (s.az - p.z) * scale); c.lineTo((s.bx - p.x) * scale, (s.bz - p.z) * scale); c.stroke(); }
+    for (const r of rooms) { c.beginPath(); c.arc((r.x - p.x) * scale, (r.z - p.z) * scale, (r.r + wider) * scale, 0, 7); c.fill(); }
+  }
+  c.lineCap = 'butt'; c.lineWidth = 2; c.strokeStyle = R.ring;
+}
+
 export function drawRadar(g: Game): void {
   lines ??= heightLines();
   // Driving shows more by itself.
@@ -73,10 +97,14 @@ export function drawRadar(g: Game): void {
   c.save();
   c.beginPath(); c.arc(0, 0, INNER, 0, 7); c.stroke(); c.clip();
   c.rotate(look.yaw);
+  const below = mineAt(p);
+  if (below) drawTunnels(below, p, scale);
+  else {
   c.save();
   c.scale(scale / DOTS, scale / DOTS);
   c.drawImage(lines, -(p.x + SIZE / 2) * DOTS, -(p.z + SIZE / 2) * DOTS);
   c.restore();
+  }
   for (const r of [INNER / 3, INNER * 2 / 3]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
   const dot = (o: { x: number; z: number }, size: number, colour: string, square = false) => {
     const x = (o.x - p.x) * scale, y = (o.z - p.z) * scale;
@@ -99,6 +127,7 @@ export function drawRadar(g: Game): void {
   }
   c.strokeStyle = R.ring; c.lineWidth = 2;
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
+  for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
@@ -113,7 +142,7 @@ export function drawRadar(g: Game): void {
     c.fillText(letter, sin(a) * far, -cos(a) * far);
   });
 
-  const goal = g.cutscene ? null : currentStep(s).where(g);
+  const goal = g.cutscene ? null : goalOf(g);
   if (goal) {
     const x0 = (goal.x - p.x) * scale, y0 = (goal.z - p.z) * scale, x = x0 * cos(look.yaw) - y0 * sin(look.yaw), y = x0 * sin(look.yaw) + y0 * cos(look.yaw), l = hypot(x, y) || 1;
     c.strokeStyle = c.fillStyle = LOOK.accent;
