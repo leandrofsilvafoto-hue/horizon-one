@@ -1,76 +1,48 @@
-// The HELIX ship: a long white hull, a black glass nose, and four round engine pods on swept arms that swivel to land.
+// The HELIX ship: a long white hull, a black glass nose, and four teardrop engine pods on curved wings that swivel to land.
 // The nose points along +z. y = 0 is the ground when it stands on its legs.
 import * as T from 'three';
-import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp } from './maths.ts';
 import { around, as, ball, box, hoop, lit, meshes, model, part, pipe, tube, turned, type Finish, type Part, type Spot } from './models.ts';
+import { ARMOUR, lifted, roundBody, sheet, shell, through, wing, type Edge, type Rib } from './surface.ts';
 
-const { sin, cos, abs, sign, PI } = Math;
+const { sin, cos, abs, sign, max, PI } = Math;
 const C = LOOK.model, WHITE = C.hull, GREY = LOOK.ship.grey, BLACK = LOOK.ship.black;
-const ARMOUR: Finish = [0.05, 0.36, 0.55, 0], GLOSS: Finish = [0.85, 0.07, 0, 0], GEAR: Finish = [0.8, 0.45, 0.5, 0];
+const GLOSS: Finish = [0.85, 0.07, 0, 0], GEAR: Finish = [0.8, 0.45, 0.5, 0], SATIN: Finish = [0.35, 0.42, 0, 0], STRIPE: Finish = [0.2, 0.4, 0, 0];
 
 /* ---------- The shape of the hull ---------- */
 
 const MIDDLE = 3.75; // height of the hull's centre line when landed
 // From nose to tail: [along, half width, height above the centre line, depth below it, centre line shift]
 const STATIONS = [
-  [9.7, 0.42, 0.1, 0.16, -0.62], [9.2, 0.92, 0.34, 0.42, -0.55], [8, 1.36, 0.88, 0.78, -0.34], [6.4, 1.72, 1.36, 1.08, -0.12], [4.6, 1.95, 1.62, 1.34, 0],
-  [1.5, 2.08, 1.72, 1.5, 0], [-2.5, 2.1, 1.72, 1.5, 0], [-5.5, 1.95, 1.58, 1.32, 0.05], [-8, 1.6, 1.28, 0.98, 0.16], [-9.2, 1.36, 1.08, 0.82, 0.2]];
-
-function station(z: number): number[] {
-  const last = STATIONS.length - 1;
-  let i = STATIONS.findIndex(s => s[0] <= z) - 1;
-  i = i === -2 ? last - 1 : clamp(i, 0, last - 1);
-  const at = (k: number) => STATIONS[clamp(k, 0, last)], t = clamp((z - at(i)[0]) / (at(i + 1)[0] - at(i)[0]), 0, 1);
-  return [1, 2, 3, 4].map(k => {
-    const a = at(i - 1)[k], b = at(i)[k], c = at(i + 1)[k], d = at(i + 2)[k];
-    return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-  });
-}
+  [9.8, 0.03, 0.03, 0.03, -0.74], [9.6, 0.34, 0.17, 0.2, -0.71], [9.1, 0.68, 0.38, 0.4, -0.63], [8, 1.12, 0.84, 0.68, -0.43], [6.4, 1.56, 1.34, 0.98, -0.18], [4.4, 1.92, 1.68, 1.24, -0.03],
+  [1.6, 2.14, 1.8, 1.42, 0], [-1.6, 2.12, 1.76, 1.42, 0.02], [-4.6, 1.86, 1.56, 1.22, 0.1], [-7.2, 1.44, 1.24, 0.94, 0.22], [-9.2, 1.04, 0.92, 0.7, 0.32]];
 /** A point on the hull. a goes from 0 on top, to PI underneath; negative is the other side. */
-function skin(z: number, a: number, lift = 0): Spot {
-  const point = (z: number, a: number): Spot => {
-    const [w, up, down, shift] = station(z), s = sin(a), c = cos(a), round = 2 / 2.7;
-    return [w * sign(s) * abs(s) ** round, MIDDLE + shift + (c > 0 ? up : down) * sign(c) * abs(c) ** round, z];
-  };
-  const p = point(z, a);
-  if (!lift) return p;
-  const e = 0.02, u = point(z, a + e), v = point(z, a - e), f = point(z + e, a), b = point(z - e, a);
-  const n = new T.Vector3(u[0] - v[0], u[1] - v[1], u[2] - v[2]).cross(new T.Vector3(f[0] - b[0], f[1] - b[1], f[2] - b[2])).normalize();
-  if (n.x * sin(a) + n.y * cos(a) < 0) n.negate();
-  return [p[0] + n.x * lift, p[1] + n.y * lift, p[2] + n.z * lift];
-}
+const skin = lifted((z, a) => {
+  const [w, up, down, shift] = [1, 2, 3, 4].map(k => through(STATIONS, z, k)), s = sin(a), c = cos(a), round = 2 / 2.2;
+  return [w * sign(s) * abs(s) ** round, MIDDLE + shift + (c > 0 ? up : down) * sign(c) * abs(c) ** round, z];
+});
+/** Long seams that sweep from nose to tail. The shells lie between them. */
+const seam = (...rows: number[][]) => (z: number) => through(rows, z, 1);
+const SHOULDER = seam([9.4, 1.3], [6, 1.06], [2, 0.98], [-3, 0.94], [-9, 0.8]), FLANK = seam([9.4, 1.72], [6, 1.84], [1, 1.93], [-9, 1.98]), KEEL = seam([9.4, 2.15], [6, 2.45], [0, 2.62], [-9, 2.5]);
+const canopy = (z: number) => z > 4.9 ? 0.96 * Math.min(1, (z - 4.9) / 3.1) ** 0.6 : 0;
+const past = (e: (z: number) => number, gap: number): Edge => z => e(z) + gap / through(STATIONS, z, 1);
+const TOP: Edge = z => max(z > 4.9 ? canopy(z) + 0.05 / through(STATIONS, z, 1) : 0, 0.17);
 
-function sheet(points: Spot[][], flip = false): T.BufferGeometry {
-  const g = new T.BufferGeometry(), index: number[] = [], wide = points[0].length;
-  for (let i = 0; i + 1 < points.length; i++) for (let j = 0; j + 1 < wide; j++) {
-    const a = i * wide + j, b = a + 1, c = a + wide, d = c + 1;
-    index.push(...(flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d]));
-  }
-  g.setAttribute('position', new T.Float32BufferAttribute(points.flat(2), 3));
-  g.setIndex(index);
-  return toCreasedNormals(g, 0.5);
-}
-
-/** One plate of armour standing proud of the hull, with bevelled edges. Cut corners make neighbours read as separate plates. */
-function plate(z0: number, z1: number, a0: number, a1: number, colour: string, lift = 0.13, finish: Finish = ARMOUR): Part {
-  const rows = Math.max(2, Math.ceil(abs(z1 - z0) / 0.45)), cols = Math.max(2, Math.ceil(abs(a1 - a0) / 0.13)), bevel = 0.05, half = station((z0 + z1) / 2)[0];
-  const along = [0, 0, ...Array.from({ length: rows - 1 }, (_, i) => (i + 1) / rows), 1, 1], across = [0, 0, ...Array.from({ length: cols - 1 }, (_, i) => (i + 1) / cols), 1, 1];
-  const inset = (list: number[], i: number, size: number) => i === 1 ? bevel / size : i === list.length - 2 ? 1 - bevel / size : list[i];
-  const edge = (list: number[], i: number) => i === 0 || i === list.length - 1;
-  const points = along.map((_, i) => across.map((_, j) => {
-    const u = inset(along, i, abs(z1 - z0)), v = inset(across, j, abs(a1 - a0) * half);
-    return skin(lerp(z0, z1, u), lerp(a0, a1, v), edge(along, i) || edge(across, j) ? 0 : lift);
-  }));
-  return as(finish, part(sheet(points, (z1 > z0) !== (a1 > a0)), [colour]));
-}
+const SLANT = 0.42;
+const plate = (s: 1 | -1, z0: number, z1: number, a0: Edge, a1: Edge, colour: string, lift = 0.12) => shell(skin, z0, z1, a0, a1, colour, { side: s, lift, slant: SLANT });
 const both = (make: (side: 1 | -1) => Part[]): Part[] => [...make(1), ...make(-1)];
 
 /** Engine pods, by their hinge: a wide low pair in front, a high pair behind. */
 const PODS: Spot[] = [[4.5, 3.75, -1.2], [-4.5, 3.75, -1.2], [3.75, 5.45, -6.3], [-3.75, 5.45, -6.3]];
-const ROOT = 4.2; // where the arms leave the hull
+const ROOT = 4.1; // where the wings leave the hull
+/** The wing that carries a pod. It leaves the hull level and curves up to the hinge. */
+const ribs = ([px, py, pz]: Spot) => (t: number): Rib => {
+  const s = sign(px), melt = max(0, 1 - t * 1.5), tip = max(0, t - 0.6) / 0.4;
+  return { x: s * lerp(1.35, abs(px) - 0.9, t), y: ROOT + (py - ROOT) * t * t * (3 - 2 * t), z: pz + 0.45 * (1 - t) ** 2, chord: 1.5 + 0.7 * (1 - t) + 2.1 * melt ** 3 + 0.25 * tip ** 3, thick: 0.4 + 1 * melt ** 3 + 0.35 * tip ** 3 };
+};
 
 /* ---------- The hull ---------- */
 
@@ -92,60 +64,55 @@ function gear(z0: number, z1: number, a0: number, a1: number, count: number): Pa
 
 function hull(accent: string): Part[] {
   seed = 5;
-  const rings = Array.from({ length: 45 }, (_, i) => lerp(9.7, -9.2, i / 44)), turnsAround = Array.from({ length: 41 }, (_, i) => -PI + i / 40 * 2 * PI);
+  const rings = [9.8, 9.7, 9.5, 9.2, ...Array.from({ length: 40 }, (_, i) => lerp(8.8, -9.2, i / 39))], turnsAround = Array.from({ length: 41 }, (_, i) => -PI + i / 40 * 2 * PI);
   const p: Part[] = [
-    as([0.6, 0.5, 0.8, 0], part(sheet(rings.map(z => turnsAround.map(a => skin(z, a))), true), [C.dark])),
-    // Nose: a black heat-proof cap and one sheet of black glass that runs up over the cockpit.
-    plate(9.62, 8.15, -PI + 0.02, -1.62, BLACK, 0.06, [0.3, 0.45, 0.4, 0]), plate(9.62, 8.15, 1.62, PI - 0.02, BLACK, 0.06, [0.3, 0.45, 0.4, 0]),
-    plate(9.55, 6.35, -0.98, 0.98, C.solarCell, 0.07, GLOSS),
+    as([0.6, 0.5, 0.5, 0], part(sheet([...rings.map(z => turnsAround.map(a => skin(z, a))), turnsAround.map((): Spot => [0, MIDDLE + 0.42, -8.9])], true), [C.dark])),
+    // Nose: a black heat-proof tip, and one sheet of black glass that narrows to a point over the cockpit.
+    ...both(s => [shell(skin, 9.72, 8.95, 0, PI, BLACK, { side: s, lift: 0.07, round: 0.05, finish: SATIN })]),
+    as(SATIN, ball(0.21, BLACK, 0, MIDDLE - 0.72, 9.62)),
+    shell(skin, 8.9, 4.95, z => -canopy(z), canopy, C.solarCell, { lift: 0.09, round: 0.3, finish: GLOSS }),
   ];
-  for (const a of [-0.36, 0.36]) p.push(plate(9.3, 6.4, a - 0.022, a + 0.022, BLACK, 0.11, [0.5, 0.4, 0, 0]));
   p.push(...both(s => [
-    // Plates, front to back: shoulder, side, lower side.
-    plate(9.5, 8.2, s * 1.06, s * 1.56, WHITE, 0.09), plate(8.1, 6.25, s * 1.05, s * 1.62, WHITE), plate(8.05, 5.1, s * 1.7, s * 2.3, GREY), plate(6.2, 3.85, s * 0.27, s * 0.98, WHITE), plate(6.15, 3.85, s * 1.05, s * 1.62, WHITE), plate(5, 3.85, s * 1.7, s * 2.3, WHITE),
-    plate(3.35, 0.75, s * 0.36, s * 0.98, WHITE), plate(0.65, -1.3, s * 0.36, s * 0.98, WHITE), plate(0.55, -1.3, s * 1.05, s * 1.72, WHITE), plate(3.35, -1.3, s * 2.12, s * 2.6, GREY),
-    plate(-3.9, -5.9, s * 0.3, s * 0.98, WHITE), plate(-3.9, -5.9, s * 1.05, s * 1.72, WHITE), plate(-3.9, -7.6, s * 1.8, s * 2.5, GREY), plate(-6, -8.6, s * 0.3, s * 0.72, WHITE), plate(-6, -7.5, s * 0.8, s * 1.72, WHITE), plate(-7.6, -8.6, s * 0.8, s * 1.4, GREY),
-    // A thin line of the house colour, and a second skin plate on the shoulders.
-    plate(3.32, 0.8, s * 1.005, s * 1.035, accent, 0.09, [0.2, 0.4, 0, 0]), plate(5.9, 4.3, s * 0.45, s * 0.8, WHITE, 0.2), plate(-4.2, -5.6, s * 0.45, s * 0.8, GREY, 0.2),
-    ...gear(3.8, 3.4, s * 0.3, s * 2.5, 26), ...gear(-1.4, -3.8, s * 0.3, s * 1, 34), ...gear(-1.4, -3.8, s * 1.7, s * 2.5, 22), ...gear(3.3, -1.3, s * 1.76, s * 2.08, 34), ...gear(-7.6, -9.1, s * 1.4, s * 2.5, 24), ...gear(-8.7, -9.1, s * 0.2, s * 1.4, 14),
-    // Windows along the cabin, running lights, thrusters.
-...[7.75, 7.25, 6.75].map(z => plate(z, z - 0.36, s * 1.16, s * 1.27, C.window, 0.15, [0, 0.5, 0, 2.6])),
-    lit(ball(0.07, s > 0 ? LOOK.ship.starboard : LOOK.ship.port, ...skin(7.2, s * 1.62, 0.14)), 7),
-    ...[6.6, -7.1].flatMap(z => { const [x, y] = skin(z, s * 1.45, 0.12); return [as(GEAR, box(0.12, 0.46, 0.5, C.dark, x, y, z)), ...[-0.12, 0.12].map(k => as([0.9, 0.3, 0, 0], tube(0.05, 0.08, 0.1, 12, C.metal, x + s * 0.09, y + k, z, 0, 0, s * PI / 2)))]; }),
-    // Pipes along the open flank.
-    pipe(0.055, C.metal, skin(3.2, s * 1.9, 0.08), skin(1, s * 1.92, 0.1), skin(-1.2, s * 1.9, 0.08)), pipe(0.04, accent, skin(3.2, s * 2, 0.07), skin(0.5, s * 1.99, 0.09), skin(-1.2, s * 2.02, 0.07)),
+    // Four long shells down each shoulder, side and lower side. Their ends all lean the same way.
+    plate(s, 8.75, 3.1, TOP, SHOULDER, WHITE), plate(s, 3, -2.7, TOP, SHOULDER, WHITE), plate(s, -2.8, -8.7, TOP, SHOULDER, WHITE),
+    plate(s, 8.75, 3.35, past(SHOULDER, 0.09), FLANK, WHITE), plate(s, s > 0 ? 0.7 : 3.25, -3.6, past(SHOULDER, 0.09), FLANK, WHITE), plate(s, -3.7, -8.6, past(SHOULDER, 0.09), FLANK, WHITE),
+    plate(s, 8.6, 3.35, past(FLANK, 0.06), KEEL, GREY), plate(s, 3.25, -3.6, past(FLANK, 0.06), KEEL, GREY), plate(s, -3.7, -8.2, past(FLANK, 0.06), KEEL, GREY),
+    // The house colour runs along the shoulder seam from nose to tail.
+    shell(skin, 8.4, -8.5, past(SHOULDER, 0.03), past(SHOULDER, 0.06), accent, { side: s, lift: 0.07, finish: STRIPE }),
+    // One long window, running lights, and a little bare machinery at the tail.
+    shell(skin, 8, 6.35, 1.3, 1.4, C.window, { side: s, lift: 0.135, slant: SLANT, finish: [0, 0.5, 0, 2.6] }),
+    lit(ball(0.07, s > 0 ? LOOK.ship.starboard : LOOK.ship.port, ...skin(7.4, s * 1.62, 0.13)), 7),
+    ...gear(-8.8, -9.15, s * 0.3, s * 2.8, 22),
   ]));
-  // The spine: a dark trench with tanks, a hatch, sensors and a mast.
+  // The spine: a dark groove, a long blister over the tanks, a round hatch, and a swept fin.
   const top = (z: number, lift = 0) => skin(z, 0, lift)[1];
   p.push(
-    plate(3.35, 0.4, -0.3, 0.3, BLACK, 0.05, [0.5, 0.45, 0.8, 0]), plate(-5.2, -8.4, -0.24, 0.24, BLACK, 0.06, [0.5, 0.45, 0.8, 0]), plate(6.2, 3.85, -0.21, 0.21, GREY, 0.1),
-    tube(0.62, 0.66, 0.22, 28, WHITE, 0, top(2.2, 0.12), 2.2), hoop(0.5, 0.04, accent, 0, top(2.2, 0.24), 2.2), as(GEAR, box(0.5, 0.05, 0.12, C.dark, 0, top(2.2, 0.25), 2.2)),
-    ...[-0.42, 0.42].map(x => turned([[0, -1.3], [0.2, -1.25], [0.27, -1.1], [0.27, 1.1], [0.2, 1.25], [0, 1.3]], 18, x > 0 ? WHITE : GREY, x, top(-2.6, 0.12), -2.6, PI / 2)),
-    ...[-3.4, -2.6, -1.8].map(z => as(GEAR, box(1.5, 0.1, 0.12, C.dark, 0, top(z, 0.3), z))),
-    as(GEAR, box(0.7, 0.36, 0.9, C.frame, 0, top(-6.4, 0.16), -6.4)), tube(0.02, 0.05, 1.9, 8, C.metal, 0.2, top(-6.4, 1.2), -6.6), tube(0.015, 0.03, 1.2, 8, C.metal, -0.2, top(-6.4, 0.9), -6.2), lit(ball(0.06, C.signal, 0.2, top(-6.4, 2.15), -6.6), 7),
-    turned([[0.05, 0], [0.34, 0.08], [0.56, 0.27], [0.53, 0.28], [0.04, 0.05]], 28, WHITE, 0, top(-0.6, 0.35), -0.6, 0.7), tube(0.05, 0.09, 0.4, 10, C.frame, 0, top(-0.6, 0.16), -0.6),
-    ...gear(0.2, -1.2, -0.3, 0.3, 14), ...gear(-3.9, -5.1, -0.26, 0.26, 12),
+    shell(skin, 4.7, -8.6, -0.15, 0.15, BLACK, { lift: 0.04, finish: SATIN }),
+    turned([[0, -3.1], [0.12, -3], [0.27, -2.4], [0.4, -1.2], [0.46, 0.2], [0.42, 1.1], [0.27, 1.75], [0.12, 2], [0, 2.05]], 28, WHITE, 0, top(-1.8) + 0.02, -1.8, PI / 2), hoop(0.455, 0.022, accent, 0, top(-1.8) + 0.02, -1.55, 0),
+    tube(0.56, 0.66, 0.2, 36, WHITE, 0, top(2, 0.1), 2), hoop(0.42, 0.03, accent, 0, top(2, 0.21), 2), as(SATIN, tube(0.36, 0.36, 0.04, 28, C.dark, 0, top(2, 0.21), 2)),
+    fin(), lit(ball(0.06, C.signal, 0, 7.02, -8.12), 7),
   );
-  // Belly: dark heat shield, two skids of light.
-  for (const [a, b] of [[7.9, 4], [3.9, 0.5], [0.4, -3.2], [-3.3, -7.4]]) p.push(plate(a, b, 2.68, 2 * PI - 2.68, BLACK, 0.06, [0.35, 0.6, 1, 0]));
-  p.push(...both(s => [2.4, -0.4].map(z => { const [x, y] = skin(z, s * 2.64, 0.06); return lit(box(0.12, 0.06, 0.8, C.lamp, x, y, z), 3.5); })));
-  // Swept arms: a white blade from the hull to each engine pod.
-  p.push(...PODS.flatMap(([px, py, pz]) => {
-    const s = sign(px), out = abs(px) - 0.95, rise = (py - ROOT) / (out - 1.4), long = out - 1.4, tilt = Math.atan(rise), slope = long / cos(tilt);
-    const blade = (inset: number, thick: number, colour: string, finish: Finish) => {
-      const shape = new T.ExtrudeGeometry(new T.Shape([[0, 2.3 - inset], [slope, 0.75 - inset], [slope, -0.75 + inset], [0, -0.9 + inset]].map(([x, z]) => new T.Vector2(s * x, z))), { depth: thick, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 1 });
-      return as(finish, part(shape.translate(0, 0, -thick / 2).rotateX(PI / 2).rotateZ(s * tilt), [colour, s * 1.4, ROOT, pz]));
-    };
-    const along = (t: number, up: number, z: number): Spot => [s * (1.4 + long * t), ROOT + (py - ROOT) * t + up, pz + z];
-    return [blade(0, 0.3, C.dark, GEAR), blade(0.22, 0.5, WHITE, ARMOUR), as([0.2, 0.4, 0, 0], box(0.1, 0.03, 0.9, accent, ...along(0.82, 0.35, 0), 0, 0, s * tilt)),
-      as(GEAR, tube(0.4, 0.4, 0.5, 18, C.frame, s * out, py, pz, 0, 0, PI / 2)), pipe(0.06, C.metal, along(0.1, -0.3, 0.9), along(0.5, -0.32, 0.5), along(0.95, -0.28, 0.2))];
+  // Belly: a dark heat shield, and two strips of light.
+  p.push(...both(s => [
+    shell(skin, 8.4, 0.1, past(KEEL, 0.06), PI, BLACK, { side: s, lift: 0.07, slant: SLANT, finish: [0.35, 0.6, 0.5, 0] }), shell(skin, 0, -8, past(KEEL, 0.06), PI, BLACK, { side: s, lift: 0.07, slant: SLANT, finish: [0.35, 0.6, 0.5, 0] }),
+    ...[2.4, -0.4].map(z => { const [x, y] = skin(z, s * 2.8, 0.08); return lit(box(0.1, 0.05, 1, C.lamp, x, y, z), 3.5); })]));
+  // Wings out to the engine pods, with a band of the house colour near the tip.
+  p.push(...PODS.flatMap(at => {
+    const rib = ribs(at), s = sign(at[0]);
+    return [wing(rib, 0, 1, 12, WHITE), wing(rib, 0.76, 0.81, 2, accent, STRIPE, 0.012), as(GEAR, tube(0.42, 0.42, 0.4, 24, C.frame, s * (abs(at[0]) - 0.95), at[1], at[2], 0, 0, PI / 2))];
   }));
-  // Two fixed engines at the tail, set in a dark collar.
-  p.push(...both(s => bell(s * 0.66, MIDDLE + 0.3, -9.1, 0.52)), as(GEAR, box(2.4, 1.5, 0.3, C.dark, 0, MIDDLE + 0.3, -9.1)));
+  // Two fixed engines at the tail.
+  p.push(...both(s => bell(s * 0.5, MIDDLE + 0.42, -9, 0.46)));
   // The door on the left side, with a lit frame.
   const [x, y] = skin(2, 1.38);
-  p.push(as([0, 0.8, 0, 0], box(0.1, 1.5, 1.6, C.dark, x + 0.03, y - 0.25, 2)), lit(box(0.06, 1.1, 1.1, C.window, x + 0.07, y - 0.12, 2), 0.7), lit(box(0.08, 0.06, 1.5, C.window, x + 0.14, y + 0.52, 2), 4.5));
+  p.push(as([0, 0.8, 0, 0], box(0.1, 1.5, 1.6, C.dark, x + 0.03, y - 0.25, 2)), ...[2.98, 1.02].flatMap(z => [pipe(0.045, C.metal, skin(z, 1.1, 0.05), skin(z, 1.45, 0.07), skin(z, 1.85, 0.05))]), lit(box(0.06, 1.1, 1.1, C.window, x + 0.07, y - 0.12, 2), 0.7), lit(box(0.08, 0.06, 1.5, C.window, x + 0.14, y + 0.52, 2), 4.5));
   return p;
+}
+/** A tail fin, swept back: a wing stood on its end. */
+function fin(): Part {
+  const blade = wing(t => ({ x: t * 1.7, y: 0, z: -t * 1.35, chord: 0.85 + 1.7 * (1 - t) ** 2.2, thick: 0.13 + 0.3 * (1 - t) ** 4 }), 0, 1, 14, WHITE);
+  blade.shape.rotateZ(PI / 2);
+  return { ...blade, at: [0, 5.25, -6.7] };
 }
 
 /** An engine bell facing backwards. */
@@ -155,48 +122,41 @@ const bell = (x: number, y: number, z: number, r: number): Part[] => [
 
 /* ---------- Boosters, legs, ramp ---------- */
 
-/** A side booster, centred on its hinge, blowing backwards along -z. */
+const POD = [[2.3, 1.02], [1.9, 1.16], [1.1, 1.25], [0.2, 1.24], [-0.8, 1.12], [-1.6, 0.93], [-2.1, 0.8]]; // [along, radius]
+const podSkin = roundBody(POD);
+/** A side booster, centred on its hinge, blowing backwards along -z. One teardrop from the intake to the nozzle. */
 function booster(side: 1 | -1, accent: string): Part[] {
-  const R = 1.12, lie = (points: [number, number][], colour: string, finish?: Finish) => { const p = turned([...points].reverse(), 36, colour, 0, 0, 0, PI / 2); return finish ? as(finish, p) : p; };
+  const lie = (points: [number, number][], colour: string, finish?: Finish) => { const p = turned([...points].reverse(), 44, colour, 0, 0, 0, PI / 2); return finish ? as(finish, p) : p; };
   const p: Part[] = [
-    lie([[0, 1.5], [0.4, 1.5], [0.62, 1.2], [0.72, -1.6], [0.6, -2], [0, -2]], C.dark, GEAR),
-    // Intake lip, with a dark grille and hub inside.
-    lie([[0.7, 1.2], [0.8, 1.95], [0.92, 2.16], [1.04, 2.12], [R, 1.85], [R + 0.02, 1.3], [0.98, 1.22]], WHITE, ARMOUR), lie([[0, 1.95], [0.12, 1.88], [0.3, 1.5], [0.3, 1.2]], GREY, ARMOUR),
-    ...around(14, (a, x, z) => [block(0.05, 0.52, 0.3, C.metal, x * 0.55, z * 0.55, 1.5, 0, 0.5, -a)]),
-    // Bare machinery between the lip and the shell.
-    ringOf(0.98, 0.07, C.metal, 0, 0, 1.08), ringOf(0.92, 0.05, accent, 0, 0, 0.93),
-    ...around(18, (a, x, z, i) => [as(GEAR, i % 3 ? tube(0.045, 0.045, 0.62, 6, C.metal, x * 0.95, z * 0.95, 0.95, PI / 2) : block(0.2, 0.14, 0.44, C.frame, x * 0.93, z * 0.93, 0.95, 0, 0, -a))]),
-    // Tail: dark cone, ribs, and the nozzle.
-    lie([[0.98, -1.12], [1, -1.2], [0.9, -1.75], [0.76, -1.9], [0.7, -1.9]], C.dark, GEAR), ...bell(0, 0, -1.95, 0.78),
-    ...around(12, (a, x, z) => [block(0.1, 0.1, 0.72, C.frame, x * 0.97, z * 0.97, -1.5, 0.16 * -z, 0.16 * x, -a)]),
+    lie([[0, 1.5], [0.4, 1.5], [0.76, 1.3], [1.16, 1.2], [1.16, 0.4], [1.04, -0.8], [0.84, -1.7], [0.7, -2.05], [0, -2.05]], C.dark, GEAR),
+    // A thick rounded intake lip, with a fan and a white hub inside.
+    lie([[0.72, 1.25], [0.78, 1.8], [0.88, 2.2], [0.98, 2.36], [1.08, 2.36], [1.17, 2.2], [1.23, 1.85], [1.26, 1.45], [1.24, 1.38], [1.14, 1.36]], WHITE, ARMOUR), lie([[0, 2.02], [0.1, 1.99], [0.22, 1.84], [0.3, 1.6], [0.32, 1.3]], WHITE, ARMOUR),
+    ...around(18, (a, x, z) => [as(GEAR, part(new T.BoxGeometry(0.03, 0.5, 0.26), [C.metal, x * 0.54, z * 0.54, 1.5, 0, 0.7, -a]))]),
+    ringOf(1.19, 0.035, accent, 0, 0, 1.3),
+    ...bell(0, 0, -1.95, 0.76),
   ];
-  // Six armour plates around the middle, with a gap where the wing joins.
-  const arc = (from: number, to: number, y0: number, y1: number, r: number, colour: string) => {
-    const points = [[0, r - 0.12], [0, r - 0.05], [0.05, r], [0.95, r], [1, r - 0.05], [1, r - 0.12]].map(([v, radius]) => Array.from({ length: 11 }, (_, i) => {
-      const a = lerp(from, to, i / 10), w = i === 0 || i === 10 ? radius - 0.05 : radius;
-      return [sin(a) * w, cos(a) * w, lerp(y0, y1, v)] as Spot;
-    }));
-    return as(ARMOUR, part(sheet(points, y1 < y0), [colour]));
-  };
-  for (let i = 0; i < 6; i++) p.push(arc(i * PI / 3 + 0.05, (i + 1) * PI / 3 - 0.05, -0.12, 0.72, R + 0.03, i % 3 === 1 ? GREY : WHITE), arc(i * PI / 3 + 0.05, (i + 1) * PI / 3 - 0.05, -1.14, -0.2, R, WHITE));
-  // Hinge cap on the outside, and a fin of cooling plates on top.
-  p.push(tube(0.36, 0.42, 0.18, 28, GREY, side * (R + 0.06), 0, -0.3, 0, 0, -side * PI / 2), as(GEAR, tube(0.2, 0.2, 0.1, 6, C.dark, side * (R + 0.17), 0, -0.3, 0, 0, PI / 2)), as(GEAR, tube(0.4, 0.4, 0.5, 20, C.frame, -side * 1, 0, 0, 0, 0, PI / 2)),
-    ...[0, 1, 2, 3].map(i => block(0.5, 0.2, 0.05, C.dark, 0, R + 0.1, 0.5 - i * 0.12)), lit(ball(0.06, side > 0 ? LOOK.ship.starboard : LOOK.ship.port, side * 0.8, 0.9, 1.6), 7));
+  // Three long shells wrap the body. Behind them, dark petals close in on the nozzle.
+  for (let i = 0; i < 3; i++) p.push(shell(podSkin, 1.22, -1.25, i * 2 * PI / 3 - 0.98 + side * 0.3, i * 2 * PI / 3 + 0.98 + side * 0.3, WHITE, { lift: 0.05, round: 0.36 }));
+  for (let i = 0; i < 9; i++) p.push(shell(podSkin, -1.33, -2.02, (i - 0.45) * 2 * PI / 9, (i + 0.45) * 2 * PI / 9, i % 3 ? C.dark : GREY, { lift: 0.04, round: 0.16, finish: SATIN }));
+  p.push(tube(0.34, 0.46, 0.14, 32, WHITE, side * 1.3, 0, 0, 0, 0, -side * PI / 2), as(STRIPE, tube(0.2, 0.2, 0.04, 24, accent, side * 1.38, 0, 0, 0, 0, PI / 2)), as(GEAR, tube(0.46, 0.46, 0.5, 28, C.frame, -side * 1.02, 0, 0, 0, 0, PI / 2)),
+    lit(ball(0.06, side > 0 ? LOOK.ship.starboard : LOOK.ship.port, side * 0.86, 0.9, 1.7), 7));
   return p;
 }
 
-const LEGS: [number, number][] = [[1.35, 5], [-1.35, 5], [1.55, -5.4], [-1.55, -5.4]];
+const LEGS: [number, number][] = [[1.2, 4.5], [-1.2, 4.5], [1.1, -4.7], [-1.1, -4.7]];
 const TUCK = 1.95; // how far a leg slides up into the hull
 function leg(x: number, z: number): Part[] {
   const s = sign(x), k = sign(z);
   return [
-    as([0.9, 0.25, 0, 0], tube(0.1, 0.1, 1.7, 18, C.metal, s * 0.25, 1.1, 0, 0, 0, s * 0.2)), as(ARMOUR, tube(0.19, 0.16, 1.1, 18, WHITE, s * 0.08, 1.95, 0, 0, 0, s * 0.2)), as(GEAR, tube(0.2, 0.2, 0.12, 18, C.dark, s * 0.19, 1.4, 0, 0, 0, s * 0.2)),
-    pipe(0.055, C.metal, [s * 0.35, 0.45, 0], [s * 0.1, 1.1, k * -0.35], [s * -0.1, 2, k * -0.6]),
-    as(GEAR, ball(0.15, C.frame, s * 0.42, 0.3, 0)), turned([[0, 0], [0.56, 0], [0.62, 0.05], [0.5, 0.16], [0.2, 0.26], [0, 0.26]], 28, C.dark, s * 0.42, 0, 0), turned([[0.5, 0.165], [0.54, 0.15], [0.4, 0.22], [0.38, 0.215]], 28, WHITE, s * 0.42, 0, 0)];
+    // A white sleeve that narrows to the ankle, the bright strut inside it, and a curved brace behind.
+    as([0.9, 0.25, 0, 0], tube(0.09, 0.09, 1.7, 18, C.metal, s * 0.25, 1.1, 0, 0, 0, s * 0.2)), as(ARMOUR, turned([[0.11, -0.85], [0.15, -0.83], [0.2, -0.45], [0.27, 0.2], [0.3, 0.8], [0.3, 1.15], [0, 1.15]], 28, WHITE, s * 0.1, 1.75, 0, 0, 0, s * 0.2)),
+    pipe(0.05, C.metal, [s * 0.38, 0.4, k * -0.05], [s * 0.3, 0.8, k * -0.36], [s * 0.1, 1.5, k * -0.5], [s * -0.1, 2.2, k * -0.42]),
+    as(GEAR, ball(0.14, C.frame, s * 0.42, 0.3, 0)), turned([[0, 0], [0.56, 0], [0.63, 0.04], [0.62, 0.08], [0.5, 0.17], [0.32, 0.23], [0.16, 0.3], [0, 0.3]], 32, WHITE, s * 0.42, 0, 0), as(GEAR, hoop(0.62, 0.035, C.dark, s * 0.42, 0.04, 0))];
 }
 
 export const RAMP = { x: 2.16, y: 2.8, z: 2, length: 4.5 }; // where the ramp hinges, from the ship's middle
 const RAMP_DOWN = Math.asin((RAMP.y - 0.06) / RAMP.length);
+const HATCH = 3.3; // where the hatch's front edge is
 export const RAMP_SLOPE = Math.tan(RAMP_DOWN);
 /** Lies along +x from its hinge when level. */
 const ramp = (accent: string): Part[] => [
@@ -269,16 +229,12 @@ function shadowOf(detailed: T.Group, shape: T.BufferGeometry): void {
   detailed.add(mesh);
 }
 function hullOutline(): T.BufferGeometry {
-  const rings = Array.from({ length: 15 }, (_, i) => lerp(9.7, -9.2, i / 14)), turnsAround = Array.from({ length: 17 }, (_, i) => -PI + i / 16 * 2 * PI);
-  const arms = PODS.map(([x, y, z]) => {
-    const s = sign(x), run = abs(x) - 1.4, rise = y - ROOT;
-    return new T.BoxGeometry(Math.hypot(run, rise), 0.4, 2).rotateZ(s * Math.atan2(rise, run)).translate(s * (1.4 + run / 2), ROOT + rise / 2, z + 0.4).toNonIndexed();
-  });
-  const parts = [sheet(rings.map(z => turnsAround.map(a => skin(z, a))), true), ...arms];
+  const rings = Array.from({ length: 15 }, (_, i) => lerp(9.75, -9.2, i / 14)), turnsAround = Array.from({ length: 17 }, (_, i) => -PI + i / 16 * 2 * PI);
+  const parts = [sheet(rings.map(z => turnsAround.map(a => skin(z, a))), true), ...PODS.map(at => wing(ribs(at), 0.1, 1, 4, WHITE).shape), fin().shape.translate(...fin().at)];
   for (const g of parts) g.deleteAttribute('uv');
   return mergeGeometries(parts);
 }
-const podOutline = () => new T.LatheGeometry([[0, -2.6], [0.78, -2.6], [0.55, -1.95], [0.95, -1.2], [1.05, -1.1], [1.05, 1.9], [0.9, 2.1], [0, 1.5]].map(([r, y]) => new T.Vector2(r, y)), 18).rotateX(PI / 2);
+const podOutline = () => new T.LatheGeometry([[0, -2.65], [0.76, -2.65], ...[...POD].reverse().map(([z, r]) => [r - 0.03, z]), [0.8, 2.3], [0, 1.5]].map(([r, y]) => new T.Vector2(r, y)), 20).rotateX(PI / 2);
 
 /* ---------- The whole ship ---------- */
 
@@ -303,8 +259,8 @@ export function makeShip(accent: string, number = '01'): Ship {
   shadowOf(body, hullOutline());
   group.add(body);
   for (const s of [1, -1] as const) {
-    group.add(lettering('HELIX', s, 5, 2.1, 1.08, 1.5), lettering(number, s, -4.9, 1.7, 1.12, 1.62));
-    flame(group, s * 0.66, MIDDLE + 0.3, -9.7, 0.46, 8, false);
+    group.add(lettering('HELIX', s, 5, 2.1, 1.16, 1.58), lettering(number, s, -5, 1.6, 1.16, 1.68));
+    flame(group, s * 0.5, MIDDLE + 0.42, -9.6, 0.4, 8, false);
   }
   const shapes = { 1: model(booster(1, accent)), '-1': model(booster(-1, accent)) };
   const pods = PODS.map(([x, y, z], i) => {
@@ -319,14 +275,21 @@ export function makeShip(accent: string, number = '01'): Ship {
   const legs = LEGS.map(([x, z]) => { const l = meshes(model(leg(x, z))); l.position.set(x, 0, z); group.add(l); return l; });
   const door = meshes(model(ramp(accent)));
   door.position.set(RAMP.x, RAMP.y, RAMP.z);
-  group.add(door);
+  door.rotation.z = -RAMP_DOWN;
+  // The hatch is a piece of the hull's own skin. Its front edge stays put while the rest slides into the hull.
+  const hatch = meshes(model([{ ...shell(skin, 3.25, 0.8, past(SHOULDER, 0.09), FLANK, WHITE, { slant: SLANT, lift: 0.15 }), at: [0, 0, -HATCH] }]));
+  group.add(door, hatch);
   const ship: Ship = {
     group,
     pose({ boosters, legs: out, ramp: down, main, lift, time }) {
       for (const pod of pods) pod.rotation.x = -PI / 2 * boosters;
       for (const l of legs) { l.position.y = (1 - out) * TUCK; l.visible = out > 0.02; }
-      door.rotation.z = lerp(PI / 2 + 0.05, -RAMP_DOWN, down); // shut, it stands against the hull and covers the door
-      door.scale.x = lerp(0.45, 1, clamp(down * 2.5, 0, 1)); // it slides out of itself as it opens
+      const open = clamp(down / 0.45, 0, 1), slid = clamp((down - 0.3) / 0.7, 0, 1);
+      hatch.visible = open < 1;
+      hatch.position.set(-0.12 * Math.min(1, open * 4), 0, HATCH);
+      hatch.scale.z = Math.max(0.01, 1 - open);
+      door.visible = slid > 0;
+      door.scale.x = Math.max(0.01, slid); // it glides out from under the doorway
       for (const f of flames) {
         const power = f.lift ? lift : main;
         f.mesh.visible = power > 0.01;
