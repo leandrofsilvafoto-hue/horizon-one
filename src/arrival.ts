@@ -115,14 +115,14 @@ function makeFire(): T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
 
 const farLight = new T.Vector3(); // sunlight as the giant sees it
 
-type Space = { room: T.Scene; planet: T.Mesh; giant: T.Object3D; fire: ReturnType<typeof makeFire>; motes: T.Points; sun: T.DirectionalLight; sky: T.Group; ship: T.Group };
+type Space = { room: T.Scene; planet: T.Mesh; giant: T.Object3D; fire: ReturnType<typeof makeFire>; motes: T.Points; sun: T.DirectionalLight; rim: T.DirectionalLight; sky: T.Group; ship: T.Group };
 let space: Space | null = null;
 
 function makeSpace(): Space {
   paintPlanet();
   const room = new T.Scene(), sky = new T.Group(), ship = new T.Group();
   room.environment = scene.environment;
-  room.environmentIntensity = 0.55;
+  room.environmentIntensity = 0.42;
   const dome = new T.Mesh(new T.SphereGeometry(20000, 24, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, uniforms: { map: { value: nebulaMap } }, vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'uniform samplerCube map; varying vec3 p; void main() { vec3 d = normalize(p); gl_FragColor = vec4(textureCube(map, vec3(-d.x, d.yz)).rgb * .8, 1.); }',
@@ -154,15 +154,15 @@ function makeSpace(): Space {
   specks.setAttribute('position', new T.Float32BufferAttribute(Array.from({ length: 900 }, () => (Math.random() - 0.5) * 160), 3));
   const motes = new T.Points(specks, new T.PointsMaterial({ color: '#9fb4c8', size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
   motes.frustumCulled = false;
-  const sun = new T.DirectionalLight(LOOK.light.sunDay, F.sun), fire = makeFire(), planet = makePlanet();
+  const sun = new T.DirectionalLight(LOOK.light.sunDay, F.sun), rim = new T.DirectionalLight(F.rim, 3), fire = makeFire(), planet = makePlanet();
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 80 });
   sun.shadow.normalBias = 0.04;
   ship.rotation.order = 'YXZ';
   ship.add(fire);
-  room.add(sky, planet, motes, ship, sun, sun.target, new T.HemisphereLight(F.fill[0], F.fill[1], 0.5));
-  return { room, planet, giant, fire, motes, sun, sky, ship };
+  room.add(sky, planet, motes, ship, sun, sun.target, rim, rim.target, new T.HemisphereLight(F.fill[0], F.fill[1], 0.4));
+  return { room, planet, giant, fire, motes, sun, rim, sky, ship };
 }
 
 /* ---------- Shots ---------- */
@@ -205,13 +205,13 @@ function inSpace(t: number): T.Scene {
     lens = 46;
   } else if (t < FILM.entry) {
     // Alongside, with the planet turning below.
-    const k = between(t, FILM.alongside, FILM.entry), a = lerp(-1.95, -0.72, k), far = lerp(23, 21, smooth(0, 1, k));
-    s.ship.rotation.set(0.03, 0, lerp(-0.1, 0.12, k));
+    const k = between(t, FILM.alongside, FILM.entry), a = lerp(-1.95, -0.72, k), far = lerp(29, 25, smooth(0, 1, k));
+    s.ship.rotation.set(0.03 + sin(t * 0.5) * 0.02, 0, glide(k, 0, 1, -0.3, 0.22));
     s.planet.position.set(1500, -2060, 700);
     s.planet.rotation.set(0.7 - t * 0.006, 0.4, 0.2);
     s.giant.position.set(15000, 5600, -5200);
     sunWay.value.set(-0.62, 0.5, 0.6).normalize();
-    eye.set(sin(a) * far, lerp(0.6, 5.2, k), cos(a) * far);
+    eye.set(sin(a) * far, glide(k, 0, 1, 1.5, 9), cos(a) * far);
     aim.set(lerp(1.5, 0, k), lerp(1.4, 0, k), lerp(-1, 2.4, k));
     lens = 40;
   } else {
@@ -236,6 +236,9 @@ function inSpace(t: number): T.Scene {
   middle.copy(s.ship.position).y += 3.75;
   s.sun.position.copy(middle).addScaledVector(sunWay.value, 40);
   s.sun.target.position.copy(middle);
+  // A cool light from behind, on the far side from the sun, draws a bright line along every curve.
+  s.rim.position.copy(middle).add(jolt.copy(middle).sub(eye).setY(0).normalize().multiplyScalar(30)).addScaledVector(sunWay.value, -14).setY(middle.y + 16);
+  s.rim.target.position.copy(middle);
   s.sun.intensity = F.sun * (1 - 0.45 * heat);
   body.pose(power);
   s.giant.updateMatrixWorld();
@@ -279,13 +282,13 @@ function onGround(g: Game, t: number): void {
   const left = FILM.touchdown - t, k = between(t, FILM.sky + CROSSING, FILM.touchdown + 1.5), body = landerShip().group.position;
   endEye.copy(camera.position);
   endTurn.copy(camera.quaternion);
-  // Low in front of the landing place, drifting round to the side the ramp is on.
-  const a = glide(k, 0.3, 1, -0.62, 0.3), far = glide(k, 0.3, 1, 27, 23), x = sin(a) * far, z = cos(a) * far;
-  eye.set(x, groundAt(x, z) + glide(k, 0.3, 1, 1.3, 2.6), z);
+  // It starts low in front of the landing place, then swings round to the ramp and climbs, so it ends where the game looks from.
+  const a = glide(k, 0.2, 1, -0.75, 0.42), far = glide(k, 0.2, 1, 36, 29), x = sin(a) * far, z = cos(a) * far;
+  eye.set(x, groundAt(x, z) + glide(k, 0.35, 1, 1.6, 8.5), z);
   aim.copy(body).y += 2.6;
-  aim.lerp(middle.set(0, body.y + 2.2, 0), smooth(30, 0, body.y) * 0.4);
+  aim.lerp(middle.set(0, body.y + 1.6, 0), smooth(30, 0, body.y) * 0.4);
   shake(t, 0.05 * smooth(60, 6, body.y) * smooth(-0.4, 0.2, left));
-  shoot(glide(left, 6.9, 4, 34, 50));
+  shoot(glide(left, 6.9, 3, 20, 50));
   const home = smooth(FILM.touchdown + 2.4, FILM.end, t);
   if (home > 0) {
     camera.position.lerp(endEye, home);
