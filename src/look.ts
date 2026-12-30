@@ -45,6 +45,12 @@ export const LOOK = {
     wreckDark: '#23282b',
     ice: '#5fc3dc',
     paint: '#eef3f5',
+    glass: '#cfe8f2',
+    grow: '#ffe9f4',
+    hot: '#ff7a2c',
+    screen: '#0f3a4c',
+    leaf: ['#3f8f3a', '#5cab45', '#2f7a3c', '#86b84a'],
+    fruit: '#ff5a24',
   },
 
   // The HELIX transporter. flame: [core, edge]

@@ -1,0 +1,56 @@
+// Doors that open when somebody comes near, and the room you see when you walk in: the roof goes away and the walls nearest the camera with it.
+import * as T from 'three';
+import { distance, lerp, type Point } from './maths.ts';
+import { groundAt } from './planet.ts';
+import { PLANS, fromPlan, toPlan } from './plans.ts';
+import { hasRoom, makeRoom, type Room } from './rooms.ts';
+import type { Building } from './state.ts';
+import { filmLamp, scene } from './world.ts';
+
+let shown: { b: Building; room: Room } | null = null;
+const opened = new WeakMap<Building, number>();
+/** How far open a building's door is, 0 to 1. */
+export const doorOpen = (b: Building): number => opened.get(b) ?? 0;
+
+/** Move the doors. Returns true when any of them moved. */
+export function moveDoors(all: Building[], people: (Point & { reach: number })[], d: number): boolean {
+  let moved = false;
+  for (const b of all) {
+    const door = PLANS[b.kind]?.door;
+    if (!door || b.built < 1) continue;
+    const at = fromPlan(b, door), want = people.some(p => distance(p, at) < p.reach + door.wide / 2) ? 1 : 0, now = doorOpen(b);
+    if (now === want) continue;
+    opened.set(b, want > now ? Math.min(1, now + d * 1.7) : Math.max(0, now - d * 1.1));
+    moved = true;
+  }
+  return moved;
+}
+
+/** Draw the room behind an open door, or the one the commander is in. */
+export function showRoom(all: Building[], here: Building | null, near: Point): void {
+  const open = here ?? all.filter(b => hasRoom(b.kind) && doorOpen(b) > 0).sort((a, b) => distance(a, near) - distance(b, near))[0] ?? null;
+  if (open === (shown?.b ?? null)) return;
+  if (shown) { shown.room.discard(); shown = null; }
+  if (!open || !hasRoom(open.kind)) return;
+  const room = makeRoom(open.kind);
+  room.group.position.set(open.x, groundAt(open.x, open.z) + PLANS[open.kind]!.floor, open.z);
+  room.group.rotation.y = open.angle;
+  scene.add(room.group);
+  shown = { b: open, room };
+}
+export function resetInside(): void { shown?.room.discard(); shown = null; }
+
+const lampAt = new T.Vector3();
+/** Leave out the walls between the camera and the room, and light it. */
+export function viewRoom(here: Building | null, camera: T.Vector3): void {
+  if (!shown) return;
+  const eye = toPlan(shown.b, camera), [x0, x1, z0, z1] = PLANS[shown.b.kind]!.room!;
+  for (const w of shown.room.walls) {
+    // A wall faces the room. Seen from behind it would hide the room.
+    const x = w.x > 0.5 ? x0 : w.x < -0.5 ? x1 : 0, z = w.z > 0.5 ? z0 : w.z < -0.5 ? z1 : 0;
+    w.mesh.visible = !here || (eye.x - x) * w.x + (eye.z - z) * w.z > 0;
+  }
+  if (!here) return;
+  const plan = PLANS[here.kind]!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
+  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + plan.high * 0.95, mid.z), 34, '#ffe6c8');
+}

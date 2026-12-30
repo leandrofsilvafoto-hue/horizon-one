@@ -3,6 +3,7 @@ import { BLD, CORPS, DAY, MINERALS, TUNE, type BuildingKind, type Cost, type Dep
 import { distance, type Point } from './maths.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
+import { roomAt } from './plans.ts';
 import type { Building, State } from './state.ts';
 
 export type Deposit = DepositSpot & { amount: number };
@@ -22,7 +23,8 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
-export type Target = { kind: 'workshop' | 'depot' | 'zero' };
+/** station: which piece of equipment in which building, see plans.ts. */
+export type Target = { kind: 'workshop' | 'depot' | 'zero'; station?: string; building?: Building };
 
 export type Input = { x: number; z: number; mine: boolean }; // x and z: which way to go, in world directions, length 0 to 1
 
@@ -37,6 +39,7 @@ export type Game = {
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
+  canPark: boolean; // at the wheel, inside a garage
   mining: boolean;
   speed: number; // rover, metres per second
   mineTimer: number;
@@ -52,7 +55,7 @@ export function makeGame(s: State): Game {
   return {
     s, ship: park(s.buildings), deposits: depositSpots.map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null,
-    target: null, use: null, canBoard: false, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, use: null, canBoard: false, canPark: false, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     net: 0, crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -96,7 +99,9 @@ export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)):
 }
 
 export const canMine = (g: Game) => !!g.target && !bagFull(g) && (g.target.kind !== 'titan' || g.s.inRover);
-export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || (g.s.power > 0 && (within(g, 'oxygen', 45) || within(g, 'habitat', 10)));
+/** The building the commander is inside of, or null. */
+export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g));
+export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || (g.s.power > 0 && (!!inside(g) || within(g, 'oxygen', 45) || within(g, 'habitat', 10)));
 export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);
 export const canCharge = (g: Game) => {
   const r = g.s.rover;

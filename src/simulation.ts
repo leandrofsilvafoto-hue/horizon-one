@@ -2,7 +2,8 @@
 import { BLD, CORPS, MINERALS, TUNE, UPG, ZERO, type BuildingKind, type Minerals, type UpgradeId } from './data.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { noMinerals } from './state.ts';
+import { PLANS, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
+import { noMinerals, type Building } from './state.ts';
 import {
   LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, countOnline, findBuilding, hasOre, isOnline,
   me, pay, powerSize, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
@@ -31,6 +32,7 @@ export function tick(g: Game): void {
   g.s.time += TICK;
   if (g.s.inRover) drive(g, TICK); else walk(g, TICK);
   if (g.cutscene) return; // blacked out
+  park(g, TICK);
   if (canCharge(g)) g.s.rover!.charge = min(1, g.s.rover!.charge + TICK * 0.07);
   lookAround(g);
   mine(g, TICK);
@@ -72,6 +74,12 @@ function drive(g: Game, d: number): void {
   g.stride = 0;
 }
 
+/** The rover is long and narrow, so it is three circles in a row. */
+function keepOffRover(g: Game): void {
+  const r = g.s.rover!;
+  for (const k of [-2, 0, 2]) pushOut(g.s, { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, 2.2);
+}
+
 function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
   g.stride = push > 0.08 ? push : 0;
@@ -84,10 +92,24 @@ function walk(g: Game, d: number): void {
     g.walked += v * d * 1.5;
   }
   keepClear(g, s, 0.5);
-  if (s.rover) pushOut(s, s.rover, 2.6);
+  if (s.rover) keepOffRover(g);
   if (canBreathe(g)) s.oxygen = min(1, s.oxygen + d * 0.35);
   else s.oxygen -= d / suitAir(g);
   if (s.oxygen <= 0) blackout(g);
+}
+
+/** The garage the rover stands in, or null. */
+const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && PLANS[b.kind]?.bay ? b : null; };
+/** Left in a garage, the rover rolls the last bit into its bay by itself. */
+function park(g: Game, d: number): void {
+  const r = g.s.rover, b = garage(g);
+  g.canPark = !!b && g.s.inRover;
+  if (!r || !b || g.s.inRover) return;
+  const bay = fromPlan(b, { x: 0, z: PLANS[b.kind]!.bay!.z }), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
+  if (distance(r, bay) < 0.01) return;
+  g.wheel += distance(r, bay) * k / 0.72 * (cos(out) > 0 ? 1 : -1);
+  r.x = lerp(r.x, bay.x, k); r.z = lerp(r.z, bay.z, k);
+  r.heading = turn(r.heading, cos(out) > 0 ? b.angle : b.angle + Math.PI, k);
 }
 
 function pushOut(p: Point, from: Point, radius: number): void {
@@ -97,7 +119,11 @@ function pushOut(p: Point, from: Point, radius: number): void {
 
 function keepClear(g: Game, p: Point, radius: number): void {
   for (const c of g.ship.circles) pushOut(p, c, c.r + radius);
-  for (const b of g.s.buildings) if (b.kind !== 'pad' && b.kind !== 'depot') pushOut(p, b, radiusOf(b) - 0.4 + radius);
+  for (const b of g.s.buildings) {
+    if (b.kind === 'pad') continue;
+    if (b.built < 1 || !PLANS[b.kind]) pushOut(p, b, radiusOf(b) - 0.4 + radius);
+    else if (distance(b, p) < radiusOf(b) + radius + 2) keepOut(b, p, radius);
+  }
   if (g.s.crew) { const pad = findBuilding(g, 'pad'); if (pad) pushOut(p, pad, 3.4 + radius); }
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
   const far = hypot(p.x, p.z);
@@ -113,10 +139,9 @@ function lookAround(g: Game): void {
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) { if (!s.upgrades.arm) g.target = null; return; }
-  let closest = 3.2;
-  for (const b of s.buildings) if (b.built >= 1 && (b.kind === 'workshop' || b.kind === 'depot')) {
-    const m = distance(b, p) - radiusOf(b);
-    if (m < closest) { closest = m; g.use = { kind: b.kind }; }
+  for (const b of s.buildings) if (b.built >= 1 && distance(b, p) < radiusOf(b) + 2) {
+    const station = stationAt(b, p);
+    if (station) g.use = { kind: b.kind as 'workshop' | 'depot', station: station.id, building: b };
   }
   if (!s.foundZero && s.step >= SIGNAL_STEP && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (s.rover && distance(s.rover, p) < 6) g.canBoard = true;
@@ -195,7 +220,7 @@ export function pressSecond(g: Game): void {
   if (g.placing) { g.placing = null; return; }
   if (s.inRover && r) {
     s.inRover = false;
-    s.x = r.x + cos(r.heading) * 3; s.z = r.z - sin(r.heading) * 3;
+    s.x = r.x + cos(r.heading) * 2.4; s.z = r.z - sin(r.heading) * 2.4;
     g.speed = 0;
     sound(g, 'exit');
     g.events.push({ type: 'zoom', inRover: false });

@@ -2,13 +2,15 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { BuildingKind, DepositKind } from './data.ts';
+import type { DepositKind } from './data.ts';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import scans from './scans/rocks.json';
 import { kitMaterial } from './surfaces.ts';
 
 const { sin, cos, min, hypot, PI } = Math;
+
+export { buildingModel } from './structures.ts';
 
 /* ---------- The kit ---------- */
 
@@ -42,9 +44,9 @@ export const around = (n: number, make: (a: number, x: number, z: number, i: num
   Array.from({ length: n }, (_, i) => { const a = from + i / n * PI * 2; return make(a, sin(a), cos(a), i); }).flat();
 
 /** A plate or housing with a crisp cut edge of width r. */
-const housing = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(toCreasedNormals(new RoundedBoxGeometry(w, h, d, 1, r), 0.3), rest);
+export const housing = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(toCreasedNormals(new RoundedBoxGeometry(w, h, d, 1, r), 0.3), rest);
 /** An arched shell lying along z: half as wide as a, b high, t thick, d long. from and to pick part of the arch, 0 and 1 being its feet. */
-function arch(a: number, b: number, t: number, d: number, [colour, x, y, z, rx, ry, rz]: Rest, from = 0, to = 1, soft = 0.07): Part {
+export function arch(a: number, b: number, t: number, d: number, [colour, x, y, z, rx, ry, rz]: Rest, from = 0, to = 1, soft = 0.07): Part {
   const edge = (inset: number, n = 28) => Array.from({ length: n + 1 }, (_, i) => {
     const k = (from + (to - from) * i / n) * PI, c = cos(k), w = Math.max(0, sin(k));
     return new T.Vector2(Math.sign(c) * Math.abs(c) ** 0.8 * (a - inset), w ** 0.8 * (b - inset));
@@ -85,7 +87,7 @@ export const decal = (text: string, w: number, h: number, at: Spot, rx = 0, ry =
 });
 
 /** Lettering bent around a tank or dome of this radius, standing at `at` and facing `ry`. */
-const bent = (text: string, w: number, h: number, radius: number, at: Spot, ry: number, lean = 0, colour = LOOK.model.dark): Decal => {
+export const bent = (text: string, w: number, h: number, radius: number, at: Spot, ry: number, lean = 0, colour = LOOK.model.dark): Decal => {
   const d = decal(text, w, h, [0, 0, 0], 0, 0, colour), g = new T.PlaneGeometry(w, h, 12, 1), p = g.attributes.position as T.BufferAttribute;
   for (let i = 0; i < p.count; i++) { const k = p.getX(i) / radius; p.setXYZ(i, sin(k) * radius, p.getY(i), cos(k) * radius - radius); }
   g.computeVertexNormals();
@@ -94,8 +96,10 @@ const bent = (text: string, w: number, h: number, radius: number, at: Spot, ry: 
   return d;
 };
 
-/** One model: a single mesh, and stencilled numbers. */
-export type Model = { solid: T.BufferGeometry; decals: Decal[] };
+/** One model: a single mesh, and stencilled numbers. Some have clear glass, or a door that opens. */
+export type Model = { solid: T.BufferGeometry; decals: Decal[]; glass?: T.BufferGeometry; door?: Door };
+/** A door leaf, hanging down from `at`. It rolls up into the wall. */
+export type Door = { shape: T.BufferGeometry; at: Spot };
 
 const C = LOOK.model;
 /** What each paint feels like. Anything not listed is painted metal, such as corporation colours. */
@@ -191,6 +195,7 @@ export function meshes(m: Model): T.Group {
   s.castShadow = s.receiveShadow = true;
   g.add(s);
   for (const d of m.decals) g.add(new T.Mesh(d.shape, decalMaterial(d)));
+  if (m.door) { const leaf = new T.Mesh(m.door.shape, kitMaterial); leaf.castShadow = leaf.receiveShadow = true; leaf.position.set(...m.door.at); g.add(leaf); }
   return g;
 }
 
@@ -205,104 +210,6 @@ export function wreckModel(): Model {
     box(1.2, 1, 1, C.wreck, 3.6, 0.4, 4), box(0.9, 0.7, 0.7, C.wreckDark, 5, 0.3, 3, 0.2, 0.5, 0), lit(box(0.7, 0.4, 0.1, C.statusOk, 3.6, 0.6, 4.52), 4), tube(0.03, 0.03, 2.6, 5, C.wreckDark, 3.3, 2, 3.8, 0.1, 0, 0.1), lit(ball(0.07, C.statusOk, 3.17, 3.3, 3.93), 7),
   ], [decal('00', 3, 1.5, [0, 1.75, 4.62], -0.02)], 2);
 }
-
-/* ---------- Buildings ---------- */
-
-export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
-  solar() {
-    // A flower of twelve glass petals, tilted to the sun.
-    const tilt = 0.52, high = 2.15, p = [
-      turned([[0, 0], [1.15, 0], [1.1, 0.14], [0.62, 0.3], [0.34, 0.62], [0.2, 1.1], [0.17, high - 0.1], [0, high - 0.1]], 28, C.dark), ball(0.34, C.hull, 0, high - 0.12, 0),
-      housing(0.95, 0.5, 0.7, 0.084, C.hull, 1.35, 0.26, -0.75), lit(box(0.3, 0.06, 0.05, C.statusOk, 1.35, 0.32, -0.4), 4), pipe(0.045, C.dark, [0.1, 0.5, -0.2], [0.55, 0.1, -0.7], [1.1, 0.22, -0.8])];
-    const flat = (shape: T.Shape, depth: number, colour: string, up: number, turn: number, finish?: Finish): Part => {
-      const g = new T.ExtrudeGeometry(shape, { depth, bevelSize: 0.03, bevelThickness: 0.02, bevelSegments: 1, curveSegments: 6 }).rotateZ(turn).translate(0, 0, up).rotateX(tilt - PI / 2).translate(0, high, 0);
-      return finish ? as(finish, part(g, [colour])) : part(g, [colour]);
-    };
-    const petal = (inner: number, outer: number, half: number) => {
-      const o = new T.Shape(), s = (r: number, a: number): [number, number] => [sin(a) * r, cos(a) * r];
-      o.moveTo(...s(inner, -half)); o.lineTo(...s(outer - 0.35, -half));
-      o.bezierCurveTo(...s(outer, -half), ...s(outer + 0.05, -half * 0.5), ...s(outer + 0.06, 0));
-      o.bezierCurveTo(...s(outer + 0.05, half * 0.5), ...s(outer, half), ...s(outer - 0.35, half));
-      o.lineTo(...s(inner, half)); o.closePath();
-      return o;
-    };
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * PI * 2;
-      p.push(flat(petal(0.5, 3.1, 0.236), 0.05, C.metal, 0.02, a), flat(petal(0.62, 3, 0.212), 0.03, C.solarCell, 0.08, a, [0.35, 0.34, 0, 0]));
-    }
-    const ringAt = (r: number, thick: number, up: number, colour: string) => part(new T.TorusGeometry(r, thick, 6, 48).translate(0, 0, up).rotateX(tilt - PI / 2).translate(0, high, 0), [colour]);
-    p.push(ringAt(1.35, 0.022, 0.13, C.metal), ringAt(2.15, 0.022, 0.13, C.metal), part(new T.SphereGeometry(0.5, 24, 12).scale(1, 1, 0.45).translate(0, 0, 0.08).rotateX(tilt - PI / 2).translate(0, high, 0), [C.hull]), lit(ringAt(0.46, 0.03, 0.14, C.lamp), 1.6));
-    return model(p, [], 0.5);
-  },
-  battery() {
-    const p = [housing(3.9, 0.5, 2.5, 0.101, C.dark, 0, 0.16, 0), housing(3.2, 1.3, 0.7, 0.126, C.frame, 0, 0.95, -0.55)], decals: Decal[] = [];
-    for (let i = 0; i < 3; i++) {
-      const x = -1.14 + i * 1.14;
-      p.push(turned([[0, 0.3], [0.5, 0.3], [0.53, 0.42], [0.53, 1.75], [0.49, 2.05], [0.36, 2.28], [0.16, 2.38], [0, 2.4]], 30, C.hull, x, 0, 0.1), tube(0.545, 0.545, 0.2, 30, C.band, x, 0.62, 0.1), tube(0.545, 0.545, 0.09, 30, C.band, x, 1.72, 0.1), pipe(0.05, C.metal, [x, 2.36, 0.1], [x, 2.5, -0.2], [x, 2, -0.62], [x, 1.4, -0.7]));
-      for (let k = 0; k < 4; k++) p.push(lit(tube(0.538, 0.538, 0.05, 30, C.statusOk, x, 0.86 + k * 0.16, 0.1), [2.2, 1.4, 0.7, 0.25][k]));
-      if (i === 1) decals.push(bent('@', 0.24, 0.36, 0.54, [x, 1.53, 0.1], 0));
-    }
-    return model(p, decals, 0.8);
-  },
-  oxygen() {
-    const p = [
-      turned([[0, 0], [3.1, 0], [3.06, 0.2], [2.86, 0.38], [0, 0.4]], 48, C.dark), turned([[2.62, 0.395], [2.62, 0.42], [2.54, 0.42], [2.54, 0.395]], 48, C.metal),
-      // The compressor, under a round cowl.
-      turned([[0, 0.4], [1.3, 0.4], [1.34, 0.55], [1.3, 1.35], [1.16, 1.8], [0.82, 2.14], [0.5, 2.24], [0, 2.26]], 44, C.hull, -1.15, 0, 0.15), tube(1.355, 1.355, 0.14, 44, C.band, -1.15, 0.72, 0.15), lit(tube(1.33, 1.34, 0.07, 44, C.airGlow, -1.15, 1.3, 0.15), 2.4),
-      tube(0.42, 0.5, 0.2, 24, C.dark, -1.15, 2.3, 0.15), hoop(0.38, 0.05, C.metal, -1.15, 2.41, 0.15), ...around(8, (a, x, z) => [as([0.7, 0.4, 0, 0], box(0.05, 0.05, 0.3, C.metal, -1.15 + x * 0.2, 2.41, 0.15 + z * 0.2, 0, a, 0))]),
-      tube(0.1, 0.16, 3.2, 14, C.frame, 0.1, 2.1, -1.8), lit(tube(0.15, 0.15, 0.12, 14, C.airGlow, 0.1, 3.65, -1.8), 4)];
-    for (const z of [-0.85, 1.05]) p.push(
-      turned([[0, 0.6], [0.5, 0.66], [0.78, 0.95], [0.8, 1.1], [0.8, 2.75], [0.74, 3.12], [0.52, 3.46], [0.25, 3.62], [0, 3.66]], 36, C.hull, 1.35, 0, z), hoop(0.81, 0.045, C.frame, 1.35, 1.25, z), hoop(0.81, 0.045, C.frame, 1.35, 2.7, z),
-      lit(tube(0.812, 0.812, 0.09, 36, C.airGlow, 1.35, 2.2, z), 1.8), ...around(4, (_a, x, k) => [limbShape(0.06, 0.5, C.frame, 1.35 + x * 0.6, 0.6, z + k * 0.6)], 0.8), pipe(0.085, C.metal, [1.35, 3.6, z], [0.9, 3.95, z * 0.8], [0, 3.5, z * 0.4], [-0.7, 2.7, 0.1], [-1.1, 2.3, 0.15]));
-    return model(p, [bent('@HELIX', 1.5, 0.4, 1.35, [-1.15, 0.99, 0.15], -PI / 2), bent('@HELIX', 1.5, 0.4, 1.35, [-1.15, 0.99, 0.15], 0.2), ...[-0.85, 1.05].map(z => bent('O2', 0.66, 0.42, 0.81, [1.35, 1.7, z], PI / 2)), bent('O2', 0.66, 0.42, 0.81, [1.35, 1.7, 1.05], 0)], 1);
-  },
-  habitat() {
-    const p = [
-      turned([[0, 0.35], [4.55, 0.35], [4.7, 0.5], [4.55, 0.85], [4.2, 0.9], [4.25, 1], [4.15, 1.75], [4, 1.85], [4, 2.65], [4.1, 2.75], [3.95, 3.35], [3.2, 4.2], [2.1, 4.65], [1.9, 4.6], [1.9, 4.75], [0, 4.85]], 48, C.hull),
-      turned([[4.02, 1.86], [4.05, 1.9], [4.05, 2.6], [4.02, 2.64]], 48, C.dark), turned([[4.06, 2.95], [4.1, 3], [4.02, 3.28], [3.96, 3.3]], 48, C.band), turned([[1.62, 4.7], [1.6, 4.88], [1.3, 4.98], [0, 5.06]], 40, C.hull), lit(turned([[1.72, 4.72], [1.74, 4.78], [1.6, 4.86], [1.56, 4.84]], 40, C.window), 2.6),
-      // Airlock.
-      arch(1.2, 2.7, 9, 2, [C.hull, 0, 0.3, 4.35], 0, 1, 0.12), arch(1.26, 2.77, 0.2, 0.3, [C.band, 0, 0.3, 5.05]), box(1.5, 1.95, 0.16, C.dark, 0, 1.4, 5.33), box(0.62, 1.75, 0.08, C.frame, -0.34, 1.35, 5.42), box(0.62, 1.75, 0.08, C.frame, 0.34, 1.35, 5.42), lit(box(1.3, 0.1, 0.1, C.window, 0, 2.48, 5.42), 5), lit(box(0.05, 1.6, 0.06, C.window, 0, 1.35, 5.44), 2), box(1.8, 0.22, 0.7, C.dark, 0, 0.25, 5.2),
-      // Mast and dish.
-      tube(0.05, 0.07, 1.6, 8, C.frame, 2.2, 5, -1.2), lit(ball(0.07, C.signal, 2.2, 5.85, -1.2), 6), turned([[0.08, 0], [0.5, 0.12], [0.85, 0.4], [0.8, 0.41], [0.06, 0.06]], 28, C.metal, -1.9, 4.95, -1.6, 0.5, 0, 0.4), tube(0.06, 0.08, 0.7, 8, C.frame, -1.9, 4.6, -1.6)];
-    p.push(...around(16, (a, x, z, i) => i > 0 && i < 15 ? [lit(box(0.95, 0.4, 0.1, C.window, x * 4.03, 2.25, z * 4.03, 0, a, 0), i % 5 === 2 ? 0.25 : 2.3)] : []));
-    p.push(...around(8, (a, x, z) => [box(0.22, 2.2, 0.35, C.frame, x * 4.12, 1.9, z * 4.12, 0, a, 0), tube(0.34, 0.42, 0.45, 14, C.dark, x * 4.3, 0.2, z * 4.3)], PI / 8));
-    return model(p, [...[-1, 1].map(s => decal('HELIX', 1.3, 0.34, [s * 1.215, 1.3, 4.3], 0, s * PI / 2, C.dark)), decal('@', 0.9, 1.4, [0, 5.1, 0], -PI / 2, 0, C.dark), decal('HELIX', 0.9, 0.2, [0, 2.72, 5.37], 0, 0, C.dark)], 1.2);
-  },
-  workshop() {
-    const w = -0.75, p = [
-      housing(7.3, 0.5, 6, 0.101, C.dark, 0, 0.12, 0),
-      // An arched hall, glazed at the front.
-      arch(2.75, 3.15, 0.3, 4.7, [C.hull, w, 0.3, -0.25]), arch(2.6, 3, 9, 0.2, [C.frame, w, 0.3, -2.4]), arch(2.5, 2.9, 9, 0.1, [C.dark, w, 0.3, 1.72]), ...[-2.1, -0.25, 1.75].map(z => arch(2.82, 3.23, 0.2, 0.26, [C.band, w, 0.3, z])),
-      lit(arch(2.1, 2.45, 9, 0.06, [C.window, w, 0.4, 1.8]), 0.65), arch(2.52, 2.92, 0.1, 0.1, [C.frame, w, 0.3, 1.84]), ...[-0.9, 0, 0.9].map(x => box(0.07, 2.4, 0.1, C.dark, w + x, 1.5, 1.86)), box(4.4, 0.08, 0.12, C.dark, w, 1.2, 1.86), lit(arch(2.46, 2.86, 0.06, 0.06, [C.window, w, 0.3, 2.02]), 3.4),
-      lit(arch(2.77, 3.17, 0.1, 3.4, [C.lamp, w, 0.3, -0.25], 0.47, 0.53), 0.8),
-      // A round store beside it, with a bench and tanks in front.
-      turned([[0, 0.3], [1.35, 0.3], [1.38, 0.45], [1.36, 1.6], [1.2, 2.05], [0.85, 2.38], [0.4, 2.52], [0, 2.54]], 40, C.hull, 2.2, 0, -0.9), tube(1.395, 1.395, 0.16, 40, C.band, 2.2, 0.75, -0.9), lit(tube(1.375, 1.38, 0.08, 40, C.window, 2.2, 1.55, -0.9), 2), tube(0.2, 0.3, 1, 18, C.dark, 2.2, 2.9, -0.9), hoop(0.2, 0.04, C.metal, 2.2, 3.4, -0.9),
-      housing(1.5, 0.7, 0.75, 0.067, C.frame, 2.35, 0.65, 1.7), lit(box(0.8, 0.04, 0.4, C.airGlow, 2.35, 1.01, 1.7), 1.2), limbShape(0.24, 0.7, C.metal, 1.1, 0.62, 2.45, 0, 0, PI / 2), limbShape(0.24, 0.7, C.hull, 1.1, 1.02, 2.5, 0, 0, PI / 2), pipe(0.09, C.metal, [1.1, 2.4, -1.6], [1.6, 2.9, -1.5], [2.1, 2.6, -1.1]), pipe(0.07, C.metal, [2.2, 0.5, 0.45], [2.5, 0.5, 0.9], [2.4, 0.8, 1.4])];
-    return model(p, [decal('@HELIX', 3, 0.8, [w, 3.52, -1.2], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.44, [w + s * 2.79, 1.15, -1.15], s * 0, s * PI / 2, C.dark))], 1);
-  },
-  depot(accent) {
-    const p = [
-      housing(11, 0.56, 9.6, 0.109, C.dark, 0, 0.03, 0),
-      // A long arched hangar, open at the front.
-      arch(5.1, 4.75, 0.38, 8.2, [C.hull, 0, 0.28, -0.3]), arch(4.8, 4.45, 9, 0.24, [C.frame, 0, 0.28, -4.1]), ...[-4.15, -1.65, 0.95, 3.6].map(z => arch(5.2, 4.86, 0.24, 0.42, [C.band, 0, 0.28, z])),
-      lit(arch(4.66, 4.32, 0.09, 0.12, [accent, 0, 0.28, 3.86]), 2.2), ...[0.36, 0.64].map(k => lit(arch(4.7, 4.36, 0.07, 7, [C.window, 0, 0.28, -0.3], k - 0.012, k + 0.012), 3.4)),
-      arch(5.13, 4.78, 0.1, 6.6, [C.solarCell, 0, 0.28, -0.35], 0.27, 0.36), arch(5.13, 4.78, 0.1, 6.6, [C.solarCell, 0, 0.28, -0.35], 0.64, 0.73),
-      lit(arch(4.1, 3.8, 9, 0.06, [C.window, 0, 0.5, -3.94]), 0.1),
-      // Inside: stores, a console and a hoist.
-      housing(1.7, 1, 1.1, 0.067, C.frame, -3, 0.8, -3), housing(1.2, 1.6, 0.8, 0.084, C.hull, 3, 1.1, -3.3), lit(box(0.8, 0.4, 0.06, C.airGlow, 3, 1.4, -2.88), 2), limbShape(0.38, 0.6, C.metal, 1.6, 1, -3.3), limbShape(0.38, 0.6, C.hull, 0.7, 1, -3.4),
-      tube(0.08, 0.08, 7.6, 12, C.metal, 0, 3.75, 1, 0, 0, PI / 2), ball(0.3, C.band, 1.4, 3.7, 1), pipe(0.035, C.dark, [1.4, 3.6, 1], [1.4, 3.2, 1], [1.4, 2.7, 1])];
-    for (let i = 0; i < 7; i++) p.push(box(0.75, 0.03, 0.35, i % 2 ? C.frame : accent, -3.6 + i * 1.2, 0.32, 4.35, 0, 0.5, 0));
-    return model(p, [decal('@HELIX', 4.4, 1.15, [0, 5.09, -0.35], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.46, [s * 5.12, 1.5, -0.35], 0, s * PI / 2, C.dark))], 1.1);
-  },
-  pad(accent) {
-    const p = [
-      turned([[0, 0], [8, 0], [7.95, 0.2], [7.5, 0.48], [0, 0.5]], 64, C.dark), turned([[6.9, 0.49], [6.9, 0.53], [6.6, 0.53], [6.6, 0.49]], 64, C.metal), turned([[4.4, 0.49], [4.4, 0.52], [4.25, 0.52], [4.25, 0.49]], 64, accent),
-      box(0.6, 0.05, 4.4, C.hull, -1.4, 0.52, 0), box(0.6, 0.05, 4.4, C.hull, 1.4, 0.52, 0), box(2.3, 0.05, 0.6, C.hull, 0, 0.52, 0)];
-    p.push(...around(24, (a, x, z, i) => [i % 3 ? lit(box(0.32, 0.06, 0.12, accent, x * 5.7, 0.53, z * 5.7, 0, a, 0), 2.6) : box(0.5, 0.03, 1.1, C.hull, x * 5.7, 0.52, z * 5.7, 0, a, 0)]));
-    p.push(...around(8, (a, x, z) => [box(0.6, 0.45, 0.5, C.frame, x * 7.35, 0.65, z * 7.35, 0, a, 0), lit(box(0.36, 0.16, 0.3, C.lamp, x * 7.3, 0.95, z * 7.3, 0, a, 0), 4.5)], PI / 8));
-    return model(p, [], 0.4);
-  },
-};
 
 /* ---------- Rover ---------- */
 
@@ -324,7 +231,7 @@ export function makeRover(accent: string): RoverMesh {
     // Load bay: side walls with ribs, a flat bed, gear along the flanks.
     housing(2.36, 0.5, 3, 0.06, C.frame, 0, 1.72, -1.45), box(2.1, 0.08, 2.7, C.dark, 0, 2.02, -1.45), ...[-1, 1].flatMap(s => [slab([[-2.95, 1.62], [-0.05, 1.62], [-0.05, 2.62], [-0.45, 2.62], [-0.8, 2.3], [-2.95, 2.3]], 0.12, 0.03, C.hull, s * 1.2, 0, 0), ...[-2.6, -1.85, -1.1].map(z => box(0.07, 0.6, 0.09, C.band, s * 1.27, 1.96, z)), pipe(0.035, C.metal, [s * 1.24, 1.55, 0.1], [s * 1.27, 1.52, -1.4], [s * 1.24, 1.55, -2.8])]),
     box(2.3, 0.62, 0.1, C.hull, 0, 1.96, -2.93), box(1.2, 0.4, 0.06, C.dark, 0, 1.94, -2.99), ...[0, 1, 2, 3].map(i => box(1.1, 0.03, 0.05, C.frame, 0, 1.82 + i * 0.08, -3.02)), box(0.3, 0.1, 0.05, accent, 0, 2.2, -2.99), housing(2.3, 0.24, 0.34, 0.05, C.dark, 0, 1.42, -2.95),
-    tube(0.03, 0.04, 1.7, 6, C.dark, 0.95, 4.05, 0.6), lit(ball(0.05, C.signal, 0.95, 4.92, 0.6), 5),
+    tube(0.03, 0.04, 0.9, 6, C.dark, 0.95, 3.65, 0.6), lit(ball(0.05, C.signal, 0.95, 4.12, 0.6), 5),
     // Mudguards and suspension arms.
     ...[-1, 1].flatMap(s => [-2, 0, 2].flatMap(z => [arch(1.02, 1.06, 0.1, 0.74, [C.hull, s * 1.5, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.02), arch(1.05, 1.09, 0.05, 0.1, [C.band, s * 1.86, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.01), pipe(0.08, C.metal, [s * 0.8, 1.25, z - 0.3], [s * 1.1, 1.1, z - 0.15], [s * 1.35, 0.9, z])])),
     ...[-0.92, 0.92].flatMap(x => [box(0.36, 0.26, 0.1, C.dark, x * 0.98, 1.93, 3.16), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 - 0.08, 1.95, 3.22), 6), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 + 0.08, 1.95, 3.22), 6), lit(box(0.26, 0.07, 0.05, C.lamp, x * 0.75, 1.5, 3.345), 4), lit(box(0.3, 0.07, 0.1, C.lamp, x * 0.7, 3.27, 1.93), 4), lit(box(0.3, 0.1, 0.06, C.signal, x * 0.95, 1.98, -3), 3)]),

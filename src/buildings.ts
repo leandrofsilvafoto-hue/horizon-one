@@ -2,25 +2,26 @@
 import * as T from 'three';
 import { BLD, BUILDINGS, type BuildingKind } from './data.ts';
 import type { Placing } from './game.ts';
+import { doorOpen } from './inside.ts';
 import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
-import { buildingModel, decalMaterial } from './models.ts';
+import { buildingModel, decalMaterial, type Door } from './models.ts';
 import { showPaths } from './paths.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { kickDust, scene, showPools } from './world.ts';
 
-type Batch = { meshes: T.InstancedMesh[]; room: number };
+type Batch = { meshes: T.InstancedMesh[]; door?: { mesh: T.InstancedMesh; at: Door['at'] }; room: number };
 const helper = new T.Object3D();
 let batches = new Map<BuildingKind, Batch>();
 const accent = LOOK.accent;
-let shown = '';
+let shown = '', plotted = '';
 /** The colour each building's lights throw on the ground at night. */
 const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
 
 function makeBatch(kind: BuildingKind, room: number): Batch {
-  const m = buildingModel[kind](accent), meshes: T.InstancedMesh[] = [];
+  const m = buildingModel[kind](accent), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, room };
   const add = (shape: T.BufferGeometry, material: T.Material, shadow: boolean) => {
     const mesh = new T.InstancedMesh(shape, material, room);
     mesh.castShadow = mesh.receiveShadow = shadow;
@@ -30,26 +31,51 @@ function makeBatch(kind: BuildingKind, room: number): Batch {
   };
   add(m.solid, kitMaterial, true);
   for (const d of m.decals) add(d.shape, decalMaterial(d), false);
-  return { meshes, room };
+  if (m.glass) { add(m.glass, glassMaterial, false); meshes[meshes.length - 1].renderOrder = 1; }
+  if (m.door) { add(m.door.shape, kitMaterial, true); batch.door = { mesh: meshes[meshes.length - 1], at: m.door.at }; }
+  return batch;
 }
+/** Clear panes that only catch the light. */
+export const glassMaterial = new T.MeshStandardMaterial({ color: LOOK.model.glass, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.2, depthWrite: false });
+/** Not drawn, but still throws the building's shadow, so a room stays dim while its roof is off. */
+const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+let roof: T.Mesh | null = null, opened: Building | null = null;
+const nowhere = new T.Matrix4().makeScale(0, 0, 0);
 function dropBatch(b: Batch): void { for (const m of b.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } }
 
 export function resetBuildings(): void {
   batches.forEach(dropBatch);
   batches = new Map();
+  liftRoof(null);
   showPools([], []);
   showPaths([]);
-  shown = '';
+  shown = plotted = '';
+}
+
+/** Leave one building out, because the commander is inside it. Its shadow stays. */
+function liftRoof(b: Building | null): void {
+  if (opened === b) return;
+  opened = b;
+  if (roof) { roof.geometry.dispose(); roof.removeFromParent(); roof = null; }
+  if (!b) return;
+  roof = new T.Mesh(buildingModel[b.kind](accent).solid, unseen);
+  roof.castShadow = true;
+  roof.position.set(b.x, groundAt(b.x, b.z), b.z);
+  roof.rotation.y = b.angle;
+  scene.add(roof);
 }
 
 /** Match the drawn base to the saved one. Does nothing when nothing changed. */
-export function showBuildings(all: Building[]): void {
-  const key = all.length + ':' + all.reduce((n, b) => n + b.built, 0);
+export function showBuildings(all: Building[], inside: Building | null = null): void {
+  liftRoof(inside);
+  const key = all.length + ':' + all.reduce((n, b) => n + b.built + doorOpen(b), 0) + ':' + (inside ? all.indexOf(inside) : '');
   if (key === shown) return;
   shown = key;
-  showPaths(all);
+  const plot = all.length + ':' + all.reduce((n, b) => n + b.built, 0), grown = plot !== plotted;
+  plotted = plot;
+  if (grown) { showPaths(all);
   showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
-    all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' })));
+    all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' }))); }
   for (const kind of BUILDINGS) {
     const list = all.filter(b => b.kind === kind);
     let batch = batches.get(kind);
@@ -63,7 +89,8 @@ export function showBuildings(all: Building[]): void {
       helper.rotation.set(0, b.angle, 0);
       helper.scale.set(1, Math.max(0.02, smooth(0, 1, b.built)), 1);
       helper.updateMatrix();
-      for (const m of batch.meshes) m.setMatrixAt(i, helper.matrix);
+      for (const m of batch.meshes) m.setMatrixAt(i, b === inside ? nowhere : helper.matrix);
+      if (batch.door && b !== inside) batch.door.mesh.setMatrixAt(i, leaf.makeTranslation(...batch.door.at).multiply(squash.makeScale(1, 1 - doorOpen(b) * 0.94, 1)).premultiply(helper.matrix));
     });
     for (const m of batch.meshes) { m.count = list.length; m.instanceMatrix.needsUpdate = true; }
   }
@@ -83,6 +110,7 @@ const ring = new T.Mesh(new T.RingGeometry(0.94, 1, 40).rotateX(-Math.PI / 2), r
 const ghost = new T.Group();
 ring.visible = ghost.visible = false;
 scene.add(ring, ghost);
+const leaf = new T.Matrix4(), squash = new T.Matrix4();
 let ghostKind: BuildingKind | null = null;
 
 export function showPlacing(p: Placing | null): void {
@@ -94,6 +122,7 @@ export function showPlacing(p: Placing | null): void {
     ghost.clear();
     const m = buildingModel[p.kind](accent);
     ghost.add(new T.Mesh(m.solid, ghostMaterial));
+    if (m.door) { const d = new T.Mesh(m.door.shape, ghostMaterial); d.position.set(...m.door.at); ghost.add(d); }
   }
   const y = groundAt(p.x, p.z), colour = p.problem ? LOOK.placing.bad : LOOK.placing.ok;
   ghost.position.set(p.x, y, p.z);

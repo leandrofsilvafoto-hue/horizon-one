@@ -1,10 +1,11 @@
 // The camera and the renderer.
 import * as T from 'three';
 import { BLD } from './data.ts';
-import type { Game } from './game.ts';
+import { inside, type Game } from './game.ts';
 import { clamp, lerp, smooth, turn } from './maths.ts';
 import { el } from './page.ts';
 import { groundAt } from './planet.ts';
+import type { Building } from './state.ts';
 import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections } from './surfaces.ts';
@@ -29,11 +30,13 @@ export function turnCamera(dx: number, dy: number): void {
 export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 9, 105); };
 
 const centre = new T.Vector3(0, 3, 0);
+const indoors = new T.Vector3();
+let roomNow: Building | null = null, zoomOut = START.zoom;
 let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = START.pitch;
 /** Coming closer also brings the camera down, towards eye level. */
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
 /** Start a game with the camera already in place. */
-export function resetCamera(): void { Object.assign(look, START); distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
+export function resetCamera(): void { Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
 
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
@@ -64,11 +67,19 @@ export function aimGameCamera(g: Game, d: number): void {
   lens(false);
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
+  // Indoors it comes close and looks down into the room, and goes back out afterwards.
+  const here = inside(g);
+  if (here !== roomNow) {
+    if (here && !roomNow) { zoomOut = look.zoom; look.zoom = min(look.zoom, g.s.inRover ? 27 : 20); }
+    if (!here && roomNow) look.zoom = max(look.zoom, zoomOut);
+    roomNow = here;
+  }
+  if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(focus);
   // The camera glides: it zooms, tilts and follows with a little give.
   zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));
-  pitchNow = lerp(pitchNow, wantedPitch(), min(1, d * 9));
-  const far = watching ? 60 : clearDistance(g, zoomNow);
-  centre.lerp(focus, watching ? 1 : min(1, d * lerp(10, 5, smooth(15, 45, zoomNow))));
+  pitchNow = lerp(pitchNow, here ? max(0.72, look.pitch) : wantedPitch(), min(1, d * (here ? 4 : 9)));
+  const far = watching ? 60 : here ? distanceNow = zoomNow : clearDistance(g, zoomNow);
+  centre.lerp(watching ? focus : indoors, watching ? 1 : min(1, d * lerp(10, 5, smooth(15, 45, zoomNow))));
   const flat = cos(pitchNow) * far;
   camera.position.set(centre.x + sin(look.yaw) * flat, centre.y + sin(pitchNow) * far, centre.z + cos(look.yaw) * flat);
   // Rise over any hill between the camera and the commander.

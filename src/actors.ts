@@ -10,6 +10,7 @@ import { makeMan, type Man } from './man.ts';
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
+import { floorUnder, roomAt } from './plans.ts';
 import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
@@ -83,7 +84,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
   else focus.copy(man.group.position).y += 1.4;
   const lead = s.inRover ? rover!.group : man.group;
-  aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying);
+  aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying && !roomAt(s.buildings, s));
 
   const pad = findBuilding(g, 'pad');
   if ((s.crew || scenePlaying?.kind === 'crew') && pad) {
@@ -144,11 +145,8 @@ function stepOut(g: Game, t: number): Out | null {
   return { x, z, heading, lift: Math.min(RAMP.y, Math.max(0, RAMP.y - out * RAMP_SLOPE)) };
 }
 
-/** The top of a pad or depot floor, if that is what somebody stands on. */
-const floorAt = (g: Game, m: { x: number; z: number }): number => {
-  const b = g.s.buildings.find(b => (b.kind === 'pad' && distance(b, m) < 7.7) || (b.kind === 'depot' && distance(b, m) < 4.8));
-  return groundAt(m.x, m.z) + (b ? b.kind === 'pad' ? 0.5 : 0.3 : 0);
-};
+/** The ground, or the floor of a building, wherever somebody stands. */
+const floorAt = (g: Game, m: { x: number; z: number }): number => groundAt(m.x, m.z) + (g.s.buildings.some(b => b.kind === 'pad' && distance(b, m) < 7.7) ? 0.5 : floorUnder(g.s.buildings, m));
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
   man.group.position.y = floorAt(g, m) + lift;
@@ -160,7 +158,7 @@ function showRover(g: Game, r: Pose): void {
   arm.visible = !!g.s.upgrades.arm;
   rack.visible = !!g.s.upgrades.rack;
   // Sit on the ground under the four corners.
-  const h = (ahead: number, side: number) => groundAt(r.x + sx * ahead + cz * side, r.z + cz * ahead - sx * side);
+  const h = (ahead: number, side: number) => { const p = { x: r.x + sx * ahead + cz * side, z: r.z + cz * ahead - sx * side }; return groundAt(p.x, p.z) + floorUnder(g.s.buildings, p); };
   const front = h(2.2, 0), back = h(-2.2, 0), left = h(0, 1.4), right = h(0, -1.4);
   group.position.set(r.x, (front + back + left + right) / 4 + 0.05, r.z);
   group.rotation.set(-atan2(front - back, 4.4), r.heading, atan2(left - right, 2.8));

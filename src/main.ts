@@ -13,11 +13,12 @@ import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
-import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
+import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
 import type { UpgradeId } from './data.ts';
 import { LOOK, applyPageColours } from './look.ts';
+import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
@@ -61,6 +62,7 @@ function startGame(into: number, s: State): void {
 function dress(): void {
   resetActors();
   resetBuildings();
+  resetInside();
 }
 
 async function saveGame(): Promise<void> {
@@ -181,10 +183,14 @@ function frame(now: number): void {
       buildingDust(g.s.buildings);
     }
     showDeposits(g.deposits);
-    showBuildings(g.s.buildings);
+    const here = inside(g), who = g.s.inRover ? g.s.rover! : g.s;
+    moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }], d);
+    showRoom(g.s.buildings, here, who);
+    showBuildings(g.s.buildings, here);
     showPlacing(g.placing);
     showActors(g, before!, Math.min(1, owed / TICK), running ? d : 0);
     aimGameCamera(g, d);
+    viewRoom(here, camera.position);
     if (running) showHud(g, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
