@@ -15,26 +15,32 @@ scene.fog = fog;
 const helper = new T.Object3D();
 
 /* ---------- Things scattered over the planet ---------- */
-/** Many copies of one shape, of which only those near the camera are drawn. */
+/** Many copies of one shape, of which only those near the camera and in view are drawn. */
 type Field = { mesh: T.InstancedMesh; places: { x: number; z: number }[]; poses: T.Matrix4[]; small: boolean };
 const fields: Field[] = [];
-let nearX = 0, nearZ = 0, reachNow = 0, stale = true;
+let stale = true;
+const seenFrom = new T.Matrix4(), seeing = new T.Matrix4(), view = new T.Frustum(), ballAt = new T.Sphere();
 function scatter(shape: T.BufferGeometry, material: T.Material, places: { x: number; z: number }[], small = false): Field {
   const mesh = new T.InstancedMesh(shape, material, places.length), f: Field = { mesh, places, poses: places.map(() => new T.Matrix4()), small };
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  mesh.userData.coarse = material !== stoneMaterial ? 1 : small ? 2 : 1.3; // boulders are modelled small and scaled up
   scene.add(mesh);
   fields.push(f);
   return f;
 }
-/** Draw only what lies within `reach` metres. */
-function keepNear(x: number, z: number, reach: number): void {
-  if (!stale && hypot(x - nearX, z - nearZ) < 8 && abs(reach - reachNow) < 8) return;
-  nearX = x; nearZ = z; reachNow = reach; stale = false;
+/** Draw only what lies within `reach` metres of a place and, given a camera, in its picture. Some room is left around the edges for shadows that fall into it. */
+function keepNear(x: number, z: number, reach: number, camera: T.PerspectiveCamera | null): void {
+  if (camera) { camera.updateMatrixWorld(); seeing.copy(camera.projectionMatrix).multiply(camera.matrixWorldInverse); } else seeing.identity();
+  if (!stale && seeing.equals(seenFrom)) return;
+  seenFrom.copy(seeing);
+  view.setFromProjectionMatrix(seeing);
+  stale = false;
   for (const f of fields) {
     const far = (f.small ? Math.min(reach, 170) : reach) + 14;
+    ballAt.radius = f.small ? 5 : 16;
     let n = 0;
-    f.places.forEach((p, i) => { if (hypot(p.x - x, p.z - z) < far) f.mesh.setMatrixAt(n++, f.poses[i]); });
+    f.places.forEach((p, i) => { if (hypot(p.x - x, p.z - z) < far && (!camera || view.intersectsSphere(ballAt.set(ballAt.center.setFromMatrixPosition(f.poses[i]), ballAt.radius)))) f.mesh.setMatrixAt(n++, f.poses[i]); });
     f.mesh.count = n;
     f.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -56,9 +62,19 @@ function keepNear(x: number, z: number, reach: number): void {
   g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const ground = new T.Mesh(g, rockMaterial);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  // The ground is one sheet of corners, drawn in squares so that only those in view cost anything.
+  const T1 = 22;
+  for (let v = 0; v < CELLS; v += T1) for (let u = 0; u < CELLS; u += T1) {
+    const part = new T.BufferGeometry(), mine: number[] = [], box = new T.Box3(), p = new T.Vector3();
+    for (let j = v; j < Math.min(v + T1, CELLS); j++) for (let i = u; i < Math.min(u + T1, CELLS); i++) for (let k = 0; k < 6; k++) { const q = index[(j * CELLS + i) * 6 + k]; mine.push(q); box.expandByPoint(p.fromArray(places, q * 3)); }
+    for (const name of ['position', 'color', 'normal']) part.setAttribute(name, g.attributes[name]);
+    part.setIndex(mine);
+    part.boundingBox = box;
+    part.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    const ground = new T.Mesh(part, rockMaterial);
+    ground.receiveShadow = true;
+    scene.add(ground);
+  }
 
   for (const big of [true, false]) rockShapes(big).forEach((shape, k, all) => {
     const some = rocks.filter((r, i) => r.size > 0.9 === big && i % all.length === k), field = scatter(shape, stoneMaterial, some, !big);
@@ -143,8 +159,8 @@ const poolMesh = new T.Mesh(new T.BufferGeometry(), poolMaterial);
 poolMesh.renderOrder = 1;
 poolMesh.frustumCulled = false;
 scene.add(poolMesh);
-const shadeMesh = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ map: softSpot, color: '#000', transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-shadeMesh.frustumCulled = false;
+const shadeMaterial = new T.MeshBasicMaterial({ map: softSpot, color: '#000', transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const shadeMesh = new T.Mesh(new T.BufferGeometry(), shadeMaterial);
 scene.add(shadeMesh);
 
 /** Soft round sheets that follow the ground. */
@@ -173,7 +189,17 @@ export function showPools(pools: Pool[], footprints: Pool[]): void {
   poolMesh.geometry.dispose();
   poolMesh.geometry = drape([{ x: 0, z: 0, radius: 11, colour: LOOK.light.pool }, ...pools], () => 14);
   shadeMesh.geometry.dispose();
-  shadeMesh.geometry = drape([{ x: 0, z: 0, radius: 7, colour: '#000' }, ...footprints, ...rocks.filter(r => r.size > 0.9).map(r => ({ x: r.x, z: r.z, radius: r.size * 2.1, colour: '#000' }))], p => p.radius > 4 ? 10 : 5);
+  shadeMesh.geometry = drape([{ x: 0, z: 0, radius: 7, colour: '#000' }, ...footprints], shadeSteps);
+}
+const shadeSteps = (p: Pool) => p.radius > 4 ? 10 : 5;
+{
+  // Boulders never move, so their shade is laid once, in squares that are skipped when out of view.
+  const squares = new Map<string, Pool[]>();
+  for (const r of rocks) if (r.size > 0.9) {
+    const key = Math.floor(r.x / 110) + ',' + Math.floor(r.z / 110);
+    squares.set(key, [...squares.get(key) ?? [], { x: r.x, z: r.z, radius: r.size * 2.1, colour: '#000' }]);
+  }
+  for (const pools of squares.values()) scene.add(new T.Mesh(drape(pools, shadeSteps), shadeMaterial));
 }
 
 /* ---------- Lights ---------- */
@@ -370,8 +396,8 @@ function aimSun(centre: T.Vector3, across: number): void {
 }
 
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
-export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500): void {
-  keepNear(centre.x, centre.z, reach);
+export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500, seen: T.PerspectiveCamera | null = null): void {
+  keepNear(centre.x, centre.z, reach, seen);
   const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04));
   top.value.copy(skyColour(0, day, dusk * 0.6));
   horizon.value.copy(skyColour(1, day, dusk * 0.7));
