@@ -1,6 +1,7 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
 import { BLD, CORPS, GAIN, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
+import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
@@ -42,6 +43,8 @@ export function tick(g: Game): void {
   park(g, TICK);
   movePort(g, TICK);
   for (const r of rovers(g.s)) if (r.charge < 1 && canCharge(g, r)) r.charge = min(1, r.charge + TICK * 0.07);
+  lookOut(g, TICK);
+  if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   mine(g, TICK);
   unload(g);
@@ -229,7 +232,7 @@ function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
   g.regrowTimer = 0;
   const survey = max(1, ...g.s.buildings.filter(b => b.kind === 'comms' && isPowered(g, b)).map(b => GAIN.survey[levelOf(b) - 1]));
-  for (const n of g.deposits) if (n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
+  for (const n of g.deposits) if (n.amount < n.full && n.mine === undefined && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
 }
 
 /* ---------- The base ---------- */

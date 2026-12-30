@@ -20,7 +20,7 @@ export type GameEvent =
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan';
 
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
@@ -45,6 +45,9 @@ export type Game = {
   placing: Placing | null;
   cabling: Cabling | null;
   paving: Paving | null;
+  found: Set<number>; // deposits the map knows, by id
+  sightTimer: number;
+  pulse: { t: number; x: number; z: number; reach: number } | null; // the last scan. t: seconds ago
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
@@ -62,9 +65,13 @@ export type Game = {
   regrowTimer: number; saveTimer: number;
 };
 
+/** What an older save knows: everything around the base, and whatever was dug at. */
+const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.deposits || distance(d, { x: 0, z: 0 }) < 60 || s.buildings.some(b => distance(b, d) < 40)).map(d => d.id);
+
 export function makeGame(s: State): Game {
   return {
-    s, ship: park(s.buildings), deposits: depositSpots.filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
+    s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, pulse: null,
+    deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
     target: null, use: null, canBoard: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
@@ -75,6 +82,7 @@ export function makeGame(s: State): Game {
 export function stateToSave(g: Game): State {
   g.s.deposits = {};
   for (const d of g.deposits) if (d.amount < d.full) g.s.deposits[d.id] = +d.amount.toFixed(2);
+  g.s.found = [...g.found];
   g.s.savedAt = Date.now();
   return structuredClone(g.s);
 }
@@ -105,9 +113,10 @@ const within = (g: Game, kind: BuildingKind, metres: number) => g.s.buildings.so
 
 /** Less than one whole unit left means there is nothing to take yet. */
 export const hasOre = (d: Deposit) => d.amount >= 1;
+/** The nearest one that has been found. */
 export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)): Deposit | null {
   let best: Deposit | null = null, reach = Infinity;
-  for (const d of g.deposits) if (d.kind === kind && hasOre(d)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
+  for (const d of g.deposits) if (d.kind === kind && hasOre(d) && g.found.has(d.id)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
   return best;
 }
 

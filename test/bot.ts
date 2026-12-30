@@ -1,5 +1,6 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
-import { BLD, ITEMS, MINERALS, RECIPES, UPG, ZERO, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
+import { BLD, ITEMS, MINERALS, RECIPES, TUNE, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
+import { scan, trace } from '../src/finding.ts';
 import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
 import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
@@ -131,8 +132,24 @@ export class Bot {
     while (!canAfford(g, cost)) {
       const want = MINERALS.find(k => g.s.stores[k] + bag(g)[k] < (cost[k] ?? 0));
       const d = want && nearestDeposit(g, want);
+      if (want && !d && total(bag(g)) < bagSize(g)) { this.search(want); continue; }
       if (!d || total(bag(g)) >= bagSize(g) || !this.airFor(d)) { this.goHome(); this.breathe(); if (want && !this.airFor(d!)) throw new Error('No reachable ' + want); continue; }
       if (this.goTo(d, () => g.target === d || (g.target?.kind === want))) this.mineHere(() => g.s.stores[want] + bag(g)[want] < cost[want]!);
+    }
+  }
+  /** Scan, and follow the traces until this mineral turns up. */
+  search(kind: DepositKind): void {
+    const g = this.g;
+    if (!g.s.inRover) { this.goHome(); this.breathe(); }
+    for (let i = 0; !nearestDeposit(g, kind); i++) {
+      if (i > 60) throw new Error('Never found ' + kind);
+      this.wait(TUNE.scan.rest);
+      scan(g);
+      const t = trace(g, kind), p = { ...me(g) };
+      if (nearestDeposit(g, kind)) return;
+      if (!t) throw new Error('No more ' + kind);
+      if (!this.airFor(t)) throw new Error('Too far to walk: ' + kind);
+      this.goTo(t, () => distanceTo(me(g), p) > 45 || !!nearestDeposit(g, kind), 30);
     }
   }
   mineHere(wanted: () => boolean): void {

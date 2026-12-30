@@ -155,8 +155,10 @@ export const TUNE = {
   commandReach: [40, 60, 90], // metres a command center can improve buildings within, by its level
   mealEvery: 210, // seconds between crew meals, half a day
   regrowEvery: 5,
-  regrowBy: 0.12,
-  crewGatherEvery: 9,
+  regrowBy: 0.01, // units. An empty deposit takes over an hour to fill up
+  sight: { foot: 26, rover: 45 }, // metres you notice deposits from
+  scan: { foot: 80, rover: 150, rest: 12 }, // metres a scan reaches, and seconds between two
+  crewGatherEvery: 25,
   autosaveEvery: 5,
 };
 

@@ -43,6 +43,7 @@ export function engineSound(level: number, tone: number): void {
 }
 
 const SOUNDS: Record<SoundName | 'radio', () => void> = {
+  scan: () => { tone(520, 0.5, 'sine', 0.06, 1400); setTimeout(() => tone(1400, 0.6, 'sine', 0.03, 900), 420); },
   mineHand: () => tone(200 + Math.random() * 60, 0.07, 'square', 0.035),
   mineRover: () => tone(120, 0.07, 'square', 0.035),
   unload: () => tone(520, 0.12, 'triangle', 0.06, 780),

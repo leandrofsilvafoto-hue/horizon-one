@@ -117,8 +117,8 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
 
 const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
-  ['Keyboard', 'WASD moves, E acts, F drives, B builds, R rotates, C opens your gear.'],
-  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, View opens your gear.'],
+  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
+  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
   ['Air', 'The ship, an oxygen plant and the rover cabin all keep you breathing. Progress saves by itself.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;

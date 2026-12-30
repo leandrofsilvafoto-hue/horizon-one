@@ -37,6 +37,7 @@ export type State = {
   rover: RoverState | null; // the one driven last
   others?: RoverState[]; // parked elsewhere
   deposits: Record<string, number>; // only the ones that are not full
+  found?: number[]; // deposits and mines on the map. Older saves have none
   step: StepId;
   called: boolean; // the communications hub has reached the crew
   mealTimer: number; // seconds until the crew eats
@@ -52,7 +53,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
+  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -154,4 +155,5 @@ function check(s: State): void {
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits));
+  if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }
