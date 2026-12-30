@@ -19,8 +19,9 @@ import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { showGuides } from './guides.ts';
 import { showStakes } from './stakes.ts';
+import { showCollectors } from './collectors.ts';
 import { showRigs, type RigNow } from './rigs.ts';
-import { binShare, rigWorking, seamOf } from './underground.ts';
+import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
@@ -98,6 +99,7 @@ async function quit(): Promise<void> {
   showGuides(null, null);
   showStakes(null);
   showRigs([], { x: 0, z: 0 }, 0);
+  showCollectors([], { x: 0, z: 0 }, 0);
   resetHud();
   show(el('hud'), false);
   await showTitle();
@@ -205,7 +207,8 @@ function frame(now: number): void {
     moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }], d);
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
-    showRigs(rigsNow(g), who, playing ? d : 0);
+    showRigs(machinesNow(g, 'rig'), who, playing ? d : 0);
+    showCollectors(machinesNow(g, 'collector'), who, playing ? d : 0);
     showRoads(g.s.roads, g.s.buildings);
     showCrags(g.s.buildings, g.s.roads);
     showPlacing(g.placing);
@@ -227,7 +230,7 @@ function frame(now: number): void {
   draw(room ?? film);
 }
 
-const rigsNow = (g: Game): RigNow[] => g.s.buildings.filter(b => b.kind === 'rig').map(b => ({ b, digging: rigWorking(g, b), full: binShare(b), colour: LOOK.mineral[seamOf(b)!.kind] }));
+const machinesNow = (g: Game, kind: Machine): RigNow[] => g.s.buildings.filter(b => b.kind === kind).map(b => ({ b, digging: rigWorking(g, b), full: binShare(b), colour: LOOK.mineral[seamOf(b)!.kind] }));
 
 /** Going to the background: save, and be paused on return. */
 function leave(): void {

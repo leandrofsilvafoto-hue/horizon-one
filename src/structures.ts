@@ -8,6 +8,7 @@ import { lerp } from './maths.ts';
 import { arch, around, as, ball, bent, box, decal, hoop, housing, limbShape, lit, model, part, pipe, tube, turned, type Decal, type Door, type Finish, type Model, type Part, type Rest, type Spot } from './models.ts';
 import { garden } from './garden.ts';
 import { ADDED, aerial, cooler } from './improved.ts';
+import { collectorParts } from './collector.ts';
 import { rigParts } from './rig.ts';
 import { PLANS, planOf } from './plans.ts';
 
@@ -225,11 +226,7 @@ const SHAPES: Record<BuildingKind, Maker> = {
     return model(p, [bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], PI / 2), bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], -PI / 2), decal('HELIX', 1.2, 0.3, [0, 2.1, 5.46], 0, 0, C.dark)], 0.9);
   },
   rig(accent, level) { const r = rigParts(accent, level); return model(r.parts, r.decals, 0.7); },
-  // A stand-in: a glass tank over the vent with a hood and pipes.
-  collector(accent, level) {
-    return model([turned([[0, 0], [3.7, 0], [3.7, 0.25], [3.5, 0.4], [0, 0.4]], 32, C.dark), turned([[2.6, 0.4], [2.6, 1], [1.5, 2.4], [0.8, 3], [0.8, 3.4]], 32, C.hull), tube(0.7, 0.7, 2, 24, C.airGlow, 0, 4.3, 0), ...[3.4, 5.3].map(y => tube(0.85, 0.85, 0.24, 24, C.band, 0, y, 0)), tube(0.3, 0.6, 0.5, 20, accent, 0, 5.7, 0),
-      ...around(level * 2, (_, x, z) => [tube(0.45, 0.45, 1.6, 20, C.hull, x * 2.9, 1.2, z * 2.9), pipe(0.08, C.metal, [x * 2.9, 2, z * 2.9], [x * 2, 2.8, z * 2], [x * 0.9, 3.4, z * 0.9])])]);
-  },
+  collector(accent, level) { const c = collectorParts(accent, level); return { ...model(c.parts, c.decals, 0.7), glass: model(c.glass).solid }; },
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];
