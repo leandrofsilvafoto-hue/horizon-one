@@ -6,6 +6,7 @@ import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
 import type { Settings } from './save.ts';
+import { isMachine } from './underground.ts';
 import { buildProblem, canBuild, startCable, startRoad } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
@@ -108,7 +109,7 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
   setStage(seen);
   openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
     + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + costList(g, b.cost) + (g.s.roads.length || seen === 'rig' ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
+    + costList(g, b.cost) + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
     if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else choose(id as BuildingKind);
