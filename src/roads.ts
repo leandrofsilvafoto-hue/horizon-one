@@ -96,6 +96,8 @@ export const toFoot = (b: Point & { angle: number; kind: BuildingKind }, p: Poin
   const q = toPlan(b, p), f = FOOT[b.kind];
   return hypot(max(0, abs(q.x) - f.side), max(0, q.z - f.front, -f.back - q.z));
 };
+/** Neither road nor building, so feet and wheels sink in. */
+export const bareGround = (buildings: Building[], roads: Road[], p: Point): boolean => !nearestRoad(roads, p, ROAD.half) && !buildings.some(b => abs(b.x - p.x) < 25 && toFoot(b, p) < 0.3);
 const joins = (roads: Road[], p: Point) => abs(hypot(p.x, p.z) - ROAD.ship) < 0.6 || !!nearestRoad(roads, p, 0.6);
 
 /** Free for now. */

@@ -2,10 +2,8 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { DepositKind } from './data.ts';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
-import scans from './scans/rocks.json';
 import { kitMaterial } from './surfaces.ts';
 
 const { sin, cos, min, hypot, PI } = Math;
@@ -56,25 +54,6 @@ export function arch(a: number, b: number, t: number, d: number, [colour, x, y, 
   g.deleteAttribute('uv');
   return part(toCreasedNormals(g, 0.5), [colour, x, y, z, rx, ry, rz]);
 }
-
-/** A scanned moon rock. */
-function scannedRock(r: { places: number[]; normals: number[]; uvs: number[]; index: number[] }): T.BufferGeometry {
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(r.places, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(r.normals, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(r.uvs, 2));
-  return g.setIndex(r.index);
-}
-/** The same rock evened out to a rounder lump, for crystals to grow from. */
-function rock(radius: number, ...r: Rest): Part {
-  const from = scans[radius > 1 ? 'big' : 'small'], g = scannedRock(from[Math.round(radius * 10) % from.length]);
-  g.computeBoundingBox();
-  const half = g.boundingBox!.getSize(new T.Vector3()).multiplyScalar(0.5 / (radius * 1.08));
-  return part(g.scale(1 / half.x, 1 / half.y, 1 / half.z), r);
-}
-/** A crystal with flat faces and a point. */
-const crystal = (radius: number, h: number, ...r: Rest) =>
-  part(new T.LatheGeometry([[0, 0], [radius * 0.8, 0], [radius, h * 0.66], [0, h]].map(([a, b]) => new T.Vector2(a, b)), 6).toNonIndexed(), r);
 
 export const as = (finish: Finish, p: Part): Part => ({ ...p, finish });
 /** Mark a part as shining by itself: windows and lamps. */
@@ -217,13 +196,14 @@ export function wreckModel(): Model {
 
 /* ---------- Rover ---------- */
 
-export type RoverMesh = { group: T.Group; wheels: T.Mesh[]; arm: T.Group; rack: T.Group };
+export type RoverMesh = { group: T.Group; body: T.Group; wheels: T.Mesh[]; arm: T.Group; rack: T.Group };
 export function makeRover(accent: string): RoverMesh {
-  const group = new T.Group();
+  const group = new T.Group(), body = new T.Group();
+  group.add(body);
   // Folded metal: a cab with a raked nose and cut corners, black glass set into it, and a boxed load bay full of machinery.
   const slab = (points: [number, number][], wide: number, cutBack: number, ...r: Rest) => part(new T.ExtrudeGeometry(new T.Shape(points.map(([z, y]) => new T.Vector2(-z, y))), { depth: wide - cutBack * 2, bevelSize: cutBack, bevelThickness: cutBack, bevelOffset: -cutBack, bevelSegments: 1 }).translate(0, 0, cutBack - wide / 2).rotateY(PI / 2), r);
   const GLASS: Finish = [0.9, 0.07, 0, 0], rake = Math.atan2(0.78, 0.98);
-  group.add(meshes(model([
+  body.add(meshes(model([
     box(1.9, 0.5, 5.7, C.dark, 0, 1.16, 0), box(2.3, 0.14, 5.3, C.frame, 0, 1.4, 0),
     slab([[0.1, 1.46], [2.86, 1.46], [3.16, 1.74], [3.16, 2.14], [2.38, 3.12], [2.1, 3.2], [0.5, 3.2], [0.1, 2.86]], 2.46, 0.2, C.hull),
     as(GLASS, box(1.86, 1.02, 0.07, C.solarCell, 0, 2.63, 2.775, -rake)), box(0.07, 1.04, 0.1, C.hull, 0.42, 2.63, 2.785, -rake), box(2, 0.07, 0.12, C.frame, 0, 2.17, 3.12), box(1.98, 0.06, 0.12, C.frame, 0, 3.08, 2.4),
@@ -250,6 +230,7 @@ export function makeRover(accent: string): RoverMesh {
     const w = new T.Mesh(wheel, kitMaterial);
     w.castShadow = w.receiveShadow = true;
     w.position.set(x, 0.74, z);
+    w.rotation.order = 'YXZ'; // steer, then roll
     group.add(w);
     wheels.push(w);
   }
@@ -259,32 +240,13 @@ export function makeRover(accent: string): RoverMesh {
   const rack = meshes(model([
     ...[-1, 1].flatMap(s => [box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -0.4), box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -2.7), box(0.08, 0.08, 2.4, C.frame, s * 1.25, 3.15, -1.55)]),
     housing(1.12, 0.85, 1.08, 0.084, C.hull, -0.6, 2.75, -0.95), housing(1.12, 0.85, 1.08, 0.084, C.band, 0.6, 2.75, -2.1), box(0.3, 0.1, 0.02, accent, 0.6, 2.9, -2.65), ...[-0.27, 0.27].flatMap(k => [limbShape(0.25, 0.55, C.metal, 0.6 + k, 2.62, -0.95, PI / 2), limbShape(0.25, 0.55, C.hull, -0.6 + k, 2.62, -2.1, PI / 2)])]));
-  group.add(arm, rack);
+  body.add(arm, rack);
   group.rotation.order = 'YXZ';
-  return { group, wheels, arm, rack };
+  return { group, body, wheels, arm, rack };
 }
 
 /** Free a one-off group's shapes. Materials are shared and stay. */
 export function discard(group: T.Object3D): void {
   group.removeFromParent();
   group.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
-}
-
-/* ---------- Scenery ---------- */
-
-/** Boulders to scatter about. Big ones get a finer shape than the many small stones. */
-export const rockShapes = (big: boolean) => scans[big ? 'big' : 'small'].map(scannedRock);
-
-export function depositShape(kind: DepositKind): T.BufferGeometry {
-  const [a, b, c, d] = LOOK.deposit[kind], stone: Finish = [0, 0.95, 4, 0];
-  const base = (radius: number, colour: string, ...at: number[]) => as(stone, rock(radius, colour, ...at));
-  const dim = (p: Part) => as([0.15, 0.1, -1, 0.35], p), hot = (p: Part) => as([0.1, 0.12, -1, 1.1], p);
-  return merge(({
-    iron: () => [base(1.1, a, 0, 0.45, 0), base(0.8, b, 1, 0.3, 0.5), base(0.6, a, -0.8, 0.2, 0.6), hot(crystal(0.2, 0.9, d, 0.3, 1.1, 0.4, 0.3, 0, -0.2)), dim(crystal(0.24, 0.8, c, -0.5, 0.8, 0.5, 0.5, 0, 0.5)), hot(crystal(0.16, 0.7, d, 1.1, 0.7, 0.8, 0.6, 0, -0.4)), dim(crystal(0.2, 0.7, c, 0.6, 0.9, -0.3, -0.4, 0, -0.5))],
-    silica: () => [base(0.8, a, 0, 0, 0), base(0.6, b, 0.7, 0, 0.2), dim(crystal(0.34, 2.5, c, 0, 0, 0, 0.1, 0, 0.1)), hot(crystal(0.16, 1.7, d, 0.35, 0.1, 0.35, 0.3, 0.4, -0.25)), dim(crystal(0.26, 1.8, c, 0.5, 0, 0.2, 0.2, 0, -0.5)), dim(crystal(0.24, 1.6, d, -0.4, 0, 0.3, 0.3, 0, 0.5)), dim(crystal(0.2, 1.3, c, 0.1, 0, -0.5, -0.5, 0, 0))],
-    ice: () => [base(0.9, a, 0, -0.1, 0), as([0.1, 0.12, 0, 0.12], tube(1.7, 2, 0.3, 9, b, 0, 0.1, 0)), dim(crystal(0.6, 1.5, c, 0.3, 0, 0.1, 0.1, 0, -0.2)), hot(crystal(0.2, 1.1, d, -0.1, 0.1, 0.7, 0.4, 0, 0.1)), dim(crystal(0.42, 1.1, c, -0.7, 0, 0.4, 0, 0, 0.35)), dim(crystal(0.3, 0.8, d, 0.7, 0, -0.7, -0.4, 0, -0.3))],
-    titan: () => [base(1, a, 0, 0.1, 0), base(0.7, b, 0.9, 0.1, 0.3), as([0.7, 0.25, 0, 0], crystal(0.55, 3.6, a, 0, 0, 0, 0.08, 0, 0.12)), as([0.7, 0.25, 0, 0], crystal(0.4, 2.4, b, 0.7, 0, 0.3, 0.1, 0, -0.35)), hot(crystal(0.17, 2.2, d, 0.2, 0.2, 0.55, 0.22, 0, -0.1)), dim(crystal(0.24, 1.5, c, -0.4, 0.1, 0.5, 0.4, 0, 0.4)), hot(crystal(0.12, 1.2, d, 0.9, 0.3, 0.7, 0.5, 0, -0.5))],
-    copper: () => [base(1, a, 0, 0.35, 0), base(0.75, b, 0.9, 0.25, -0.4), base(0.6, a, -0.8, 0.2, -0.5), dim(crystal(0.42, 0.7, c, 0.2, 0.9, 0.3, 0.2, 0, 0.3)), hot(crystal(0.24, 0.6, d, 0.9, 0.7, 0, 0.3, 0, -0.5)), dim(crystal(0.34, 0.6, c, -0.6, 0.6, 0, -0.2, 0, 0.6)), hot(crystal(0.18, 0.5, d, 0, 0.8, 0.8, 0.8, 0, 0))],
-    lithium: () => [base(0.9, a, 0, 0.05, 0), base(0.6, b, 0.8, 0.05, 0.4), ...[0, 1, 2, 3, 4].map(i => (i % 2 ? hot : dim)(crystal(0.17, 1.1 + i * 0.22, i % 2 ? d : c, (i - 2) * 0.3, 0.1, sin(i * 2) * 0.35, sin(i) * 0.35, 0, (2 - i) * 0.24)))],
-  } as Record<DepositKind, () => Part[]>)[kind]());
 }

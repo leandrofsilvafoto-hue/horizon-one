@@ -109,7 +109,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     key.shadow.camera.updateProjectionMatrix();
     left.position.set(-5, 3.4, -5); right.position.set(6, 2, -4);
   }
-  if (to === 'rover' && thing) { const [arm, rack] = thing.children.slice(-2); arm.visible = !!fit.arm; rack.visible = !!fit.rack; }
+  if (to === 'rover' && thing) { const [arm, rack] = thing.children[0].children.slice(-2); arm.visible = !!fit.arm; rack.visible = !!fit.rack; }
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */
 export function showGear(slot: SlotId | null): void { gear = slot; spun = 0; }
