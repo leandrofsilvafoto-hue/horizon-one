@@ -1,6 +1,5 @@
 // Draws the roads: dark plates with white edges and orange marks, the way in to every building, and lamps along the verge.
 import * as T from 'three';
-import type { Paving } from './game.ts';
 import { LOOK } from './look.ts';
 import { distance, type Point } from './maths.ts';
 import { housing, lit, model, box, turned } from './models.ts';
@@ -28,13 +27,10 @@ function plates(): T.CanvasTexture {
   return t;
 }
 const flat = (o: T.MeshStandardMaterialParameters, lift: number) => new T.MeshStandardMaterial({ depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift, ...o });
-const bed = new T.Mesh(new T.BufferGeometry(), flat({ map: plates(), roughness: 0.62, metalness: 0.25 }, 2)), marks = new T.Mesh(new T.BufferGeometry(), flat({ vertexColors: true, roughness: 0.7 }, 4)), aim = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthTest: false }));
-bed.renderOrder = -2; marks.renderOrder = -1; aim.renderOrder = 3;
+const bed = new T.Mesh(new T.BufferGeometry(), flat({ map: plates(), roughness: 0.62, metalness: 0.25 }, 2)), marks = new T.Mesh(new T.BufferGeometry(), flat({ vertexColors: true, roughness: 0.7 }, 4));
+bed.renderOrder = -2; marks.renderOrder = -1;
 for (const m of [bed, marks]) { m.receiveShadow = true; m.frustumCulled = false; }
-aim.frustumCulled = false; aim.visible = false;
-const start = new T.Mesh(new T.RingGeometry(1.9, 2.5, 40).rotateX(-Math.PI / 2), aim.material);
-start.renderOrder = 3; start.visible = false;
-scene.add(bed, marks, aim, start);
+scene.add(bed, marks);
 const post = model([turned([[0, 0], [0.2, 0], [0.17, 0.1], [0, 0.1]], 8, LOOK.model.dark), housing(0.14, 0.95, 0.14, 0.02, LOOK.model.dark, 0, 0.5, 0), lit(box(0.16, 0.09, 0.16, C.lamp, 0, 0.95, 0), 4)]).solid;
 let lamps: T.InstancedMesh | null = null, shown: Road[] | null = null, drawn = '';
 
@@ -116,17 +112,5 @@ export function showRoads(roads: Road[], buildings: Building[]): void {
   posts.forEach((p, i) => lamps!.setMatrixAt(i, m.makeTranslation(p.x, groundAt(p.x, p.z), p.z)));
   scene.add(lamps);
 }
-export function resetRoads(): void { shown = null; showRoads([], []); showRoadAim(null); }
+export function resetRoads(): void { shown = null; showRoads([], []); }
 
-/** The piece being laid, and the place it starts from. */
-export function showRoadAim(v: Paving | null): void {
-  const from = v && (v.from ?? v.near);
-  aim.visible = !!v?.piece; start.visible = !!from;
-  if (from) start.position.set(from.at.x, groundAt(from.at.x, from.at.z) + 0.3, from.at.z);
-  if (!v) return;
-  aim.material.color.set(v.problem && v.piece ? LOOK.placing.bad : LOOK.placing.ok);
-  if (!v.piece || aim.userData.of === v.piece) return;
-  aim.userData.of = v.piece;
-  aim.geometry.dispose();
-  aim.geometry = new Ribbon().add(line(v.piece, 1), WIDE, 0.2).shape();
-}

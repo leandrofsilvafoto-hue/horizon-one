@@ -299,7 +299,77 @@ async function updating() {
   files.close();
 }
 
+async function roadsAndLevels() {
+  const { files, open, errors } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(1500);
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.evaluate(() => { const g = window.horizon.game; for (const k in g.s.stores) g.s.stores[k] = 100; g.deposits.forEach(d => { d.amount = 0; }); });
+  const touch = await context.newCDPSession(page);
+  const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });
+  const roads = async n => { await page.waitForFunction(n => window.horizon.game.s.roads.length === n, n, { timeout: 15000 }).catch(async () => { await shot(page, 'road-failed'); assert.fail(`expected ${n} roads: ${JSON.stringify(await page.evaluate(() => [window.horizon.game.s.roads, window.horizon.game.paving]))}`); }); };
+  /** Draw from one place on the screen to another, or only touch one. */
+  const draw = async (from, to = from) => { await finger('touchStart', from); await page.waitForTimeout(150); await finger('touchMove', to); await page.waitForTimeout(400); await finger('touchEnd'); };
+  /** Where a place on the ground is on the screen. */
+  const seen = (end, n) => page.evaluate(([end, n]) => { const p = window.horizon.game.s.roads.at(n)[end]; return window.horizon.onScreen(p); }, [end, n]);
+
+  // A building cannot come first: the menu sends you to lay a road.
+  await page.tap('#third');
+  await page.tap('.detail [data-id=road]');
+  await page.waitForSelector('#roadTools:not(.hide)');
+  await page.waitForTimeout(2500); // the camera climbs
+  await draw([590, 440], [500, 640]);
+  await roads(1);
+  await shot(page, '18-road');
+  await page.tap('#undoRoad');
+  await roads(0);
+  await draw([590, 440], [590, 620]);
+  await roads(1);
+  await page.tap('[data-road=straight]');
+  await page.waitForTimeout(1500); // the camera follows the new end
+  const [end, middle] = [await seen('b', -1), await seen('c', -1)];
+  await draw(end, [end[0] + (end[0] - middle[0]) * 1.6, end[1] + (end[1] - middle[1]) * 1.6]); // straight on
+  await roads(2);
+  const laid = (await state(page)).roads;
+  assert.ok(Math.hypot(laid[1].a.x - laid[0].b.x, laid[1].a.z - laid[0].b.z) < 0.01, 'the second piece carries on from the first');
+  await page.tap('[data-road=remove]');
+  await page.waitForTimeout(1500); // the camera follows the new end
+  await draw(await seen('c', -1));
+  await roads(1);
+  await page.tap('#doneRoad');
+  await page.waitForSelector('#roadTools', { state: 'hidden' });
+
+  // Now a building stands beside it, with its entrance to the road.
+  await page.evaluate(() => { const s = window.horizon.game.s, r = s.roads[0]; s.x = r.c.x; s.z = r.c.z; });
+  await page.tap('#third');
+  await page.tap('[data-id="see:command"]');
+  await page.tap('.detail [data-id=command]');
+  await page.waitForFunction(() => window.horizon.game.placing?.problem === '', null, { timeout: 30000 });
+  await shot(page, '19-entrance');
+  await page.tap('#action');
+  await page.waitForFunction(() => window.horizon.game.s.buildings.length === 1);
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; b.built = 1; g.cabling = null; g.s.cables.push({ a: b.id, b: 0 }); });
+  await page.waitForTimeout(500);
+
+  // Feed it: one resource, then the rest, and the work starts.
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'upgrade' }); });
+  await page.tap('[data-id="feed:glass"]');
+  assert.equal((await state(page)).buildings[0].fed.glass, 10);
+  await page.tap('[data-id=all]');
+  await page.waitForFunction(() => /Becoming level 2/.test(document.querySelector('.detail').textContent), null, { timeout: 30000 });
+  await shot(page, '20-improving');
+  await page.evaluate(() => { window.horizon.game.s.buildings[0].improving = 0.5; });
+  await page.waitForFunction(() => /Level 3/.test(document.querySelector('.detail').textContent), null, { timeout: 60000 });
+  assert.equal((await state(page)).buildings[0].level, 2);
+
+  assert.deepEqual(errors, []);
+  await context.close();
+  files.close();
+}
+
 // The parts do not depend on each other, so they run side by side.
-const parts = { newGame, savesAndOffline, otherScreens, updating };
+const parts = { newGame, savesAndOffline, otherScreens, updating, roadsAndLevels };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

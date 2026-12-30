@@ -37,12 +37,17 @@ export function letGo(): void {
 }
 export const holdingAction = () => held || padHeld;
 
-/** Which way to go, as a direction in the world. */
-export function direction(): { x: number; z: number } {
+/** Which way the thumb, keys or stick point on the screen. y: down. */
+export function pointing(): { x: number; y: number } {
   const on = (...codes: string[]) => codes.some(c => keys.has(c)) ? 1 : 0;
   let x = thumb.moveX + pad.moveX + on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y = thumb.moveY + pad.moveY + on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp');
   const l = hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
+  return { x, y };
+}
+/** Which way to go, as a direction in the world. */
+export function direction(): { x: number; z: number } {
+  const { x, y } = pointing();
   return { x: x * cos(look.yaw) + y * sin(look.yaw), z: -x * sin(look.yaw) + y * cos(look.yaw) };
 }
 

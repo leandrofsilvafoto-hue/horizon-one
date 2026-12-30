@@ -36,6 +36,8 @@ export function lookOver(from: Point | null): void {
   if (!!from === !!over) return;
   if (from) { lookBefore = { pitch: look.pitch, zoom: look.zoom }; over = new T.Vector3(from.x, groundAt(from.x, from.z), from.z); look.pitch = 1.12; look.zoom = max(look.zoom, 66); } else { over = null; Object.assign(look, lookBefore); }
 }
+/** Move over to another place. */
+export function hangOver(p: Point): void { over?.set(p.x, groundAt(p.x, p.z), p.z); }
 /** Slide that point along with the fingers, in pixels. */
 export function slideOver(dx: number, dy: number): void {
   if (!over) return;

@@ -13,6 +13,7 @@ import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
+import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { STEPS, currentStep, stepNumber } from './story.ts';
 import { camera } from './view.ts';
@@ -58,7 +59,7 @@ function label(id: string, text: string): void { show(el(id), !!text); if (text)
 
 const spot = new T.Vector3();
 /** Where something is on the screen. ahead is false when it is behind the camera. */
-function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
+export function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
   spot.set(at.x, groundAt(at.x, at.z) + up, at.z).project(camera);
   return { x: spot.x, y: spot.y, ahead: spot.z <= 1 };
 }
@@ -79,6 +80,7 @@ function noteworthy(g: Game): Note | null {
   const s = g.s, p = me(g), t = g.target;
   if (g.cutscene) return null;
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
+  if (g.paving) return roadNote(g);
   if (g.cabling) {
     const c = g.cabling, at = c.to === null ? null : placeOf(s, c.to);
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
@@ -105,7 +107,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = currentStep(g.s), goal = g.cutscene ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -175,7 +177,7 @@ export function showHud(g: Game, d: number): void {
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
-  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', 'Rotate'); }
+  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');

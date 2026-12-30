@@ -11,7 +11,7 @@ import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
 export type Subject = 'commander' | 'rover' | BuildingKind;
-type Fit = { arm?: boolean; rack?: boolean };
+type Fit = { level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
 const L = LOOK.stage, FOV = 24;
@@ -78,19 +78,21 @@ const FRONT: Partial<Record<SlotId, [number, number, number]>> = { pack: [0.13, 
 const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
+let level: 1 | 2 | 3 = 1;
 let gear: SlotId | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
 
 /** Show something, or null to go back to the planet. */
 export function setStage(to: Subject | null, fit: Fit = {}): void {
-  const same = to === subject;
+  const same = to === subject && (fit.level ?? 1) === level;
   if (!same) {
     clear();
     clear = () => {};
     thing = man = null;
     subject = to;
+    level = fit.level ?? 1;
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
-    else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent)); clear = () => discard(group); }
+    else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
