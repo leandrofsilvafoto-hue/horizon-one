@@ -3,6 +3,7 @@
 // so changing the ORDER of the random calls below would break every existing save.
 import { ZERO, type DepositKind } from './data.ts';
 import { clamp, lerp, smooth } from './maths.ts';
+import { floorBelow, mines, veinSpots } from './mines.ts';
 
 const { sin, cos, max, hypot, floor } = Math;
 
@@ -36,11 +37,21 @@ for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) heights[j * (C
 
 /** Height of the drawn ground at a point. */
 export const groundAt = (x: number, z: number) => {
+  if (x > 700) return floorBelow(x, z); // down in a mine
   const gx = clamp((x + SIZE / 2) / CELL, 0, CELLS - 0.001), gz = clamp((z + SIZE / 2) / CELL, 0, CELLS - 0.001);
   const i = floor(gx), j = floor(gz), u = gx - i, v = gz - j, q = j * (CELLS + 1) + i;
   const a = heights[q], d = heights[q + 1], b = heights[q + CELLS + 1], c = heights[q + CELLS + 2];
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 };
+
+// Level ground in front of every mine, cut a little into the hill behind it.
+for (const m of mines) {
+  const level = groundAt(m.x, m.z);
+  for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) {
+    const dx = i * CELL - SIZE / 2 - m.x, dz = j * CELL - SIZE / 2 - m.z, out = dx * sin(m.angle) + dz * cos(m.angle), side = Math.abs(dx * cos(m.angle) - dz * sin(m.angle)), q = j * (CELLS + 1) + i;
+    if (out > -6.5 && out < 11 && side < 8) heights[q] = lerp(level, heights[q], smooth(5, 11, out));
+  }
+}
 
 /** Star directions on a unit half-sphere: x, y, z, x, y, z ... */
 export const stars: number[] = [];
@@ -59,7 +70,7 @@ for (let i = 0; i < 700; i++) {
   rocks.push({ x, z, size, flat: 0.6 + random() * 0.7, rx, ry, rz });
 }
 
-export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number };
+export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number; mine?: number };
 export const depositSpots: DepositSpot[] = [];
 const add = (kind: DepositKind, x: number, z: number, full: number) => {
   if (hypot(x, z) > 335 || hypot(x - ZERO.x, z - ZERO.z) < 20) return;
@@ -90,6 +101,9 @@ for (let c = 0; c < 24; c++) {
   const a = later() * 6.28, d = 60 + later() * 255, kind = c % 5 < 3 ? 'copper' : 'lithium';
   for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
 }
+
+// Veins in the mines have numbers of their own.
+depositSpots.push(...veinSpots);
 
 /** Steepest change in ground height around a circle. */
 export const roughness = (x: number, z: number, radius: number) =>

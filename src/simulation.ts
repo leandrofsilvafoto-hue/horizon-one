@@ -4,6 +4,7 @@ import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './job
 import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
+import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearMouth } from './mines.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
@@ -121,9 +122,23 @@ function walk(g: Game, d: number): void {
   }
   keepClear(g, s, 0.5);
   for (const r of rovers(s)) keepOffRover(r, s);
+  passage(g);
   if (canBreathe(g)) s.oxygen = min(1, s.oxygen + d * 0.35);
   else s.oxygen -= d / suitAir(g);
   if (s.oxygen <= 0) blackout(g);
+}
+
+/** Walking into the mouth of a mine, or back out of one. */
+function passage(g: Game): void {
+  const s = g.s, below = mineAt(s), m = below ?? goingIn(s);
+  if (!m || (below && s.z < 0.6)) return;
+  const was = s.heading;
+  Object.assign(s, below ? { ...atMouth(m, 0, 0.9), heading: m.angle } : { x: m.middle, z: -1.6, heading: Math.PI });
+  const turned = s.heading - (below ? 0 : m.angle + Math.PI);
+  g.events.push({ type: 'passage', turn: turned });
+  s.heading = was + turned;
+  if (!below) toast(g, `${m.name}. No air down here`, 3.4);
+  sound(g, below ? 'exit' : 'enter');
 }
 
 /** The garage the rover stands in, or null. */
@@ -155,6 +170,11 @@ function pushOut(p: Point, from: Point, radius: number): void {
 }
 
 function keepClear(g: Game, p: Point, radius: number): void {
+  if (isBelow(p)) {
+    for (const d of g.deposits) if (d.mine !== undefined && hasOre(d)) pushOut(p, d, 1.2 + radius);
+    return keepInTunnels(p, radius);
+  }
+  keepOutOfMouth(p, radius, pushOut);
   for (const c of g.ship.circles) pushOut(p, c, c.r + radius);
   for (const b of g.s.buildings) {
     if (b.kind === 'pad') continue;
@@ -229,7 +249,7 @@ function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
   g.regrowTimer = 0;
   const survey = max(1, ...g.s.buildings.filter(b => b.kind === 'comms' && isPowered(g, b)).map(b => GAIN.survey[levelOf(b) - 1]));
-  for (const n of g.deposits) if (n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
+  for (const n of g.deposits) if (n.mine === undefined && n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
 }
 
 /* ---------- The base ---------- */
@@ -301,7 +321,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building, station: g.use.station }); return; }
-  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : 'Too hard for hand tools. Use the rover drill arm.');
+  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : g.target.mine !== undefined ? 'Too hard for this tool. Make the pulse cutter first.' : 'Too hard for hand tools. Use the rover drill arm.');
 }
 
 /** The second button, or F: drive, get out, or cancel a building. */
@@ -337,7 +357,7 @@ export function buildProblem(g: Game, kind: BuildingKind): string {
 export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
-  if (g.s.inRover || g.cutscene || !canBuild(g, kind)) return;
+  if (g.s.inRover || g.cutscene || isBelow(g.s) || !canBuild(g, kind)) return;
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
@@ -370,6 +390,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (others.some(b => blocksDoor(b, at, FOOT[kind].front))) return 'That would block a door';
   if (others.some(b => blocksDoor({ ...at, kind, angle }, b, FOOT[b.kind].front))) return 'Its door would be blocked';
   if (g.deposits.some(d => hasOre(d) && (toFoot({ ...at, kind, angle }, d) < 1.4 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
+  if (nearMouth(at, radius)) return 'Too close to a mine';
   if (rovers(g.s).some(r => toFoot({ ...at, kind, angle }, r) < 3)) return 'The rover is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
   return '';

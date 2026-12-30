@@ -16,7 +16,8 @@ import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, currentStep, stepNumber } from './story.ts';
+import { STEPS, currentStep, goalOf, stepNumber } from './story.ts';
+import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
 const { hypot, round, floor, abs } = Math;
@@ -68,7 +69,7 @@ export function onScreen(at: Point, up: number): { x: number; y: number; ahead: 
 let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
 /** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
 function digging(g: Game, t: Deposit): { text: string; progress?: number } {
-  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm' }; }
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : t.mine !== undefined ? 'Needs the pulse cutter' : 'Needs the rover drill arm' }; }
   const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
   if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
   if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
@@ -93,7 +94,7 @@ function noteworthy(g: Game): Note | null {
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
     return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
   }
-  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
+  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
@@ -109,7 +110,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -126,7 +127,7 @@ export function showHud(g: Game, d: number): void {
 
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
-  const room = inside(g);
+  const room = inside(g), below = mineAt(me(g));
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
   MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
@@ -174,11 +175,12 @@ export function showHud(g: Game, d: number): void {
   before = { x: p.x, z: p.z, played: s.played };
   const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(clamp(sunHeight(s) * 2.2, 0, 1) * 100) + '%',
     `${pad(round(abs(p.z)), 3)} ${p.z > 0 ? 'S' : 'N'} ${pad(round(abs(p.x)), 3)} ${p.x < 0 ? 'W' : 'E'}`, round(distance(p, LANDER)) + ' m', speed.toFixed(1) + ' m/s'];
+  if (below) { values[3] = below.name; values[4] = round(-groundAt(p.x, p.z)) + ' m down'; }
   values.forEach((v, i) => write(el('place').children[i].children[1], v));
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
   write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
   const facing = bearing();
-  write(el('bearing').children[0], room ? BLD[room.kind].name : `${pad(facing, 3)}° ${wayName(facing)}`);
+  write(el('bearing').children[0], room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
   // Buttons. The large one shows how much of the deposit is left.
@@ -188,7 +190,7 @@ export function showHud(g: Game, d: number): void {
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
     label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : g.canBoard ? 'Drive' : '');
-    label('third', s.inRover ? '' : 'Build');
+    label('third', s.inRover || below ? '' : 'Build');
   }
   el('action').style.setProperty('--share', String(note?.share ?? 1));
   el('action').classList.toggle('off', !!note?.bad);
