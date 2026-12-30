@@ -10,7 +10,9 @@ import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections } from './surfaces.ts';
 import { levelFor, showLevel } from './far.ts';
-import { dimOutside, light, paintNebula, scene } from './world.ts';
+import { showRubble } from './rubble.ts';
+import { showTracks } from './tracks.ts';
+import { dimOutside, light, mist, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
@@ -89,6 +91,7 @@ export function aimTitleCamera(): void {
   const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
   showDetail(true, 0);
+  showRubble(camera.position, 20, [], []);
   showLevel(scene, 0);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
@@ -123,12 +126,14 @@ export function aimGameCamera(g: Game, d: number): void {
   // How far away the ground at the top of the picture is. Low down the camera sees to the horizon.
   const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
   showDetail(far < 30, smooth(20, 34, far));
+  showRubble(centre, g.cutscene ? 40 : far, g.s.buildings, g.s.roads);
+  showTracks(far);
   showLevel(scene, g.cutscene ? 0 : levelFor(far));
   light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
 }
 
 /** other: a scene to show in place of the planet's surface. */
-export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact);
+export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact, other ? null : mist);
 
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.
