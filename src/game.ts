@@ -1,5 +1,5 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
-import { BLD, CORPS, DAY, GAIN, ITEMS, TUNE, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
+import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
 import { distance, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
@@ -22,7 +22,7 @@ export type GameEvent =
   | { type: 'zoom'; inRover: boolean }
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan';
 
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
@@ -47,6 +47,9 @@ export type Game = {
   placing: Placing | null;
   cabling: Cabling | null;
   paving: Paving | null;
+  found: Set<number>; // deposits the map knows, by id
+  sightTimer: number;
+  pulse: { t: number; x: number; z: number; reach: number } | null; // the last scan. t: seconds ago
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
@@ -64,9 +67,13 @@ export type Game = {
   regrowTimer: number; saveTimer: number;
 };
 
+/** What an older save knows: everything around the base, and whatever was dug at. */
+const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.deposits || distance(d, { x: 0, z: 0 }) < 60 || s.buildings.some(b => distance(b, d) < 40)).map(d => d.id);
+
 export function makeGame(s: State): Game {
   return {
-    s, ship: park(s.buildings), deposits: depositSpots.filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
+    s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, pulse: null,
+    deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
     target: null, use: null, canBoard: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
@@ -77,6 +84,7 @@ export function makeGame(s: State): Game {
 export function stateToSave(g: Game): State {
   g.s.deposits = {};
   for (const d of g.deposits) if (d.amount < d.full) g.s.deposits[d.id] = +d.amount.toFixed(2);
+  g.s.found = [...g.found];
   g.s.savedAt = Date.now();
   return structuredClone(g.s);
 }
@@ -107,20 +115,29 @@ const within = (g: Game, kind: BuildingKind, metres: number) => g.s.buildings.so
 
 /** Less than one whole unit left means there is nothing to take yet. */
 export const hasOre = (d: Deposit) => d.amount >= 1;
+/** The nearest one that has been found. */
 export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)): Deposit | null {
   let best: Deposit | null = null, reach = Infinity;
-  for (const d of g.deposits) if (d.kind === kind && hasOre(d) && isBelow(d) === isBelow(from)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
+  for (const d of g.deposits) if (d.kind === kind && hasOre(d) && g.found.has(d.id) && isBelow(d) === isBelow(from)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
   return best;
 }
 
-export const canMine = (g: Game) => !!g.target && !bagFull(g) && (g.target.kind !== 'titan' || g.s.inRover || (g.target.mine !== undefined && !!g.s.upgrades.drill));
+/** Mining skill, from 1 up, by everything dug since landing. */
+export const skillOf = (s: State) => SKILL.filter(n => total(s.mined) >= n).length;
+/** Why you cannot dig this mineral the way you are now, in words for the player, or ''. */
+export function digProblem(g: Game, kind: DepositKind): string {
+  const { hand, rover, skill } = DIG[kind], tool = g.s.inRover ? rover : hand, up = g.s.upgrades;
+  if (tool && !up[tool]) return !g.s.inRover && up[rover] ? 'Too hard by hand. Use the rover' : `Needs the ${(kind === 'titan' ? 'rover drill arm' : UPG[tool].name).toLowerCase()}`;
+  return skill && skillOf(g.s) < skill ? `Needs mining skill ${skill}` : '';
+}
+export const canMine = (g: Game) => !!g.target && !bagFull(g) && !digProblem(g, g.target.kind);
 /** The building the commander is inside of, or null. */
 export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g));
 /** A room with power has air in it. */
 const airInside = (g: Game): boolean => { const b = inside(g); return !!b && isPowered(g, b); };
 export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || airInside(g) || g.s.buildings.some(b => b.kind === 'oxygen' && isPowered(g, b) && distance(b, me(g)) < GAIN.air[levelOf(b) - 1]) || powered(g, 'habitat', 10);
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining;
+export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);

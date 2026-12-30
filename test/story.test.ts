@@ -23,6 +23,8 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.build('habitat');
     bot.build('workshop');
     bot.make('pack');
+    assert.equal(at(), 'cutter');
+    bot.make('drill');
     bot.build('battery');
     bot.build('solar');
     assert.equal(at(), 'hydro');

@@ -31,11 +31,11 @@ const PLANS: Plan[] = [
   { rooms: [[0, 0, 2.7], [-3, 22, 5], [-21, 38, 6.6], [-15, 61, 5], [13, 41, 4.6], [25, 60, 8], [4, 78, 6.2]], ways: [[0, 1, -2], [1, 2, 2], [1, 4, -2], [2, 3, 3], [4, 5, 2], [3, 6, 3], [5, 6, 3]],
     veins: [['iron', 4, 180], ['copper', 2, -80], ['titan', 5, 90], ['titan', 5, 20], ['lithium', 3, -90], ['copper', 6, -10], ['lithium', 6, 45]], least: 14 },
   { rooms: [[0, 0, 2.7], [4, 18, 4.6], [22, 31, 7], [41, 49, 6], [-14, 35, 6], [-27, 57, 7.6], [-4, 64, 5], [15, 82, 8.4]], ways: [[0, 1, 1], [1, 2, -2], [1, 4, 2], [2, 3, 3], [4, 5, 2], [5, 6, -3], [3, 7, -4], [6, 7, 2]],
-    veins: [['silica', 4, 100], ['copper', 2, 160], ['titan', 5, -85], ['titan', 5, 10], ['lithium', 3, 90], ['titan', 7, 0], ['copper', 7, 80]], least: 15 },
+    veins: [['silica', 4, 100], ['copper', 2, 160], ['titan', 5, -85], ['titan', 5, 10], ['lithium', 3, 90], ['titan', 7, 0], ['copper', 7, 105], ['uranium', 7, 50], ['uranium', 5, -40], ['iridium', 7, -40]], least: 15 },
   { rooms: [[0, 0, 2.7], [0, 20, 5], [-8, 41, 7.6], [11, 57, 5], [32, 50, 6.6], [-4, 78, 6], [-28, 65, 6.6], [4, 101, 8.8]], ways: [[0, 1, -2], [1, 2, 2], [2, 3, 2], [3, 4, -3], [3, 5, 2], [2, 6, -2], [6, 5, -3], [5, 7, 3]],
-    veins: [['iron', 4, 100], ['titan', 7, -40], ['titan', 7, 40], ['lithium', 6, -90], ['copper', 4, 10], ['titan', 5, 90], ['lithium', 2, -100]], least: 16 },
+    veins: [['iron', 4, 100], ['titan', 7, -40], ['titan', 7, 40], ['lithium', 6, -90], ['copper', 4, 10], ['titan', 5, 90], ['lithium', 2, -100], ['iridium', 7, 0], ['iridium', 7, 85], ['uranium', 6, 170]], least: 16 },
   { rooms: [[0, 0, 2.7], [-4, 18, 5], [14, 33, 5.6], [35, 42, 7.2], [-21, 37, 7], [-41, 56, 6.2], [-13, 63, 8], [12, 60, 5], [36, 70, 6.6], [8, 90, 9.6]], ways: [[0, 1, 2], [1, 2, -1], [2, 3, 2], [1, 4, 2], [4, 5, -2], [4, 6, 2], [2, 7, 2], [7, 6, 1], [3, 8, 3], [8, 9, 3], [6, 9, -3]],
-    veins: [['titan', 9, -10], ['titan', 9, 75], ['titan', 8, 90], ['lithium', 5, -60], ['lithium', 6, -90], ['copper', 3, 100], ['titan', 5, 30]], least: 18 },
+    veins: [['titan', 9, -10], ['titan', 9, 75], ['titan', 8, 90], ['lithium', 5, -60], ['lithium', 6, -90], ['copper', 3, 100], ['titan', 5, 30], ['uranium', 9, 30], ['iridium', 9, -55], ['uranium', 8, 10], ['iridium', 6, 170]], least: 18 },
 ];
 
 /** A stretch of tunnel: from one place to the next, with how wide it is at each end. */
@@ -109,7 +109,7 @@ export const veinSpots: VeinSpot[] = mines.flatMap(m => PLANS[m.id].veins.map(([
   let far = 1;
   while (far < 16 && rockAt(m, r.x + sx * far, r.z + sz * far) < -0.8) far += 0.1;
   const id = FIRST + m.id * 20 + i;
-  return { id, kind, x: r.x + sx * far, z: r.z + sz * far, full: PLANS[m.id].least + floor(chance(id, 7) * 7), size: 1.05 + chance(id, 3) * 0.3, angle: a + PI, mine: m.id };
+  return { id, kind, x: r.x + sx * far, z: r.z + sz * far, full: kind === 'uranium' || kind === 'iridium' ? 10 + floor(chance(id, 7) * 7) : PLANS[m.id].least + floor(chance(id, 7) * 7), size: 1.05 + chance(id, 3) * 0.3, angle: a + PI, mine: m.id };
 }));
 
 /* ---------- The mouths ---------- */

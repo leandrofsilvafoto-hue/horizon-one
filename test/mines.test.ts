@@ -82,6 +82,7 @@ test('veins do not grow back and are not where the story sends you', () => {
   for (let i = 0; i < 60 * 30; i++) tick(g);
   assert.equal(d.amount, 0);
   assert.equal(makeGame(stateToSave(g)).deposits.find(o => o.id === vein.id)!.amount, 0);
+  for (const o of g.deposits) g.found.add(o.id);
   assert.equal(nearestDeposit(g, 'titan')!.mine, undefined);
   assert.equal(new Set(depositSpots.map(o => o.id)).size, depositSpots.length);
   g.target = { ...vein, amount: 5 };

@@ -70,7 +70,8 @@ for (let i = 0; i < 700; i++) {
   rocks.push({ x, z, size, flat: 0.6 + random() * 0.7, rx, ry, rz });
 }
 
-export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number; mine?: number };
+/** bare: there is nothing here after all, the entry only keeps its number. mine: it lies inside this mine. */
+export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number; bare?: true; mine?: number };
 export const depositSpots: DepositSpot[] = [];
 const add = (kind: DepositKind, x: number, z: number, full: number) => {
   if (hypot(x, z) > 335 || hypot(x - ZERO.x, z - ZERO.z) < 20) return;
@@ -100,6 +101,32 @@ const addLater = (kind: DepositKind, x: number, z: number, full: number) => {
 for (let c = 0; c < 24; c++) {
   const a = later() * 6.28, d = 60 + later() * 255, kind = c % 5 < 3 ? 'copper' : 'lithium';
   for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
+}
+
+// The two rarest came last: a few pairs of rocks, far out.
+let rareSeed = 4421;
+const rare = () => { rareSeed = (rareSeed * 16807) % 2147483647; return rareSeed / 2147483647; };
+for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind, number][]) for (let c = 0; c < 4; c++) {
+  const a = turn + c * 1.57 + (rare() - 0.5) * 0.5, d = 215 + c * 22 + rare() * 15;
+  for (let k = 0, left = 2; k < 12 && left; k++) {
+    const x = cos(a) * d + (rare() - 0.5) * 18, z = sin(a) * d + (rare() - 0.5) * 18;
+    if (hypot(x - ZERO.x, z - ZERO.z) < 24 || depositSpots.some(o => hypot(o.x - x, o.z - z) < 5)) continue;
+    depositSpots.push({ id: depositSpots.length, kind, x, z, full: 10 + floor(rare() * 5), size: 0.9 + rare() * 0.4, angle: rare() * 6 });
+    left--;
+  }
+}
+
+// Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
+const KEEP: Record<DepositKind, number> = { iron: 2, silica: 2, ice: 3, titan: 2, copper: 2, lithium: 2, uranium: 1, iridium: 1 }; // one cluster in this many
+for (const kind of Object.keys(KEEP) as DepositKind[]) {
+  const clusters: DepositSpot[][] = [];
+  for (const d of depositSpots) {
+    if (d.kind !== kind) continue;
+    const last = clusters.at(-1);
+    if (last && d.id - last.at(-1)!.id < 2 && hypot(d.x - last[0].x, d.z - last[0].z) < 25) last.push(d); else clusters.push([d]);
+  }
+  clusters.sort((a, b) => hypot(a[0].x, a[0].z) - hypot(b[0].x, b[0].z));
+  clusters.forEach((c, i) => c.forEach((d, k) => { if (i % KEEP[kind] || k > (kind === 'iron' ? 2 : 1)) d.bare = true; }));
 }
 
 // Veins in the mines have numbers of their own.

@@ -1,6 +1,6 @@
 // Game content and balance. Change numbers and words here, not in the engine.
 /** What you dig out of the ground. */
-export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan' | 'copper' | 'lithium';
+export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan' | 'copper' | 'lithium' | 'uranium' | 'iridium';
 /** What the base makes from it. */
 export type GoodsKind = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'circuit' | 'powerCell' | 'water' | 'organics' | 'meals';
 export type ItemKind = DepositKind | GoodsKind;
@@ -8,7 +8,7 @@ export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'rack' | 'cell';
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'rack' | 'cell';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare';
 
 /** Every item. raw: it comes out of the ground. */
@@ -19,6 +19,8 @@ export const RES: Record<ItemKind, { name: string; raw?: true }> = {
   titan: { name: 'Titanium', raw: true },
   copper: { name: 'Copper', raw: true },
   lithium: { name: 'Lithium', raw: true },
+  uranium: { name: 'Uranium', raw: true },
+  iridium: { name: 'Iridium', raw: true },
   ironBar: { name: 'Iron bars' },
   glass: { name: 'Glass' },
   cable: { name: 'Cable' },
@@ -62,24 +64,24 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes a lot of stored power.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -1, work: 5, height: 14, one: true },
   spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
   command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -1, height: 9, one: true },
-  reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
+  reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels. Runs on uranium.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4, uranium: 8 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
-/** What it takes to reach level 2 and level 3, and seconds of work. Buildings that are not here have one level. */
+/** What it takes to reach level 2 and level 3, and seconds of work. Buildings that are not here have one level. Level 2 always takes lithium, in power cells, and level 3 takes iridium, so better minerals open better buildings. */
 type Step = { cost: Cost; time: number };
 export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
-  solar: [{ cost: { ironBar: 4, glass: 6, circuit: 1 }, time: 40 }, { cost: { titanBar: 4, glass: 10, circuit: 3 }, time: 80 }],
-  battery: [{ cost: { ironBar: 4, powerCell: 2 }, time: 40 }, { cost: { titanBar: 3, powerCell: 4 }, time: 80 }],
-  oxygen: [{ cost: { ironBar: 6, glass: 4 }, time: 50 }, { cost: { titanBar: 4, circuit: 3, powerCell: 1 }, time: 100 }],
-  foundry: [{ cost: { ironBar: 12, copper: 10, circuit: 2 }, time: 60 }, { cost: { titanBar: 10, circuit: 5, powerCell: 2 }, time: 120 }],
-  habitat: [{ cost: { ironBar: 12, glass: 8, circuit: 2 }, time: 60 }, { cost: { titanBar: 8, glass: 12, circuit: 4 }, time: 120 }],
-  workshop: [{ cost: { ironBar: 10, copper: 8, circuit: 2 }, time: 60 }, { cost: { titanBar: 6, circuit: 6, powerCell: 2 }, time: 120 }],
-  hydro: [{ cost: { ironBar: 10, glass: 16, water: 10 }, time: 75 }, { cost: { titanBar: 8, glass: 24, water: 16, circuit: 4 }, time: 150 }],
-  depot: [{ cost: { ironBar: 16, glass: 6, circuit: 3 }, time: 75 }, { cost: { titanBar: 12, circuit: 6, powerCell: 4 }, time: 150 }],
-  comms: [{ cost: { ironBar: 6, circuit: 6, powerCell: 2 }, time: 60 }, { cost: { titanBar: 8, circuit: 10, powerCell: 4 }, time: 120 }],
-  reactor: [{ cost: { titanBar: 10, circuit: 8, water: 20 }, time: 120 }, { cost: { titanBar: 20, circuit: 14, powerCell: 6, water: 30 }, time: 200 }],
-  command: [{ cost: { ironBar: 20, glass: 10, circuit: 6 }, time: 90 }, { cost: { titanBar: 16, circuit: 12, powerCell: 6 }, time: 180 }],
+  solar: [{ cost: { ironBar: 4, glass: 6, circuit: 1, powerCell: 1 }, time: 40 }, { cost: { titanBar: 4, glass: 10, circuit: 3, iridium: 2 }, time: 80 }],
+  battery: [{ cost: { ironBar: 4, powerCell: 2 }, time: 40 }, { cost: { titanBar: 3, powerCell: 4, iridium: 2 }, time: 80 }],
+  oxygen: [{ cost: { ironBar: 6, glass: 4, powerCell: 1 }, time: 50 }, { cost: { titanBar: 4, circuit: 3, powerCell: 1, iridium: 3 }, time: 100 }],
+  foundry: [{ cost: { ironBar: 12, copper: 10, circuit: 2, powerCell: 2 }, time: 60 }, { cost: { titanBar: 10, circuit: 5, powerCell: 2, iridium: 5 }, time: 120 }],
+  habitat: [{ cost: { ironBar: 12, glass: 8, circuit: 2, powerCell: 1 }, time: 60 }, { cost: { titanBar: 8, glass: 12, circuit: 4, iridium: 4 }, time: 120 }],
+  workshop: [{ cost: { ironBar: 10, copper: 8, circuit: 2, powerCell: 1 }, time: 60 }, { cost: { titanBar: 6, circuit: 6, powerCell: 2, iridium: 5 }, time: 120 }],
+  hydro: [{ cost: { ironBar: 10, glass: 16, water: 10, powerCell: 2 }, time: 75 }, { cost: { titanBar: 8, glass: 24, water: 16, circuit: 4, iridium: 5 }, time: 150 }],
+  depot: [{ cost: { ironBar: 16, glass: 6, circuit: 3, powerCell: 2 }, time: 75 }, { cost: { titanBar: 12, circuit: 6, powerCell: 4, iridium: 6 }, time: 150 }],
+  comms: [{ cost: { ironBar: 6, circuit: 6, powerCell: 2 }, time: 60 }, { cost: { titanBar: 8, circuit: 10, powerCell: 4, iridium: 5 }, time: 120 }],
+  reactor: [{ cost: { titanBar: 10, circuit: 8, water: 20, uranium: 10 }, time: 120 }, { cost: { titanBar: 20, circuit: 14, powerCell: 6, water: 30, iridium: 8, uranium: 16 }, time: 200 }],
+  command: [{ cost: { ironBar: 20, glass: 10, circuit: 6, powerCell: 2 }, time: 90 }, { cost: { titanBar: 16, circuit: 12, powerCell: 6, iridium: 8 }, time: 180 }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
 export const GAIN = {
@@ -111,11 +113,12 @@ export const RECIPES: Record<RecipeId, Recipe> = {
 
 /** Things you make once and keep. time: seconds to make. level: what the depot must be at. */
 export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId; level?: 2 | 3 }> = {
-  drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mine twice as fast by hand.', cost: { ironBar: 4, copper: 4 }, time: 25 },
+  drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mines twice as fast by hand, and cuts lithium.', cost: { ironBar: 4, copper: 4 }, time: 25 },
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { ironBar: 5 }, time: 20 },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 4, glass: 2 }, time: 25 },
   rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 10, glass: 4, powerCell: 1 }, time: 60 },
-  arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
+  arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time. Lithium too.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
+  core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 6, circuit: 4, powerCell: 4 }, time: 60, needs: 'arm', level: 2 },
   rack: { at: 'depot', name: 'Cargo rack', text: 'Rover carries 140 units.', cost: { ironBar: 4, titanBar: 3 }, time: 40, needs: 'rover', level: 2 },
   cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { titanBar: 2, powerCell: 3 }, time: 40, needs: 'rover', level: 3 },
 };
@@ -124,12 +127,27 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
 export type SlotId = 'tool' | 'pack' | 'air' | 'primary' | 'sidearm';
 export type Slot = { label: string; name: string; text: string; upgrade?: UpgradeId; weapon?: true };
 export const SLOTS: Record<SlotId, Slot> = {
-  tool: { label: 'Tool', name: 'Hand cutter', text: 'Cuts iron, silica and ice. Too weak for titanium.', upgrade: 'drill' },
+  tool: { label: 'Tool', name: 'Hand cutter', text: 'Cuts iron, silica, ice and copper. Anything harder needs a better tool.', upgrade: 'drill' },
   pack: { label: 'Backpack', name: 'Field pack', text: 'Carry 14 units before you have to unload.', upgrade: 'pack' },
   air: { label: 'Life support', name: 'Single air tank', text: 'Refills by itself at the ship, near an oxygen plant and in the rover.', upgrade: 'tank' },
   primary: { label: 'Primary weapon', name: 'No weapon yet', text: 'The suit has a mount for a rifle. Nothing on Veyra needs one so far.', weapon: true },
   sidearm: { label: 'Sidearm', name: 'No sidearm yet', text: 'The holster is empty. Nothing on Veyra needs one so far.', weapon: true },
 };
+
+/**
+ * What it takes to dig each mineral. tier: 1 easy to 4 hardest. hand and rover: the equipment that breaks it, on foot and at the wheel.
+ * skill: the mining skill you need, which grows with every unit you dig.
+ */
+export type Dig = { tier: 1 | 2 | 3 | 4; hand?: UpgradeId; rover: UpgradeId; skill?: number };
+export const DIG: Record<DepositKind, Dig> = {
+  iron: { tier: 1, rover: 'arm' }, silica: { tier: 1, rover: 'arm' }, ice: { tier: 1, rover: 'arm' }, copper: { tier: 1, rover: 'arm' },
+  lithium: { tier: 2, hand: 'drill', rover: 'arm' },
+  titan: { tier: 3, hand: 'core', rover: 'arm' },
+  uranium: { tier: 4, hand: 'core', rover: 'core', skill: 3 },
+  iridium: { tier: 4, hand: 'core', rover: 'core', skill: 4 },
+};
+/** Units dug in all to reach mining skill 1, 2, 3 and so on. Each one also digs a tenth faster. */
+export const SKILL = [0, 80, 240, 500, 900];
 
 export const DAY = 420; // seconds in one Veyra day
 
@@ -155,8 +173,10 @@ export const TUNE = {
   commandReach: [40, 60, 90], // metres a command center can improve buildings within, by its level
   mealEvery: 210, // seconds between crew meals, half a day
   regrowEvery: 5,
-  regrowBy: 0.12,
-  crewGatherEvery: 9,
+  regrowBy: 0.01, // units. An empty deposit takes over an hour to fill up
+  sight: { foot: 26, rover: 45 }, // metres you notice deposits from
+  scan: { foot: 80, rover: 150, rest: 12 }, // metres a scan reaches, and seconds between two
+  crewGatherEvery: 25,
   autosaveEvery: 5,
 };
 

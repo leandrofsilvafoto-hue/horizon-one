@@ -1,5 +1,5 @@
 // The story, one step at a time. Radio lines are one to three sentences.
-import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
+import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import type { Point } from './maths.ts';
 import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, type Game } from './game.ts';
 import { center, upgradeOf, type Upgrade } from './levels.ts';
@@ -24,6 +24,12 @@ export type Step = {
 export const costProgress = (g: Game, cost: Cost) =>
   Object.entries(cost).map(([k, n]) => `${RES[k as ItemKind].name} ${Math.min(n, g.s.stores[k as ItemKind])}/${n}`).join(', ');
 
+let missingKind: DepositKind | null = null;
+/** The nearest known deposit. When there is none, that is what you are looking for. */
+const deposit = (g: Game, kind: DepositKind): Point | null => { const d = nearestDeposit(g, kind); if (!d) missingKind = kind; return d; };
+/** The mineral the current step needs and nobody has found yet, or null. */
+export function lookingFor(g: Game): DepositKind | null { missingKind = null; return currentStep(g.s).where(g) ? null : missingKind; }
+
 /** Where to go next to get everything on a list: a deposit, the building that makes it, or the ship to unload. */
 function source(g: Game, cost: Cost, depth = 0): Point | null {
   const s = g.s, short = ITEMS.find(k => s.stores[k] < (cost[k] ?? 0));
@@ -31,7 +37,7 @@ function source(g: Game, cost: Cost, depth = 0): Point | null {
   const id = recipeFor(short);
   if (id && depth < 4) return s.buildings.some(b => b.jobs.some(j => j.make === id)) ? findBuilding(g, RECIPES[id].at) : source(g, RECIPES[id].takes, depth + 1) ?? findBuilding(g, RECIPES[id].at);
   if (s.stores[short] + s.pack[short] + (s.rover?.cargo[short] ?? 0) >= cost[short]!) return LANDER;
-  return RES[short].raw ? nearestDeposit(g, short as Parameters<typeof nearestDeposit>[1]) : null;
+  return RES[short].raw ? deposit(g, short as DepositKind) : null;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -68,7 +74,7 @@ const make = (id: StepId, what: MakeId, title: string, text: string, radio: stri
 };
 
 export const STEPS: Step[] = [
-  { id: 'sample', title: 'Take a sample', text: 'Walk to the dark rocks with red veins and hold Mine.', radio: 'Commander, this is Control. You are the first human on Veyra. Your crew is asleep aboard the Long Patience, and they stay up there until you can keep them alive. Start with iron.', done: g => g.s.mined.iron >= 4, where: g => nearestDeposit(g, 'iron'), progress: g => `Iron ${Math.min(4, g.s.mined.iron)}/4` },
+  { id: 'sample', title: 'Take a sample', text: 'Walk to the dark rocks with red veins and hold Mine.', radio: 'Commander, this is Control. You are the first human on Veyra. Your crew is asleep aboard the Long Patience, and they stay up there until you can keep them alive. Start with iron.', done: g => g.s.mined.iron >= 4, where: g => deposit(g, 'iron'), progress: g => `Iron ${Math.min(4, g.s.mined.iron)}/4` },
   { id: 'road', title: 'Lay a road', text: 'Open Build, choose Road and draw one from the ship. Buildings stand along roads.', radio: 'Good hands. Now think like a builder, Commander. Everything you put up needs a road at its door, so mark one out from the ship.', done: g => g.s.roads.length > 0, where: () => LANDER, progress: () => '' },
   build('solar', 'Raise a solar array', 'Bring minerals back to the ship to unload them, then tap Build.', 'That will do. The ship’s battery won’t last. Get a panel up before dark. You need silica too: the pale crystals.'),
   { id: 'link', title: 'Run the first cable', text: 'Carry a cable from the solar array to the ship.', radio: 'She’s catching light, but none of it reaches you yet. There is a drum of cable in the hold. Tie the array to the ship.', done: g => joined(g, 'solar'), where: g => g.cabling?.from ? LANDER : findBuilding(g, 'solar'), progress: () => '' },
@@ -77,6 +83,7 @@ export const STEPS: Step[] = [
   make('bars', 'ironBar', 'Smelt iron bars', 'Open the foundry and melt iron. It keeps working while you mine.', 'Light it up. Iron takes a while to melt, so go and find copper while you wait. Look for the green stones, east of the ship.', g => g.s.made.ironBar >= 10, ['ironBar', 10]),
   build('habitat', 'Build living quarters', 'Four beds, one galley. Your suit is not a home.', 'Real iron, made on Veyra. Nobody has ever said that before. Next, somewhere to sleep.'),
   build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand cutter, build a workshop.'),
+  make('cutter', 'drill', 'Make a better cutter', 'Lithium is too hard for the hand cutter. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
   build('battery', 'Store some power', 'Make a power cell at the workshop, then build a battery bank and connect it.', 'Everything you run stops when the sun goes down. There is lithium west of you, in the pink stone. Make a cell and bank some daylight.'),
   build('hydro', 'Build the hydroponics hall', 'The oxygen plant can melt ice into water.', 'Your crew will need to eat, and we are not sending groceries. Build somewhere to grow things.'),
   make('organics', 'organics', 'Grow the first harvest', 'Start the growing racks. This one takes time, so keep the power on.', 'Seeds are in the hold, vacuum packed. Give them water and light, and then leave them alone.', g => g.s.made.organics >= 6, ['organics', 6]),
@@ -96,7 +103,7 @@ export const STEPS: Step[] = [
   build('depot', 'Build a vehicle depot', 'A flat floor, a hoist and a roof.', 'The good deposits are too far to walk. The depot template is in your files.'),
   make('rover', 'rover', 'Assemble the rover', 'Open the depot and start the assembly.', 'There’s a flat-packed rover in the hold. It has your name on it. Literally, the crew painted it.', g => !!g.s.upgrades.rover),
   make('arm', 'arm', 'Fit the drill arm', 'Titanium is too hard for hand tools. Fit the arm at the depot.', 'She drives! For a spaceport we need titanium, and that takes a proper drill.', g => !!g.s.upgrades.arm),
-  { id: 'titan', title: 'Mine titanium', text: 'Drive out to the black spires and mine from the cabin.', radio: 'Nearest titanium is well beyond the ridge line. Watch your charge, and be home by night if you can.', done: g => g.s.mined.titan >= 21, where: g => nearestDeposit(g, 'titan'), progress: g => `Titanium ${Math.min(21, g.s.mined.titan)}/21` },
+  { id: 'titan', title: 'Mine titanium', text: 'Scan from the rover to find the black spires, and mine them from the cabin.', radio: 'Nearest titanium is well beyond the ridge line. Watch your charge, and be home by night if you can.', done: g => g.s.mined.titan >= 21, where: g => deposit(g, 'titan'), progress: g => `Titanium ${Math.min(21, g.s.mined.titan)}/21` },
   { ...build('spaceport', 'Build the spaceport', 'Your crew needs somewhere to land. Melt the titanium into plate first.', 'That’s enough. Lay the port, Commander. It has to take the weight of a ship.'), done: g => !!landingSite(g) },
   build('comms', 'Build the communications hub', 'The last thing between you and company.', 'The port looks good from up here. I can’t wake them from this end, though. That call has to come from the surface.'),
   make('call', 'signal', 'Call the crew', 'Start the transmitter at the hub, and keep the power up until it gets through.', 'The mast is up. It draws more than anything you’ve built, so fill your batteries before you start.', g => g.s.called),

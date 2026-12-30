@@ -1,6 +1,7 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, GAIN, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
+import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
@@ -12,7 +13,7 @@ import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState } from './state.ts';
 import {
-  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, findBuilding, hasOre, landingSite,
+  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, digProblem, skillOf, findBuilding, hasOre, landingSite,
   me, pay, others, radiusOf, roverRange, rovers, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
@@ -43,6 +44,8 @@ export function tick(g: Game): void {
   park(g, TICK);
   movePort(g, TICK);
   for (const r of rovers(g.s)) if (r.charge < 1 && canCharge(g, r)) r.charge = min(1, r.charge + TICK * 0.07);
+  lookOut(g, TICK);
+  if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   mine(g, TICK);
   unload(g);
@@ -226,7 +229,13 @@ function mine(g: Game, d: number): void {
   g.mineTimer = 0;
   t.amount--;
   bag(g)[t.kind]++;
+  const skill = skillOf(s);
   s.mined[t.kind]++;
+  if (skillOf(s) > skill) {
+    const now = skillOf(s), opens = MINERALS.filter(k => DIG[k].skill === now).map(k => RES[k].name.toLowerCase());
+    toast(g, `Mining skill ${now}. You dig faster${opens.length ? `, and know how to work ${opens.join(' and ')}` : ''}.`, 6);
+    sound(g, 'online');
+  }
   g.events.push({ type: 'mined', deposit: t });
   sound(g, s.inRover ? 'mineRover' : 'mineHand');
   if (bagFull(g)) toast(g, 'Cargo full. Unload at the ship.');
@@ -249,7 +258,7 @@ function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
   g.regrowTimer = 0;
   const survey = max(1, ...g.s.buildings.filter(b => b.kind === 'comms' && isPowered(g, b)).map(b => GAIN.survey[levelOf(b) - 1]));
-  for (const n of g.deposits) if (n.mine === undefined && n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
+  for (const n of g.deposits) if (n.amount < n.full && n.mine === undefined && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
 }
 
 /* ---------- The base ---------- */
@@ -321,7 +330,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building, station: g.use.station }); return; }
-  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : g.target.mine !== undefined ? 'Too hard for this tool. Make the pulse cutter first.' : 'Too hard for hand tools. Use the rover drill arm.');
+  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : digProblem(g, g.target.kind) + '.');
 }
 
 /** The second button, or F: drive, get out, or cancel a building. */

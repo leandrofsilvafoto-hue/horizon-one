@@ -64,7 +64,7 @@ test('the deposits are where old saves expect them', () => {
   assert.equal(depositSpots.filter(d => d.mine === undefined).length, FINGERPRINT.all);
   assert.equal(first.reduce((n, d) => n + d.x * (d.id + 1) + d.z, 0).toFixed(3), FINGERPRINT.sum);
 });
-const FINGERPRINT = { count: 328, all: 395, sum: '-877212.880' };
+const FINGERPRINT = { count: 328, all: 411, sum: '-877212.880' };
 
 /** A quiet base at noon with the given buildings, wired to the ship unless told otherwise. */
 function base(kinds: (keyof typeof BLD)[], wired = true, more: Partial<State> = {}) {

@@ -1,7 +1,7 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, DIG, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, digProblem, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
@@ -16,7 +16,7 @@ import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, currentStep, goalOf, stepNumber } from './story.ts';
+import { STEPS, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
@@ -69,7 +69,7 @@ export function onScreen(at: Point, up: number): { x: number; y: number; ahead: 
 let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
 /** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
 function digging(g: Game, t: Deposit): { text: string; progress?: number } {
-  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : t.mine !== undefined ? 'Needs the pulse cutter' : 'Needs the rover drill arm' }; }
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : digProblem(g, t.kind) }; }
   const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
   if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
   if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
@@ -130,16 +130,20 @@ export function showHud(g: Game, d: number): void {
   const room = inside(g), below = mineAt(me(g));
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
-  MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
+  MINERALS.forEach((k, i) => {
+    const e = el('stores').children[i];
+    write(e.children[1], String(s.stores[k]));
+    if (DIG[k].tier === 4) show(e, s.mined[k] > 0); // the rare ones take up room only once you have some
+  });
 
   // The goal, with one thin bar for each thing it still needs.
-  const progress = step.progress(g), key = s.step + progress;
+  const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;
   if (key !== goalKey) {
     goalKey = key;
     const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
     write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
     write(text[1], step.title);
-    write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : ''));
+    write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : '') + (unknown ? ` No ${RES[unknown].name.toLowerCase()} found nearby. Use Scan to look for it.` : ''));
     text[3].innerHTML = needs.map(n => {
       const k = n && ITEMS.find(k => RES[k].name === n[1]);
       return n && `<div style="--mineral:${k ? LOOK.mineral[k] : 'var(--text)'};--share:${+n[2] / +n[3]}">${k ? symbol(k) : ''}<span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`;
@@ -182,6 +186,10 @@ export function showHud(g: Game, d: number): void {
   const facing = bearing();
   write(el('bearing').children[0], room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
+
+  const free = !g.cutscene && !g.placing && !g.cabling && !g.paving && !room;
+  show(el('scan'), free);
+  (el('scan') as HTMLButtonElement).disabled = !!g.pulse && g.pulse.t < TUNE.scan.rest;
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');

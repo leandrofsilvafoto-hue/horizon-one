@@ -5,6 +5,7 @@ import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { SIZE, groundAt } from './planet.ts';
 import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
+import { mineFound } from './finding.ts';
 import { goalOf } from './story.ts';
 import { look } from './view.ts';
 
@@ -111,9 +112,15 @@ export function drawRadar(g: Game): void {
     if (square) c.fillRect(x - size, y - size, size * 2, size * 2); else { c.beginPath(); c.arc(x, y, size, 0, 7); c.fill(); }
   };
   const small = range === 2 ? 0.75 : 1;
-  for (const n of g.deposits) if (hasOre(n)) dot(n, 5 * small, LOOK.mineral[n.kind]);
+  if (g.pulse && g.pulse.t < 1.6) { // the scan spreading out
+    const { t, x, z, reach } = g.pulse, k = t / 1.6;
+    c.globalAlpha = 1 - k * k; c.lineWidth = 5; c.strokeStyle = LOOK.accent;
+    c.beginPath(); c.arc((x - p.x) * scale, (z - p.z) * scale, reach * k * scale, 0, 7); c.stroke();
+    c.globalAlpha = 1; c.lineWidth = 2; c.strokeStyle = R.ring;
+  }
+  for (const n of g.deposits) if (hasOre(n) && g.found.has(n.id)) dot(n, 5 * small, LOOK.mineral[n.kind]);
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
-  for (const m of mines) arch(m, p, scale, 9 * small);
+  for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
