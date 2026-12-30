@@ -45,6 +45,7 @@ const PAGES: Record<BuildingKind, (g: Game, n: number, line: Grid) => string> = 
   depot: g => (g.s.rover ? meter('Rover charge', round(g.s.rover.charge * 100) + '%', g.s.rover.charge) : '') + fitted(g, 'depot'),
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
+  command: () => '', reactor: () => '',
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
 

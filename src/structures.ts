@@ -208,6 +208,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     const pane = prism(shell(vault(0.06), vault(0.03)), 10.8, 0, C.hull);
     return { ...model(p, [...d.decals, decal('@HELIX', 1.9, 0.5, [0, 3.85, 5.72], 0, 0, C.dark)], 0.9), door: d.leaf, glass: pane.shape };
   },
+  command: accent => buildingModel.habitat(accent), reactor: accent => buildingModel.oxygen(accent),
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];

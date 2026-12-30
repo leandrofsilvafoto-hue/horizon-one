@@ -7,7 +7,7 @@ export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'rack' | 'cell';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal';
 
@@ -60,6 +60,8 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   pad: { name: 'Landing pad', text: 'Cleared, lit and level. Room for one small ship.', cost: { ironBar: 12, titanBar: 6 }, time: 75, radius: 8, power: -0.5, height: 0, one: true, old: true },
   comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes a lot of stored power.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -1, work: 5, height: 14, one: true },
   spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
+  command: { name: 'Command center', text: 'The heart of the base. Feed it materials to improve the buildings around it.', cost: { ironBar: 12, glass: 6, circuit: 2 }, time: 90, radius: 6, power: -1, height: 9, one: true },
+  reactor: { name: 'Nuclear station', text: 'Steady power, day and night.', cost: { ironBar: 16, titanBar: 10, circuit: 6, powerCell: 4 }, time: 150, radius: 6, power: 30, height: 8 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
