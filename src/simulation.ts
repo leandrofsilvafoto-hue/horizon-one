@@ -1,6 +1,6 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, ITEMS, TUNE, UPG, ZERO, type BuildingKind, type Stock, type UpgradeId } from './data.ts';
-import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs, startJob, whyNot } from './jobs.ts';
+import { BLD, CORPS, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
 import { PLANS, blocksDoor, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
@@ -395,14 +395,6 @@ function connect(g: Game): void {
   g.cabling = null;
   sound(g, 'place');
   save(g);
-}
-
-/* ---------- Making ---------- */
-
-/** Start a piece of equipment at the nearest building that can make it. Returns false if none can. */
-export function craft(g: Game, id: UpgradeId): boolean {
-  const at = g.s.buildings.filter(b => b.kind === UPG[id].at && !whyNot(g, b, id)).sort((a, b) => distance(a, me(g)) - distance(b, me(g)))[0];
-  return !!at && !startJob(g, at.id, id);
 }
 
 export function finishLog(g: Game): void {
