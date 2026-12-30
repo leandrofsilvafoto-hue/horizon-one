@@ -16,9 +16,11 @@ const state = page => page.evaluate(() => { const g = window.horizon.game; retur
 
 /** A fresh device: its own web server and its own browser storage. */
 async function device() {
-  const server = { newer: false };
-  const files = createServer((q, r) => {
+  const server = { newer: false, pictures: Promise.resolve(), broken: false };
+  const files = createServer(async (q, r) => {
     const path = q.url.split('?')[0].replace(/^\/game\//, '');
+    if (path.endsWith('.jpg')) await server.pictures;
+    if (server.broken && path.endsWith('.js')) { r.statusCode = 404; return r.end(); }
     try { r.setHeader('content-type', types[extname(path || 'index.html')] ?? 'text/plain'); const body = readFileSync(join('dist', path || 'index.html')); r.end(path === 'sw.js' && server.newer ? body + '// newer' : body); } catch { r.statusCode = 404; r.end(); }
   });
   await new Promise(ok => files.listen(0, ok));
@@ -306,6 +308,37 @@ async function updating() {
   files.close();
 }
 
+async function slowStart() {
+  // The menu must not wait for the pictures of the ground, which take most of a minute on a slow connection.
+  const { files, url, server } = await device(), errors = [];
+  let arrive;
+  server.pictures = new Promise(ok => { arrive = ok; });
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: +(process.env.SHARP ?? 0.4) });
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url, { waitUntil: 'commit' });
+  await page.waitForSelector('#choices button', { timeout: 30000 });
+  await page.waitForFunction(() => /finer detail/.test(document.querySelector('#appState').textContent));
+  await page.waitForTimeout(1500);
+  await shot(page, '21-slow-before');
+  arrive();
+  await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await shot(page, '22-slow-after');
+  assert.deepEqual(errors, []);
+
+  // When the game itself cannot be fetched, say so.
+  server.broken = true;
+  const other = await browser.newContext(), lost = await other.newPage();
+  await lost.goto(url);
+  await lost.waitForSelector('#appState button');
+  assert.match(await lost.textContent('#appState'), /could not start/);
+  await shot(lost, '23-could-not-start');
+  await browser.close();
+  files.close();
+}
+
 async function roadsAndLevels() {
   const { files, open, errors } = await device();
   const { context, page } = await open();
@@ -378,6 +411,6 @@ async function roadsAndLevels() {
 }
 
 // The parts do not depend on each other, so they run side by side.
-const parts = { newGame, savesAndOffline, otherScreens, updating, roadsAndLevels };
+const parts = { newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

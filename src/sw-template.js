@@ -4,10 +4,11 @@ const FILES = __FILES__;
 const PREFIX = 'horizon-one-';
 const CACHE = PREFIX + VERSION;
 
+// The names in assets change with their contents, so a copy the browser already has is the right one and need not be fetched twice.
 async function store() {
   const cache = await caches.open(CACHE);
   await Promise.all(FILES.map(async file => {
-    const answer = await fetch(file, { cache: 'reload' });
+    const answer = await fetch(file, { cache: file.startsWith('./assets/') ? 'default' : 'reload' });
     if (!answer.ok) throw new Error('Could not fetch ' + file);
     // Safari refuses to open a page from a stored answer that was redirected, so store a clean copy.
     await cache.put(file, answer.redirected ? new Response(await answer.blob(), { headers: answer.headers }) : answer);
