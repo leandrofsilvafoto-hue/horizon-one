@@ -125,7 +125,7 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   if (o === ship) rampOut = at.ramp;
   const shine = at.lift * at.boosters * smooth(38, 3, at.height);
   glare.visible = shine > 0.01;
-  glare.material.opacity = shine;
+  glare.material.opacity = o === ship ? shine : shine * 0.3; // a black deck shows it much more than dust does
   glare.scale.setScalar(22 + at.height * 0.9);
   glare.position.set(x - sin(heading) * 3, ground + 0.12, z - cos(heading) * 3);
   if (!d || at.height > 26 || at.lift < 0.05) return;
