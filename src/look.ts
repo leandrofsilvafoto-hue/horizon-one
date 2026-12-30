@@ -60,7 +60,7 @@ export const LOOK = {
   film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
 
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
-  path: { floor: '#8d959c', track: '#4d545b', lamp: '#ffd9a0' },
+  road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
   rock: '#6a727b',
   // [stone, stone, crystal, bright crystal]
   deposit: {

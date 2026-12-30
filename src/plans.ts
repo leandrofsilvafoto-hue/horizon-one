@@ -25,7 +25,7 @@ export const WALL = 0.28;
 export const PLANS: Partial<Record<BuildingKind, Plan>> = {
   workshop: {
     floor: 0.3, room: [-3.35, 3.35, -2.5, 2.5], high: 3, door: { x: 1.7, z: 2.64, wide: 2, high: 2.5 },
-    solid: [[-3.35, -0.6, -2.5, -1.55], [-3.35, -2.45, -1.55, 0.9], [0.5, 3.35, -2.5, -1.8], [-2.9, -1.3, 1.65, 2.5]],
+    solid: [[-3.35, -0.6, -2.5, -1.55], [-3.35, -2.45, -1.55, 0.9], [0.5, 3.35, -2.5, -1.8], [-3.35, -1.3, 1.65, 2.5], [-3.35, -2.45, 0.9, 1.65]],
     stations: [{ id: 'bench', name: 'Workbench', x: -1.6, z: -0.95 }, { id: 'locker', name: 'Lockers', x: 1.9, z: -1.2 }, { id: 'chest', name: 'Storage chest', x: -2.05, z: 1.1 }],
   },
   depot: {

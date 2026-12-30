@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TUNE, type BuildingKind } from '../src/data.ts';
+import { BLD, BUILDINGS, ITEMS, TUNE, type BuildingKind } from '../src/data.ts';
 import { chestOf, moveItem } from '../src/chests.ts';
-import { distance } from '../src/maths.ts';
-import { inside, landingSite, makeGame, stateToSave } from '../src/game.ts';
+import { angleBetween, distance, type Point } from '../src/maths.ts';
+import { inside, landingSite, makeGame, stateToSave, type Game } from '../src/game.ts';
 import { PLANS, fromPlan } from '../src/plans.ts';
 import { FLIGHT, callShip, portShip } from '../src/port.ts';
-import { newState, readSave, type State } from '../src/state.ts';
+import { hasRoad, roadBefore, roadPoint, roadProblem, takeRoad } from '../src/roads.ts';
+import { aimRoad, pressAction, pressSecond, rotatePlacing, startPlacing, startRoad, tick, undoRoad } from '../src/simulation.ts';
+import { newBuilding, newState, readSave, type State } from '../src/state.ts';
 import { Bot } from './bot.ts';
 
 /** A big base from before buildings had rooms and doors. */
@@ -118,4 +120,80 @@ test('a ship takes off from the spaceport and lands on it again', () => {
   bot.wait(FLIGHT + 1);
   assert.equal(portShip(g)?.t, 0, 'and back down');
   assert.equal(landingSite(g)?.kind, 'spaceport');
+});
+
+/* ---------- Roads ---------- */
+
+const field = (kinds: BuildingKind[] = []) => {
+  const g = makeGame({ ...newState('helix'), savedAt: 1 });
+  g.deposits.forEach(d => { d.amount = 0; });
+  for (const k of ITEMS) g.s.stores[k] = 500;
+  kinds.forEach(k => g.s.buildings.push(newBuilding(g.s.nextId++, k, 60, 0, 0, 1)));
+  return g;
+};
+const lay = (g: Game, from: Point, ...to: Point[]) => {
+  startRoad(g);
+  aimRoad(g, from);
+  pressAction(g);
+  for (const p of to) { aimRoad(g, p); assert.equal(g.paving!.problem, ''); pressAction(g); }
+};
+
+test('a road is laid piece by piece, and each piece carries on smoothly from the last', () => {
+  const g = field();
+  lay(g, { x: 0, z: 13 }, { x: 0, z: 30 }, { x: 14, z: 44 }, { x: 34, z: 44 });
+  assert.equal(g.s.roads.length, 3);
+  g.s.roads.forEach((r, i, all) => { if (i) assert.ok(Math.abs(angleBetween(roadPoint(all[i - 1], 1).dir, roadPoint(r, 0).dir)) < 0.01, 'no kink'); });
+  assert.equal(undoRoad(g), '');
+  assert.equal(g.s.roads.length, 2);
+  aimRoad(g, { x: 14.5, z: 41 });
+  assert.notEqual(g.paving!.problem, '', 'no turning on the spot');
+  pressSecond(g);
+  startRoad(g);
+  aimRoad(g, { x: 100, z: 100 });
+  assert.equal(g.paving!.problem, 'Start at the ship or at a road');
+  assert.deepEqual(readSave(stateToSave(g)).roads, g.s.roads);
+});
+
+test('every building needs a road, and turns its front to it', () => {
+  for (const kind of BUILDINGS.filter(k => !BLD[k].old)) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
+    const g = field();
+    g.s.x = x * 40; g.s.z = z * 40; g.s.heading = Math.atan2(x, z) + Math.PI / 2;
+    startPlacing(g, kind);
+    assert.equal(g.placing!.problem, 'Lay a road first');
+    lay(g, { x: x * 13, z: z * 13 }, { x: x * 40, z: z * 40 }, { x: x * 66, z: z * 66 });
+    pressSecond(g);
+    startPlacing(g, kind);
+    for (let i = 0; i < 2; i++) {
+      const p = g.placing!, way = roadBefore(g.s.roads, p);
+      if (p.problem === 'Too steep here') break;
+      assert.equal(p.problem, '', kind);
+      assert.ok(way && distance(way.from, way.to) < 2.5, `${kind} faces the road`);
+      const was = { x: p.x, z: p.z };
+      rotatePlacing(g);
+      tick(g);
+      assert.ok(distance(was, g.placing!) > 5, 'the other side');
+    }
+  }
+});
+
+test('a road goes round buildings, and stays while one stands on it', () => {
+  const g = field(['workshop']), b = g.s.buildings[0];
+  assert.equal(roadProblem(g, { id: 0, a: { x: 11.5, z: 0 }, b: { x: 55, z: 0 }, c: { x: 33, z: 0 } }), 'A building is in the way');
+  lay(g, { x: 0, z: 13 }, { x: 24, z: 30 });
+  pressSecond(g);
+  g.s.x = 20; g.s.z = 28; g.s.heading = 0;
+  startPlacing(g, 'solar');
+  pressAction(g);
+  assert.equal(g.s.buildings.length, 2);
+  assert.notEqual(takeRoad(g, g.s.roads[0].id), '');
+  g.s.buildings = [b];
+  assert.equal(takeRoad(g, g.s.roads[0].id), '');
+  assert.equal(g.s.roads.length, 0);
+});
+
+test('an old base gets roads, and its buildings turn to face them', () => {
+  const s = old();
+  assert.ok(s.roads.length > 0);
+  const facing = s.buildings.filter(b => hasRoad(s.roads, b)).length;
+  assert.ok(facing >= s.buildings.length * 0.9, `${facing} of ${s.buildings.length} face a road`);
 });

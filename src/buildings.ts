@@ -6,7 +6,6 @@ import { doorOpen } from './inside.ts';
 import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
 import { buildingModel, decalMaterial, glassMaterial, type Door } from './models.ts';
-import { showPaths } from './paths.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
@@ -46,7 +45,6 @@ export function resetBuildings(): void {
   batches = new Map();
   liftRoof(null);
   showPools([], []);
-  showPaths([]);
   shown = plotted = '';
 }
 
@@ -71,8 +69,7 @@ export function showBuildings(all: Building[], inside: Building | null = null): 
   shown = key;
   const plot = all.length + ':' + all.reduce((n, b) => n + b.built, 0), grown = plot !== plotted;
   plotted = plot;
-  if (grown) { showPaths(all);
-  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
+  if (grown) {  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
     all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' }))); }
   for (const kind of BUILDINGS) {
     const list = all.filter(b => b.kind === kind);
