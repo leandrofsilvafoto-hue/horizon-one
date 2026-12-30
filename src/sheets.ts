@@ -56,12 +56,19 @@ export function openUpgrades(g: Game, at: 'workshop' | 'depot', make: (id: Upgra
   openSheet(BLD[at].name, `<div class="cards">${cards.join('')}</div>`, id => make(id as UpgradeId));
 }
 
-export function openMenu(settings: Settings, tap: (id: string) => void): void {
-  openSheet('Paused', story(
+const HOW_TO = [
     '<b>Move</b> with your left thumb. <b>Look</b> by dragging on the right, and pinch to zoom.',
     'Keyboard: WASD to move, E to act, F to drive, B to build, R to rotate. Controller: left stick moves, right stick looks, A acts, B drives, Y builds.',
     'Watch your oxygen. The ship, an oxygen plant and the rover cabin all keep you breathing. Progress saves by itself.',
-  ) + row(button('go', 'Keep playing', true), button('sound', settings.muted ? 'Turn sound on' : 'Turn sound off'), button('fps', settings.showFps ? 'Hide frame rate' : 'Show frame rate'), button('quit', 'Save and quit to title')), tap);
+];
+export function openMenu(settings: Settings, tap: (id: string) => void): void {
+  openSheet('Paused', story(...HOW_TO) + row(button('go', 'Keep playing', true), button('sound', settings.muted ? 'Turn sound on' : 'Turn sound off'), button('fps', settings.showFps ? 'Hide frame rate' : 'Show frame rate'), button('quit', 'Save and quit to title')), tap);
+}
+
+const toggle = (id: string, name: string, text: string, on: boolean) => `<button class="toggle" data-id="${id}" role="switch" aria-checked="${on}"><span><b>${name}</b>${text}</span><i></i></button>`;
+export function openSettings(settings: Settings, tap: (id: string) => void): void {
+  openSheet('Settings', toggle('sound', 'Sound', 'Tools, engines and alerts', !settings.muted) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', settings.showFps)
+    + '<h3>How to play</h3>' + story(...HOW_TO) + '<h3>Thanks to</h3>' + story('Poly Haven for the scanned moon ground and rocks, Quaternius for hull details, Tabler for icons, and the makers of Michroma, Geist and Three.js.'), tap);
 }
 
 export function openLog(finish: () => void): void {

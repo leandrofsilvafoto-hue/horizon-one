@@ -33,8 +33,18 @@ export function resetActors(corp: CorpId): void {
   ship.position.y = groundAt(0, 0);
   man = makeMan(accent);
   scene.add(ship, man.group);
-  man.group.position.set(4.5, groundAt(4.5, 8), 8);
-  man.group.rotation.y = 0.5;
+}
+
+/** The hill the commander stands on behind the main menu. It looks over the lander to the giant. */
+export const HILL = { x: 62, z: 120 };
+export function poseForTitle(cover: boolean): void {
+  const x = cover ? HILL.x : 4.5, z = cover ? HILL.z : 8;
+  man.group.position.set(x, groundAt(x, z), z);
+  man.group.rotation.y = cover ? atan2(-HILL.x, -HILL.z) - 0.25 : 0.5;
+  man.arms[0].rotation.x = cover ? 0.1 : 0;
+  man.arms[1].rotation.x = cover ? -0.12 : 0;
+  man.legs[0].rotation.x = cover ? -0.1 : 0;
+  man.legs[1].rotation.x = cover ? 0.1 : 0;
 }
 
 /** What the camera should follow. */

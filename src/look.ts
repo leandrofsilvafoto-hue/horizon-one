@@ -37,6 +37,7 @@ export const LOOK = {
     cutter: '#ff8a5c',
     visor: '#2a2f36',
     suit: '#14171a',
+    cloth: '#b9bec1',
     tyre: '#121518',
     drill: '#d7a23a',
     solarCell: '#10233f',
@@ -65,7 +66,7 @@ export const LOOK = {
   sky: { day: ['#050b18', '#33475c'], dusk: ['#060a17', '#4d4350'], night: ['#02040b', '#0d2140'] },
   fogShade: 0.6, // distant ground is darker than the sky behind it, so ridges stand out
   fog: { near: 60, far: 560 },
-  nebula: { cool: '#1f56a8', warm: '#3c4a86', strengthNight: 1, strengthDay: 0.45 },
+  nebula: { cool: '#175488', warm: '#26486e', strengthNight: 1, strengthDay: 0.45 },
   giant: { light: '#b4c3cd', dark: '#24405e', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
 
   light: {
@@ -84,6 +85,8 @@ export const LOOK = {
     pool: '#ffb765',
     shadowMap: 2048,
   },
+  // The cover behind the main menu: night, with a star rising behind the giant.
+  cover: { sky: ['#01040a', '#1b4f74'], star: '#cfe6ff', key: '#bfdcff', keyStrength: 5.5, fill: 0.9, gas: 1.15 },
   // The finished picture. glow: how much lights bleed into the dark. grain also hides banding in the dark sky.
   picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.022 },
 

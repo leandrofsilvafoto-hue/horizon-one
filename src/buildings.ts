@@ -36,6 +36,7 @@ function dropBatch(b: Batch): void { for (const m of b.meshes) { scene.remove(m)
 export function resetBuildings(newAccent: string): void {
   batches.forEach(dropBatch);
   batches = new Map();
+  showPools([], []);
   accent = newAccent;
   shown = '';
 }
