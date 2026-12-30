@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="background:#05070a;--page:#05070a;--text:#e8eef1;--muted:#9babb5;--shade:#05070a;--action:#ff5630">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -13,6 +13,23 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" type="image/png" href="./icon-192.png">
+<script>
+// Says what is going on until the game itself is running, so a slow connection or a fault never looks like a dead black screen.
+(function () {
+  var say = function (text) { var p = document.getElementById('appState'); if (p && !window.horizon) p.textContent = text; };
+  var slow = setTimeout(function () { say('Still loading. The connection is slow, so this can take a minute.'); }, 8000);
+  window.stuck = function () {
+    clearTimeout(slow);
+    if (window.horizon) return;
+    say(document.createElement('canvas').getContext('webgl2') ? 'The game could not start. Check your connection and ' : 'This browser cannot draw 3D right now. Turn on graphics acceleration in its settings, or use another browser, and ');
+    var b = document.createElement('button');
+    b.textContent = 'try again';
+    b.onclick = function () { location.reload(); };
+    document.getElementById('appState').append(b);
+  };
+  window.addEventListener('error', function (e) { if (e.message || e.target.tagName === 'SCRIPT') window.stuck(); }, true);
+})();
+</script>
 </head>
 <body>
 <canvas id="view" aria-label="Game view"></canvas>
@@ -24,7 +41,7 @@
   <div>
     <div id="choices"></div>
     <div class="row" id="titleButtons"></div>
-    <p id="appState" role="status"></p>
+    <p id="appState" role="status">Loading the game...</p>
   </div>
   <div id="maker"></div>
 </main>

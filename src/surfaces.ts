@@ -60,17 +60,26 @@ function rockPattern(): T.Texture {
 /* Scanned moon ground and rocks, and hull panels. Where each came from is in CREDITS.md.
    ground and hull files: slope in red and green, shade in blue. */
 const loader = new T.TextureLoader(), loading: Promise<unknown>[] = [];
+let arrived = 0;
 function image(address: string): T.Texture {
-  const texture = finish(new T.Texture());
-  texture.needsUpdate = false;
-  loading.push(loader.loadAsync(address).then(t => { texture.image = t.image; texture.needsUpdate = true; }));
+  const texture = finish(new T.Texture(plain()));
+  loading.push(loader.loadAsync(address).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
   return texture;
+}
+/** One flat, medium grey point, used until the real picture is here. */
+function plain(): HTMLCanvasElement {
+  const sheet = document.createElement('canvas'), c = sheet.getContext('2d')!;
+  sheet.width = sheet.height = 1;
+  c.fillStyle = 'rgb(128 128 128)';
+  c.fillRect(0, 0, 1, 1);
+  return sheet;
 }
 export const rock = { value: rockPattern() }, plates = { value: image(hullSheet) }, groundWide = { value: image(wideSheet) }, groundClose = { value: image(closeSheet) }, groundSlabs = { value: image(slabSheet) }, crag = { value: image(cragSheet) };
 /** The wide ground scan, for other shaders. */
 export const groundScan = groundWide;
-/** Resolves when every image is in memory. A missing image only costs detail, so the game starts anyway. */
+/** Resolves when every image is in memory, or could not be fetched. They are megabytes, so nothing may wait long for this: until then the ground is plain. */
 export const surfacesReady = Promise.allSettled(loading);
+export const surfacesLeft = () => loading.length - arrived;
 
 /* ---------- Materials ---------- */
 /** Ground: vertex colour, with scanned moon ground laid over it at three sizes so the repeats never line up. */
