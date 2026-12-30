@@ -2,7 +2,7 @@
 import { ITEMS, type BuildingKind, type Cost } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
-import { FOOT, blocksDoor, planOf, toPlan } from './plans.ts';
+import { FOOT, planOf, toPlan } from './plans.ts';
 import { canAfford, hasOre, pay, type Game } from './game.ts';
 import { levelOf, type Building } from './state.ts';
 
@@ -100,6 +100,14 @@ export const toFoot = (b: Point & { angle: number; kind: BuildingKind }, p: Poin
 export const bareGround = (buildings: Building[], roads: Road[], p: Point): boolean => !nearestRoad(roads, p, ROAD.half) && !buildings.some(b => abs(b.x - p.x) < 25 && toFoot(b, p) < 0.3);
 const joins = (roads: Road[], p: Point) => abs(hypot(p.x, p.z) - ROAD.ship) < 0.6 || !!nearestRoad(roads, p, 0.6);
 
+/** The pieces you can drive to from the ship. */
+export function connected(roads: Road[]): Set<Road> {
+  const found = new Set(roads.filter(r => [r.a, r.b].some(p => abs(hypot(p.x, p.z) - ROAD.ship) < 0.6))), touch = (a: Road, b: Road) => [a.a, a.b].some(p => nearestRoad([b], p, 0.6)) || [b.a, b.b].some(p => nearestRoad([a], p, 0.6));
+  const rest = new Set(roads.filter(r => !found.has(r)));
+  for (const r of found) for (const o of rest) if (touch(r, o)) { found.add(o); rest.delete(o); }
+  return found;
+}
+
 /** Free for now. */
 export const roadCost = (_: Road): Cost => ({});
 
@@ -135,6 +143,7 @@ export function takeRoad(g: Game, id: number): string {
   if (!r) return 'There is no road here';
   const rest = g.s.roads.filter(o => o !== r);
   if (g.s.buildings.some(b => hasRoad(g.s.roads, b) && !hasRoad(rest, b))) return 'A building needs this road';
+  if (connected(rest).size < connected(g.s.roads).size - 1) return 'Another road starts from this one';
   g.s.roads = rest;
   const cost = roadCost(r);
   for (const k of ITEMS) g.s.stores[k] += cost[k] ?? 0;
@@ -191,46 +200,4 @@ export function roomToGrow(g: Game, b: Building): string {
   if (g.s.roads.some(r => distance(r.c, b) < 70 && roadSpots(r).some(p => inside(p, ROAD.half)))) return 'A road is too close to its side';
   if (g.deposits.some(d => hasOre(d) && inside(d, 1.4))) return 'A mineral deposit is in the way';
   return '';
-}
-
-/* ---------- Bases from before there were roads ---------- */
-
-/** Lay roads through an old base, as far as they fit, and turn its buildings to face them. Changes the angles. */
-export function roadsForOld(buildings: { kind: BuildingKind; x: number; z: number; angle: number }[], firstId: number, rocks: Point[]): Road[] {
-  const roads: Road[] = [], front = (b: typeof buildings[number]) => FOOT[b.kind].front + ROAD.half;
-  if (!buildings.length) return roads;
-  const waiting = new Set(buildings), ends: (Spot & { joined?: true })[] = Array.from({ length: 24 }, (_, i) => ({ joined: true as const, x: sin(i * PI / 12) * ROAD.ship, z: cos(i * PI / 12) * ROAD.ship, dir: i * PI / 12 }));
-  // An old base can be packed tight around the ship, so a road may also start beside any building.
-  if (buildings.length < 80) for (const b of buildings) for (let i = 0; i < 8; i++) for (const k of [1, -1]) {
-    const w = i * PI / 4, out = front(b) + 1, p = { x: b.x + sin(w) * out, z: b.z + cos(w) * out };
-    if (buildings.every(o => distance(o, p) > front(o) + 0.3)) ends.push({ ...p, dir: w + k * PI / 2 });
-  }
-  const clear = (r: Road) => tightest(r) >= ROAD.tightest && roadSpots(r).every(p => hypot(p.x, p.z) >= ROAD.ship - 0.5 && hypot(p.x, p.z) < 300 && buildings.every(b => distance(b, p) > front(b) + 0.3) && rocks.every(d => distance(d, p) > ROAD.half + 1));
-  const served = (r: Road) => { const s = roadSpots(r); return [...waiting].filter(b => s.some(p => distance(b, p) < front(b) + 7)); };
-  for (let round = 0; round < 40 && waiting.size; round++) {
-    let best: { r: Road; end: Spot; score: number } | null = null;
-    const gap = min(...[...waiting].map(w => (nearestRoad(roads, w)?.far ?? Infinity) - front(w)));
-    for (const e of ends) for (const bend of [0, 0.3, -0.3, 0.7, -0.7]) for (const long of [12, 22, 34]) {
-      const c = { x: e.x + sin(e.dir) * long / 2, z: e.z + cos(e.dir) * long / 2 }, b = { x: c.x + sin(e.dir + bend) * long / 2, z: c.z + cos(e.dir + bend) * long / 2 }, r: Road = { id: 0, a: { x: e.x, z: e.z }, b, c };
-      // Mostly how many buildings it reaches, then how much closer it gets to the next one.
-      const near = min(...[...waiting].map(w => distance(w, b) - front(w))), was = min(...[...waiting].map(w => distance(w, e) - front(w)));
-      const doors = served(r).length;
-      if (!doors && (!e.joined || near > gap - 6)) continue;
-      const score = doors * 30 + (was - near) - long * 0.4 + (e.joined ? 12 : 0);
-      if ((best && score <= best.score) || !clear(r)) continue;
-      best = { r, end: { ...b, dir: e.dir + bend }, score };
-    }
-    if (!best) break;
-    best.r.id = firstId + roads.length;
-    roads.push(best.r);
-    served(best.r).forEach(b => waiting.delete(b));
-    ends.push({ ...best.end, joined: true }, ...[0.5, 1].flatMap(t => [PI / 2, -PI / 2].map(k => { const p = roadPoint(best!.r, t); return { x: p.x, z: p.z, dir: p.dir + k, joined: true as const }; })));
-  }
-  for (const b of buildings) {
-    const n = nearestRoad(roads, b, front(b) + 9);
-    if (!n) continue;
-    const angle = atan2(n.x - b.x, n.z - b.z), turned = { ...b, angle };
-    if (!buildings.some(o => o !== b && blocksDoor(turned, o, FOOT[o.kind].front * 0.9))) b.angle = angle;
-  }
-  return roads;
 }

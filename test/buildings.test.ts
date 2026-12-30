@@ -6,7 +6,7 @@ import { angleBetween, distance, type Point } from '../src/maths.ts';
 import { inside, landingSite, makeGame, stateToSave, type Game } from '../src/game.ts';
 import { PLANS, bayOf, fromPlan, planOf } from '../src/plans.ts';
 import { FLIGHT, callShip, portShip } from '../src/port.ts';
-import { hasRoad, roadBefore, roadPoint, roadProblem, roomToGrow, takeRoad } from '../src/roads.ts';
+import { ROAD, connected, footsMeet, hasRoad, roadBefore, roadPoint, roadProblem, roadSpots, roomToGrow, takeRoad, toFoot } from '../src/roads.ts';
 import { aimRoad, pressAction, pressSecond, rotatePlacing, startPlacing, startRoad, tick, undoRoad } from '../src/simulation.ts';
 import { newBuilding, newState, readSave, type State } from '../src/state.ts';
 import { Bot } from './bot.ts';
@@ -192,11 +192,32 @@ test('a road goes round buildings, and stays while one stands on it', () => {
   assert.equal(g.s.roads.length, 0);
 });
 
-test('an old base gets roads, and its buildings turn to face them', () => {
+test('an old base is laid out along roads that all lead to the ship', () => {
+  const check = (s: State, name: string) => {
+    assert.ok(s.roads.length > 0);
+    assert.equal(connected(s.roads).size, s.roads.length, name + ': every road reaches the ship');
+    assert.deepEqual(s.buildings.filter(b => !hasRoad(s.roads, b)).map(b => b.kind), [], name + ': without a road');
+    for (const [i, b] of s.buildings.entries()) {
+      for (const o of s.buildings.slice(i + 1)) assert.ok(!footsMeet(b, o, 0), `${name}: ${b.kind} and ${o.kind} overlap`);
+      assert.ok(s.roads.every(r => roadSpots(r).every(p => toFoot(b, p) > ROAD.half)), `${name}: ${b.kind} on a road`);
+      assert.ok(!s.rover || toFoot(b, s.rover) > 1, `${name}: the rover is in the ${b.kind}`);
+    }
+  };
   const s = old();
-  assert.ok(s.roads.length > 0);
-  const facing = s.buildings.filter(b => hasRoad(s.roads, b)).length;
-  assert.ok(facing >= s.buildings.length * 0.9, `${facing} of ${s.buildings.length} face a road`);
+  check(s, 'old');
+  // The first bases with roads had loose pieces. One of those is laid out again, and a sound one is left alone.
+  const loose = { ...structuredClone(s), version: 4, roads: s.roads.filter((_, i) => i % 3 === 0) };
+  check(readSave(loose), 'loose');
+  assert.deepEqual(readSave({ ...structuredClone(s), version: 4 }), s);
+});
+
+test('a road that others start from cannot be taken up', () => {
+  const g = field();
+  lay(g, { x: 0, z: 13 }, { x: 0, z: 34 }, { x: 10, z: 60 });
+  pressSecond(g);
+  assert.equal(takeRoad(g, g.s.roads[0].id), 'Another road starts from this one');
+  assert.equal(takeRoad(g, g.s.roads[1].id), '');
+  assert.equal(takeRoad(g, g.s.roads[0].id), '');
 });
 
 test('you can work at every place in every level of every room', () => {
