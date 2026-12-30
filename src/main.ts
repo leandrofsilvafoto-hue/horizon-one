@@ -38,7 +38,7 @@ import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
-import { surfacesReady } from './surfaces.ts';
+import { surfacesLeft, surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
@@ -236,9 +236,13 @@ function leave(): void {
   if (game && !sheetOpen()) menu();
 }
 
+/** Wait for something, but not for ever. */
+const soon = (what: Promise<unknown>, most: number) => Promise.race([what, new Promise(ok => setTimeout(ok, most))]);
+
 async function boot(): Promise<void> {
   applyPageColours();
-  const [canSave] = await Promise.all([openSaves(), document.fonts.load('40px Michroma', '01').catch(() => {}), surfacesReady]);
+  const [canSave] = await Promise.all([openSaves(), soon(document.fonts.load('40px Michroma', '01').catch(() => {}), 4000), soon(surfacesReady, 1500)]);
+  const early = surfacesLeft() > 0; // a slow connection: open the menu now, and let the ground sharpen when its pictures arrive
   settings = await readSettings();
   applySettings();
   drawThumbs();
@@ -256,7 +260,14 @@ async function boot(): Promise<void> {
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
-  void setUpOffline(canSave);
   Object.assign(window, { horizon: { get game() { return game; }, get fps() { return fps; }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
+  if (early) {
+    el('appState').textContent = 'Loading the finer detail of the ground. You can start playing.';
+    await surfacesReady;
+    el('appState').textContent = '';
+    drawThumbs(); // again, now with the real hull
+    fitScreen();
+  }
+  await setUpOffline(canSave); // last, because storing every file would slow the pictures down
 }
-void boot();
+boot().catch(e => { console.error(e); (window as { stuck?: () => void }).stuck?.(); });
