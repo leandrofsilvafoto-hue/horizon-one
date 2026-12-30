@@ -1,7 +1,7 @@
 // Power: which buildings share cables, how much each group makes, uses and stores. No drawing here.
-import { BLD, TUNE } from './data.ts';
+import { BLD, GAIN, TUNE } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
-import { SHIP, type Building, type Cable, type State } from './state.ts';
+import { SHIP, levelOf, type Building, type Cable, type State } from './state.ts';
 import type { Game } from './game.ts';
 
 /**
@@ -41,6 +41,12 @@ export function findGroups(buildings: Building[], cables: Cable[]): number[][] {
   return groups;
 }
 
+/** Power a finished building makes. sun: 0 to 1. */
+export const makes = (b: Building, sun: number) => Math.max(0, BLD[b.kind].power) * (b.kind === 'solar' ? sun * GAIN.solar[levelOf(b) - 1] : b.kind === 'reactor' ? GAIN.reactor[levelOf(b) - 1] : 1);
+/** Power it uses right now, or would use if there were enough. */
+export const uses = (b: Building, busy: boolean) => b.built < 1 ? 0 : (Math.max(0, -BLD[b.kind].power) + (busy ? BLD[b.kind].work ?? 0 : 0)) * GAIN.upkeep[levelOf(b) - 1];
+/** What one battery bank holds. */
+export const bankSize = (b: Building) => TUNE.batteryPower * GAIN.battery[levelOf(b) - 1];
 /** Make, use and store power for one step. sun: 0 to 1. working: this building has a job that wants power. */
 export function runPower(g: Game, d: number, sun: number, working: (b: Building) => boolean): void {
   const s = g.s, key = s.cables.map(c => c.a + '-' + c.b).join() + ':' + s.buildings.length;
@@ -58,11 +64,12 @@ export function runPower(g: Game, d: number, sun: number, working: (b: Building)
     const parts = grid.ids.map(id => byId.get(id)).filter(b => !!b && b.built >= 1) as Building[], ship = grid.ids.includes(SHIP), banks = parts.filter(b => b.kind === 'battery');
     let made = ship ? TUNE.shipMakes : 0, idle = 0, work = 0;
     for (const b of parts) {
-      const info = BLD[b.kind];
-      if (info.power > 0) made += info.power * (b.kind === 'solar' ? sun : 1); else idle -= info.power;
-      if (working(b)) work += info.work ?? 0;
+      const quiet = uses(b, false);
+      made += makes(b, sun);
+      idle += quiet;
+      if (working(b)) work += uses(b, true) - quiet;
     }
-    grid.size = (ship ? TUNE.basePower : 0) + banks.length * TUNE.batteryPower;
+    grid.size = (ship ? TUNE.basePower : 0) + banks.reduce((n, b) => n + bankSize(b), 0);
     grid.stored = (ship ? s.power : 0) + banks.reduce((n, b) => n + b.charge, 0);
     // Machines stop first, so the air lasts longer. A dead group needs a little charge before it starts again.
     if (made >= idle + work || grid.stored >= TUNE.powerRestart) grid.level = 0;
@@ -71,8 +78,20 @@ export function runPower(g: Game, d: number, sun: number, working: (b: Building)
     const share = grid.size ? clamp(grid.stored + grid.net * d * TUNE.powerRate, 0, grid.size) / grid.size : 0;
     grid.stored = share * grid.size;
     if (ship) s.power = share * TUNE.basePower;
-    for (const b of banks) b.charge = share * TUNE.batteryPower;
+    for (const b of banks) b.charge = share * bankSize(b);
   }
+}
+
+/** Who makes and uses the power on a line right now, the largest first. amount: made (+) or used (-) by all of that kind together. */
+export function powerList(g: Game, id: number, sun: number): { name: string; count: number; amount: number }[] {
+  const grid = gridOf(g, id), list = new Map<string, { name: string; count: number; amount: number }>();
+  const add = (name: string, amount: number) => { const e = list.get(name) ?? { name, count: 0, amount: 0 }; e.count++; e.amount += amount; list.set(name, e); };
+  if (grid.ids.includes(SHIP)) add('Ship', TUNE.shipMakes);
+  for (const b of g.s.buildings) {
+    if (b.built < 1 || b.kind === 'battery' || !grid.ids.includes(b.id)) continue;
+    add(BLD[b.kind].name, BLD[b.kind].power > 0 ? makes(b, sun) : grid.level === 2 ? 0 : -uses(b, grid.level === 0 && b.jobs.some(j => j.paid)));
+  }
+  return [...list.values()].sort((a, b) => Math.sign(b.amount) - Math.sign(a.amount) || Math.abs(b.amount) - Math.abs(a.amount));
 }
 
 const NONE: Grid = { ids: [], stored: 0, size: 0, net: 0, level: 0 };

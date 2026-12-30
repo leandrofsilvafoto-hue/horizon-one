@@ -11,12 +11,13 @@ import { hasOre } from './game.ts';
 import { around, box, hoop, lit, model, turned } from './models.ts';
 import { groundAt } from './planet.ts';
 import { blocksDoor, fromPlan } from './plans.ts';
+import { onRoad } from './roads.ts';
 import { SHIP, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { scene } from './world.ts';
 
 const { hypot, sin, cos, max, min, round, ceil, PI } = Math;
-const SIDES = 5, THICK = 0.055;
+const SIDES = 5, THICK = 0.042;
 const SPAN = 27; // the longest a line hangs free, in metres
 const POLE = 6.6, LOWEST = 5.4; // height of a pole, and of the lowest mast. Trucks fit under both
 const time = { value: 0 };
@@ -27,7 +28,7 @@ material.onBeforeCompile = s => {
   s.uniforms.spark = { value: new T.Color(LOOK.cable.light) };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 flow; varying vec2 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = flow;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time; uniform vec3 spark; varying vec2 vFlow;')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += spark * vFlow.y * (.015 + 3. * pow(fract(vFlow.x / 7. - time * .7), 14.));');
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += spark * vFlow.y * (.006 + 1.9 * pow(fract(vFlow.x / 7. - time * .7), 14.));');
 };
 
 type Top = { x: number; y: number; z: number };
@@ -122,7 +123,7 @@ function clearance(g: Game, a: Top, b: Top, ids: number[]): number {
 }
 /** Is there room for a pole here? */
 function free(g: Game, p: { x: number; z: number }): boolean {
-  return !g.s.buildings.some(b => hypot(b.x - p.x, b.z - p.z) < BLD[b.kind].radius + 0.9 || blocksDoor(b, p, 1.2)) && !g.ship.circles.some(c => hypot(c.x - p.x, c.z - p.z) < c.r + 1) && !g.deposits.some(d => hasOre(d) && hypot(d.x - p.x, d.z - p.z) < 1.8);
+  return !onRoad(g.s, p, 0.6) && !g.s.buildings.some(b => hypot(b.x - p.x, b.z - p.z) < BLD[b.kind].radius + 0.9 || blocksDoor(b, p, 1.2)) && !g.ship.circles.some(c => hypot(c.x - p.x, c.z - p.z) < c.r + 1) && !g.deposits.some(d => hasOre(d) && hypot(d.x - p.x, d.z - p.z) < 1.8);
 }
 /** A line from one mast to the other, over as many poles as it needs. A pole moves aside when something is in its place. */
 function line(g: Game, a: Stand, b: Stand, high: number, poles: Stand[]): Top[] {
@@ -150,7 +151,7 @@ export function showCables(g: Game, d: number, here: Building | null = null): vo
   time.value = (time.value + d) % 1000;
   const s = g.s, live = (id: number) => { const grid = gridOf(g, id); return grid.level < 2 && (grid.stored > 0 || grid.net > 0); };
   const ready = (id: number) => !id || (buildingById(s, id)?.built ?? 0) >= 1;
-  const key = `${here?.id ?? ''}:${s.buildings.length}:` + s.cables.map(c => `${c.a}-${c.b}${live(c.a) ? '+' : ''}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
+  const key = `${here?.id ?? ''}:${s.buildings.length}:${s.roads.length}:` + s.cables.map(c => `${c.a}-${c.b}${live(c.a) ? '+' : ''}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
   if (key !== shown) {
     shown = key;
     // A mast is as tall as its highest line needs.
