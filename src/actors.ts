@@ -6,11 +6,11 @@ import { LOOK } from './look.ts';
 import { clamp, distance, lerp, turn } from './maths.ts';
 import { discard, makeMan, makeRover, meshes, shipModel, wreckModel, type ManMesh, type RoverMesh } from './models.ts';
 import { groundAt } from './planet.ts';
-import type { CorpId } from './data.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, abs, atan2 } = Math;
-let ship: T.Group, man: ManMesh, rover: RoverMesh | null = null, crewShip: T.Group | null = null, accent = '';
+let ship: T.Group, man: ManMesh, rover: RoverMesh | null = null, crewShip: T.Group | null = null;
+const accent = LOOK.accent;
 const wreck = meshes(wreckModel());
 wreck.position.set(ZERO.x, groundAt(ZERO.x, ZERO.z), ZERO.z);
 wreck.rotation.y = 0.8;
@@ -23,8 +23,7 @@ const pose = (o: Pose): Pose => ({ x: o.x, z: o.z, heading: o.heading });
 export const remember = (g: Game): Before => ({ man: pose(g.s), rover: g.s.rover && pose(g.s.rover) });
 const between = (a: Pose | null, b: Pose, t: number): Pose => !a || distance(a, b) > 3 ? pose(b) : { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), heading: turn(a.heading, b.heading, t) };
 
-export function resetActors(corp: CorpId): void {
-  accent = LOOK.accent[corp];
+export function resetActors(): void {
   if (ship) { discard(ship); discard(man.group); }
   if (rover) discard(rover.group);
   if (crewShip) discard(crewShip);
@@ -35,16 +34,15 @@ export function resetActors(corp: CorpId): void {
   scene.add(ship, man.group);
 }
 
-/** The hill the commander stands on behind the main menu. It looks over the lander to the giant. */
+/** The hill the commander stands on behind the main menu, looking over the lander to the giant. */
 export const HILL = { x: 62, z: 120 };
-export function poseForTitle(cover: boolean): void {
-  const x = cover ? HILL.x : 4.5, z = cover ? HILL.z : 8;
-  man.group.position.set(x, groundAt(x, z), z);
-  man.group.rotation.y = cover ? atan2(-HILL.x, -HILL.z) - 0.25 : 0.5;
-  man.arms[0].rotation.x = cover ? 0.1 : 0;
-  man.arms[1].rotation.x = cover ? -0.12 : 0;
-  man.legs[0].rotation.x = cover ? -0.1 : 0;
-  man.legs[1].rotation.x = cover ? 0.1 : 0;
+export function poseForTitle(): void {
+  man.group.position.set(HILL.x, groundAt(HILL.x, HILL.z), HILL.z);
+  man.group.rotation.y = atan2(-HILL.x, -HILL.z) - 0.25;
+  man.arms[0].rotation.x = 0.1;
+  man.arms[1].rotation.x = -0.12;
+  man.legs[0].rotation.x = -0.1;
+  man.legs[1].rotation.x = 0.1;
 }
 
 /** What the camera should follow. */

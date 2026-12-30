@@ -18,15 +18,16 @@ export const LOOK = {
     shade: '#020305',
   },
 
-  // Your own machines, by corporation.
-  accent: { kestrel: '#ff4a22', vanta: '#f2a81d', solace: '#1fa9c4' },
-  crewShip: '#1fa9c4',
+  // HELIX is white and graphite. This orange is only for small touches.
+  accent: '#ff5a24',
+  crewShip: '#ff5a24',
 
   mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff' } as Record<DepositKind, string>,
 
   model: {
-    hull: '#b4babd',
+    hull: '#c2c7ca',
     dark: '#15181c',
+    band: '#2b3036',
     frame: '#3a4148',
     metal: '#6d7880',
     window: '#ffc470',

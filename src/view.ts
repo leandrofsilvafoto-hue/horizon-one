@@ -43,7 +43,7 @@ function clearDistance(g: Game, wanted: number): number {
 }
 
 /** The cover: behind the commander on a hill, looking past the lander at the giant. */
-function aimCover(): void {
+export function aimTitleCamera(): void {
   const t = performance.now() / 1000, tall = innerWidth < innerHeight, yaw = Math.atan2(HILL.x, HILL.z), ahead = { x: -sin(yaw), z: -cos(yaw) }, side = { x: -ahead.z, z: ahead.x };
   const back = tall ? 9.5 : 9, across = (tall ? -1.3 : -1.7) + sin(t * 0.11) * 0.22, y = groundAt(HILL.x, HILL.z);
   camera.position.set(HILL.x - ahead.x * back + side.x * across, y + 1.75 + sin(t * 0.17) * 0.06, HILL.z - ahead.z * back + side.z * across);
@@ -51,15 +51,6 @@ function aimCover(): void {
   const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
-}
-
-/** Behind the menus: the cover, or the lander up close while choosing a corporation. */
-export function aimTitleCamera(cover: boolean): void {
-  if (cover) return aimCover();
-  const t = 0.42 + sin(performance.now() / 1000 * 0.06) * 0.2, tall = innerWidth < innerHeight, far = tall ? 34 : 25, side = tall ? 0 : -8;
-  camera.position.set(sin(t) * far, 6 + groundAt(sin(t) * far, cos(t) * far), cos(t) * far);
-  camera.lookAt(cos(t) * side, tall ? 7 : 7.5, -sin(t) * side);
-  light(0.2 / (2 * PI) * 420, centre.set(0, 0, 0), camera.position, renderer.getPixelRatio());
 }
 
 export function aimGameCamera(g: Game, d: number): void {

@@ -2,7 +2,7 @@
 export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan';
 export type Minerals = Record<DepositKind, number>;
 export type Cost = Partial<Minerals>;
-export type CorpId = 'kestrel' | 'vanta' | 'solace';
+export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'habitat' | 'workshop' | 'depot' | 'pad';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'rack' | 'cell';
 
@@ -14,7 +14,9 @@ export const RES: Record<DepositKind, { name: string }> = {
 };
 export const MINERALS = Object.keys(RES) as DepositKind[];
 
+/** HELIX is the only one you can play for now. The others stay so older saves keep working. */
 export const CORPS: Record<CorpId, { name: string; text: string; speed: number; mining: number; air: number }> = {
+  helix: { name: 'HELIX', text: 'Designing space systems. A little better at everything.', speed: 1.1, mining: 1.1, air: 1.15 },
   kestrel: { name: 'Kestrel Frontier', text: 'Scouts and pathfinders. You move 25% faster, on foot and at the wheel.', speed: 1.25, mining: 1, air: 1 },
   vanta: { name: 'Vanta Extraction', text: 'The mining giant. You extract minerals 30% faster.', speed: 1, mining: 1.3, air: 1 },
   solace: { name: 'Solace Habitats', text: 'Life-support engineers. Your oxygen lasts 40% longer.', speed: 1, mining: 1, air: 1.4 },

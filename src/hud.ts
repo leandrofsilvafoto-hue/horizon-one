@@ -98,7 +98,7 @@ function radar(g: Game): void {
   for (const n of g.deposits) if (hasOre(n)) dot(n, 5, LOOK.mineral[n.kind]);
   for (const b of s.buildings) dot(b, BLD[b.kind].radius > 7 ? 9 : 7, R.building, true);
   dot({ x: 0, z: 0 }, 10, R.home, true);
-  if (s.rover && !s.inRover) dot(s.rover, 8, LOOK.accent[s.corp], true);
+  if (s.rover && !s.inRover) dot(s.rover, 8, LOOK.accent, true);
   const goal = STEPS[s.step].where(g);
   if (goal) {
     let x = (goal.x - p.x) * scale, y = (goal.z - p.z) * scale;
