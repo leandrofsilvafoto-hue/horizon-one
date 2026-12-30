@@ -3,7 +3,8 @@ import { BLD, CORPS, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { PLANS, blocksDoor, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
+import { FOOT, PLANS, blocksDoor, fromPlan, keepOut, roomAt, stationAt } from './plans.ts';
+import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, newBuilding, stock, type Building, type MakeId } from './state.ts';
@@ -182,7 +183,7 @@ function lookAround(g: Game): void {
 
 function mine(g: Game, d: number): void {
   const s = g.s, t = g.target;
-  g.mining = g.input.mine && !g.placing && !g.cabling && canMine(g);
+  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) s.heading = turn(s.heading, atan2(t.x - s.x, t.z - s.z), min(1, d * 9));
   g.mineTimer += d;
@@ -273,6 +274,7 @@ export function pressAction(g: Game): void {
   if (g.cutscene) return;
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
+  if (g.paving) return pave(g);
   if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building, station: g.use.station }); return; }
   if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : 'Too hard for hand tools. Use the rover drill arm.');
 }
@@ -283,6 +285,7 @@ export function pressSecond(g: Game): void {
   const s = g.s, r = s.rover;
   if (g.placing) { g.placing = null; return; }
   if (g.cabling) { g.cabling = null; return; }
+  if (g.paving) { g.paving = null; return; }
   if (s.inRover && r) {
     s.inRover = false;
     s.x = r.x + cos(r.heading) * 2.4; s.z = r.z - sin(r.heading) * 2.4;
@@ -302,38 +305,45 @@ export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
   if (g.s.inRover || g.cutscene || !canBuild(g, kind)) return;
-  g.cabling = null;
+  g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
-  toast(g, 'Walk to position it, then tap Place.');
+  toast(g, g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
 }
 
 export function rotatePlacing(g: Game): void {
   if (!g.placing) return;
-  g.placing.turn += Math.PI / 4;
+  g.placing.turn = g.placing.turn ? 0 : 1; // the other side of the road
   sound(g, 'rotate');
 }
 
 function movePlacing(g: Game): void {
-  const p = g.placing!, radius = BLD[p.kind].radius, ahead = radius + 3.5, { x, z, heading } = g.s;
-  p.x = x + sin(heading) * ahead;
-  p.z = z + cos(heading) * ahead;
-  p.angle = heading + Math.PI + p.turn;
+  // It stands beside the nearest road and faces it. You choose where along the road, and which side.
+  const p = g.placing!, { x, z, heading } = g.s, ahead = { x: x + sin(heading) * 5, z: z + cos(heading) * 5 }, site = siteNear(g.s.roads, p.kind, ahead, !!p.turn);
+  if (!site) {
+    const out = FOOT[p.kind].front + 3.5;
+    Object.assign(p, { x: x + sin(heading) * out, z: z + cos(heading) * out, angle: heading + Math.PI, problem: g.s.roads.length ? 'Needs a road beside it' : 'Lay a road first' });
+    return;
+  }
+  Object.assign(p, site);
   p.problem = placingProblem(g, p.kind, p, p.angle);
 }
 
-function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: number): string {
-  const radius = BLD[kind].radius, others = g.s.buildings, fromLander = distance(at, LANDER);
+export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: number): string {
+  const radius = BLD[kind].radius, others = g.s.buildings;
   if (roughness(at.x, at.z, radius) > radius * 0.34) return 'Too steep here';
-  if (fromLander < radius + SHIP_REACH) return 'Too close to the ship';
-  if (others.some(b => distance(b, at) < radius + radiusOf(b) + 0.6)) return 'Too close to another building';
-  if (others.some(b => blocksDoor(b, at, radius))) return 'That would block a door';
-  if (others.some(b => blocksDoor({ ...at, kind, angle }, b, radiusOf(b)))) return 'Its door would be blocked';
-  if (g.deposits.some(d => hasOre(d) && (distance(d, at) < radius + 1.2 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
-  if (g.s.rover && distance(g.s.rover, at) < radius + 2.5) return 'The rover is in the way';
-  if (fromLander >= 75 && kind !== 'oxygen' && !others.some(b => distance(b, at) < 45)) return 'Too far from the base';
+  if (toFoot({ ...at, kind, angle }, LANDER) < SHIP_REACH) return 'Too close to the ship';
+  if (others.some(b => footsMeet({ ...at, kind, angle }, b))) return 'Too close to another building';
+  if (others.some(b => blocksDoor(b, at, FOOT[kind].front))) return 'That would block a door';
+  if (others.some(b => blocksDoor({ ...at, kind, angle }, b, FOOT[b.kind].front))) return 'Its door would be blocked';
+  if (g.deposits.some(d => hasOre(d) && (toFoot({ ...at, kind, angle }, d) < 1.4 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
+  if (g.s.rover && toFoot({ ...at, kind, angle }, g.s.rover) < 3) return 'The rover is in the way';
+  if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
   return '';
 }
+
+/** Does a road run through this outline? */
+const roadUnder = (g: Game, kind: BuildingKind, at: Point, angle: number) => g.s.roads.some(r => distance(r.c, at) < 70 && roadSpots(r).some(p => toFoot({ ...at, kind, angle }, p) < ROAD.half + 0.1));
 
 function place(g: Game): void {
   const p = g.placing!, cost = BLD[p.kind].cost;
@@ -349,12 +359,70 @@ function place(g: Game): void {
   save(g);
 }
 
+/* ---------- Roads ---------- */
+
+/** Start laying roads. aimRoad says where, pressAction starts and lays, pressSecond finishes. */
+export function startRoad(g: Game): void {
+  if (g.cutscene) return;
+  g.placing = g.cabling = null;
+  g.paving = { from: null, near: null, piece: null, problem: '', laid: [] };
+}
+
+/** Point at a place: where to start, or where the piece should go. Ends join other roads close by. */
+export function aimRoad(g: Game, p: Point, straight = false): void {
+  const v = g.paving;
+  if (!v) return;
+  if (!v.from) {
+    v.near = snapRoad(g, p, 8);
+    v.piece = null;
+    v.problem = v.near ? '' : 'Start at the ship or at a road';
+    return;
+  }
+  const end = distance(p, v.from.at) > 9 ? nearestRoad(g.s.roads, p, 3) : null;
+  v.piece = pieceTo(v.from, end ?? p, straight);
+  v.problem = roadProblem(g, v.piece);
+}
+
+function pave(g: Game): void {
+  const v = g.paving!;
+  if (!v.from) {
+    if (!v.near) { toast(g, v.problem || 'Start at the ship or at a road'); sound(g, 'refuse'); return; }
+    v.from = v.near;
+    sound(g, 'rotate');
+    return;
+  }
+  if (!v.piece) return;
+  const problem = layRoad(g, v.piece);
+  if (problem) { v.problem = problem; toast(g, problem); sound(g, 'refuse'); return; }
+  const r = g.s.roads.at(-1)!;
+  v.laid.push(r.id);
+  v.from = v.near = { at: r.b, dir: roadPoint(r, 1).dir, end: true };
+  v.piece = null;
+}
+
+/** Take back the last piece laid since startRoad. */
+export function undoRoad(g: Game): string {
+  const v = g.paving, id = v?.laid.pop(), r = g.s.roads.find(o => o.id === id);
+  if (!v || !r) return 'Nothing to take back';
+  const problem = takeRoad(g, r.id);
+  if (problem) { v.laid.push(r.id); return problem; }
+  v.from = v.near = { at: r.a, dir: roadPoint(r, 0).dir, end: true };
+  v.piece = null;
+  return '';
+}
+
+/** Take up the piece at a place. Returns why not, or ''. */
+export function takeUpRoad(g: Game, p: Point): string {
+  const r = roadAt(g, p);
+  return r ? takeRoad(g, r.id) : 'There is no road here';
+}
+
 /* ---------- Cables ---------- */
 
 /** Start running a cable, from a building or from wherever the player goes first. */
 export function startCable(g: Game, from: number | null = null): void {
   if (g.s.inRover || g.cutscene) return;
-  g.placing = null;
+  g.placing = g.paving = null;
   g.cabling = { from, to: null, pieces: 0, joined: false, problem: '' };
   moveCable(g);
   toast(g, from === null ? 'Walk to a building and tap Connect.' : 'Walk to the ship or another building and tap Connect.', 5);
@@ -405,8 +473,7 @@ export function finishLog(g: Game): void {
 /* ---------- Cutscenes ---------- */
 
 function crewDown(g: Game): void {
-  g.placing = null;
-  g.cabling = null;
+  g.placing = g.cabling = g.paving = null;
   if (!landingSite(g)) { g.s.crew = 4; return; }
   g.cutscene = { kind: 'crew', t: 0, length: CREW_FILM.end };
 }
@@ -415,7 +482,7 @@ function blackout(g: Game): void {
   g.s.oxygen = 1;
   const lost = total(g.s.pack) > 0;
   g.s.pack = stock();
-  g.placing = g.cabling = null;
+  g.placing = g.cabling = g.paving = null;
   g.mining = false;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost };
 }

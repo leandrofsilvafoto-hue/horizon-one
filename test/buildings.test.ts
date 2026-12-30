@@ -6,7 +6,7 @@ import { distance } from '../src/maths.ts';
 import { inside, landingSite, makeGame, stateToSave } from '../src/game.ts';
 import { PLANS, fromPlan } from '../src/plans.ts';
 import { FLIGHT, callShip, portShip } from '../src/port.ts';
-import { newState, readSave } from '../src/state.ts';
+import { newState, readSave, type State } from '../src/state.ts';
 import { Bot } from './bot.ts';
 
 /** A big base from before buildings had rooms and doors. */
@@ -32,10 +32,12 @@ const OLD: [BuildingKind, number, number, number][] = [
   ['battery', 5.75, -23.42, 43.742],
   ['battery', -10.8, -21.84, 44.442],
 ];
-const old = (over = {}) => {
+const old = (over = {}) => ({ ...structuredClone(was ??= oldBase()), ...over });
+let was: State | undefined;
+const oldBase = () => {
   const some = { iron: 40, silica: 40, ice: 40, titan: 40 };
   return readSave({ version: 2, corp: 'helix', time: 50, played: 9, savedAt: 9, x: 5, z: 12, heading: 0, oxygen: 1, inRover: false, stores: some, pack: { iron: 5, silica: 0, ice: 0, titan: 0 }, mined: some, power: 300,
-    buildings: OLD.map(([kind, x, z, angle]) => ({ kind, x, z, angle, built: 1 })), upgrades: { rover: true }, rover: { x: 9, z: 14, heading: 1, charge: 1, cargo: { iron: 0, silica: 0, ice: 0, titan: 0 } }, deposits: {}, step: 11, crew: 4, foundZero: false, ...over });
+    buildings: OLD.map(([kind, x, z, angle]) => ({ kind, x, z, angle, built: 1 })), upgrades: { rover: true }, rover: { x: 9, z: 14, heading: 1, charge: 1, cargo: { iron: 0, silica: 0, ice: 0, titan: 0 } }, deposits: {}, step: 11, crew: 4, foundZero: false });
 };
 
 test('in a base from an older save you can reach every place to work, and come out again', () => {
