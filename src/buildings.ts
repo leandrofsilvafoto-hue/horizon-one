@@ -5,6 +5,7 @@ import type { Placing } from './game.ts';
 import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
 import { buildingModel, decalMaterial } from './models.ts';
+import { showPaths } from './paths.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
@@ -37,6 +38,7 @@ export function resetBuildings(): void {
   batches.forEach(dropBatch);
   batches = new Map();
   showPools([], []);
+  showPaths([]);
   shown = '';
 }
 
@@ -45,6 +47,7 @@ export function showBuildings(all: Building[]): void {
   const key = all.length + ':' + all.reduce((n, b) => n + b.built, 0);
   if (key === shown) return;
   shown = key;
+  showPaths(all);
   showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
     all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' })));
   for (const kind of BUILDINGS) {

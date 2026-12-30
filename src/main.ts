@@ -80,7 +80,7 @@ function handle(e: GameEvent): void {
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
-    case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 17) : Math.min(look.zoom, 13); return;
+    case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 60) : Math.min(look.zoom, 46); return;
     case 'open': return upgrades(e.at);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }

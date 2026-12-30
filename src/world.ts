@@ -164,7 +164,7 @@ sun.castShadow = true;
 sun.shadow.autoUpdate = false;
 let oddFrame = false;
 sun.shadow.mapSize.set(L.shadowMap, L.shadowMap);
-Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 320 });
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 420 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
 scene.add(fill, sun, sun.target, lamp, torch, torch.target);
@@ -330,8 +330,21 @@ function lightCover(centre: T.Vector3): void {
 /** Keep the sky centred on a camera that is somewhere else than the game's. */
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
+const sunWay = new T.Vector3(), sunSide = new T.Vector3(), sunUp = new T.Vector3(), shadowAt = new T.Vector3();
+/** Shadows cover what the camera can see. They move in whole dots of the shadow map, so their edges do not crawl as the camera glides. */
+function aimSun(centre: T.Vector3, across: number): void {
+  const half = clamp(Math.ceil(across * 1.15 / 8) * 8, 24, 112), c = sun.shadow.camera, dot = half * 2 / L.shadowMap;
+  if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix(); sun.shadow.normalBias = 0.03 + half * 0.0008; }
+  sunSide.set(0, 1, 0).cross(sunWay).normalize();
+  sunUp.copy(sunWay).cross(sunSide);
+  const u = centre.dot(sunSide), v = centre.dot(sunUp);
+  shadowAt.copy(centre).addScaledVector(sunSide, Math.round(u / dot) * dot - u).addScaledVector(sunUp, Math.round(v / dot) * dot - v);
+  sun.target.position.copy(shadowAt);
+  sun.position.copy(shadowAt).addScaledVector(sunWay, 170);
+}
+
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
-export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null): void {
+export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46): void {
   const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04));
   top.value.copy(skyColour(0, day, dusk * 0.6));
   horizon.value.copy(skyColour(1, day, dusk * 0.7));
@@ -341,8 +354,9 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   starScale.value = sharpness;
   haze.value = lerp(0.9, 1, day);
   const night = h < 0, a = night ? 0.9 : clamp(angle % (2 * PI), 0.28, PI - 0.28);
-  sun.position.set(centre.x + cos(a) * 120, centre.y + sin(a) * 110 + 18, centre.z + 55);
-  sun.target.position.copy(centre);
+  // The sun never climbs high, so everything has a long shadow and a bright side.
+  sunWay.set(cos(a) * 1.15, 0.3 + sin(a) * 0.55, 0.62).normalize();
+  aimSun(centre, across);
   sun.intensity = lerp(L.sunStrength[0], L.sunStrength[1], day);
   sun.color.set(night ? L.moon : L.sunDay).lerp(other.set(L.sunDusk), dusk * 0.6);
   // The sun itself sinks to the horizon even though its shadows stop getting longer.
