@@ -1,0 +1,26 @@
+// The HELIX emblem: two ribbons winding round each other, on a sheet 60 wide and 100 high.
+const FRONT = 'M30.0 11.0L33.1 11.5L36.2 12.0L39.2 12.5L42.0 13.0L44.6 13.5L47.0 14.0L49.0 14.5L50.8 15.5L52.2 16.8L53.2 18.1L53.8 19.3L54.0 20.6L54.0 20.9L54.0 34.1L53.9 32.9L53.4 31.6L52.5 30.3L51.2 29.1L49.5 27.8L47.5 25.7L45.2 23.7L42.7 21.6L39.9 19.6L37.0 17.6L33.9 15.5L30.8 13.5L30.0 13.0ZM6.0 51.3L6.3 52.6L7.0 53.8L8.1 55.1L9.6 56.4L11.4 57.6L13.6 58.9L16.0 60.2L18.7 61.5L21.5 62.7L24.6 64.0L27.6 65.2L30.8 66.5L33.9 67.8L37.0 69.1L39.9 70.3L42.7 71.6L45.2 73.3L47.5 75.3L49.5 77.3L51.2 79.4L52.5 81.4L53.4 83.4L53.9 85.5L54.0 87.0L54.0 89.0L53.8 88.5L53.2 88.0L52.2 87.5L50.8 87.0L49.0 86.5L47.0 86.0L44.6 85.5L42.0 84.5L39.2 83.2L36.2 81.9L33.1 80.7L30.0 79.4L26.9 78.1L23.8 76.9L20.8 75.6L18.0 74.3L15.4 73.1L13.0 71.8L11.0 70.5L9.2 69.3L7.8 68.0L6.8 66.7L6.2 65.5L6.0 64.5ZM6.0 20.9L6.3 22.2L7.0 23.5L8.1 24.7L9.6 26.0L11.4 27.2L13.6 28.5L16.0 29.8L18.7 31.1L21.5 32.3L24.6 33.6L27.6 34.9L30.8 36.1L33.9 37.4L37.0 38.6L39.9 39.9L42.7 41.2L45.2 42.4L47.5 43.7L49.5 45.0L51.2 46.2L52.5 47.5L53.4 48.8L53.9 50.0L54.0 51.3L54.0 64.5L53.9 63.2L53.4 62.0L52.5 60.7L51.2 59.5L49.5 58.2L47.5 56.9L45.2 55.6L42.7 54.4L39.9 53.1L37.0 51.9L33.9 50.6L30.8 49.3L27.6 48.1L24.6 46.8L21.5 45.5L18.7 44.3L16.0 43.0L13.6 41.7L11.4 40.4L9.6 39.2L8.1 37.9L7.0 36.6L6.3 35.4L6.0 34.1Z';
+const BACK = 'M54.0 20.9L53.7 22.2L53.0 23.5L51.9 24.7L50.4 26.0L48.6 27.2L46.4 28.5L44.0 29.8L41.3 31.1L38.5 32.3L35.4 33.6L32.4 34.9L29.2 36.1L26.1 37.4L23.0 38.6L20.1 39.9L17.3 41.2L14.8 42.4L12.5 43.7L10.5 45.0L8.8 46.2L7.5 47.5L6.6 48.8L6.1 50.0L6.0 51.3L6.0 64.5L6.1 63.2L6.6 62.0L7.5 60.7L8.8 59.5L10.5 58.2L12.5 56.9L14.8 55.6L17.3 54.4L20.1 53.1L23.0 51.9L26.1 50.6L29.2 49.3L32.4 48.1L35.4 46.8L38.5 45.5L41.3 44.3L44.0 43.0L46.4 41.7L48.6 40.4L50.4 39.2L51.9 37.9L53.0 36.6L53.7 35.4L54.0 34.1ZM30.0 11.0L26.9 11.5L23.8 12.0L20.8 12.5L18.0 13.0L15.4 13.5L13.0 14.0L11.0 14.5L9.2 15.5L7.8 16.8L6.8 18.1L6.2 19.3L6.0 20.6L6.0 20.9L6.0 34.1L6.1 32.9L6.6 31.6L7.5 30.3L8.8 29.1L10.5 27.8L12.5 25.7L14.8 23.7L17.3 21.6L20.1 19.6L23.0 17.6L26.1 15.5L29.2 13.5L30.0 13.0ZM54.0 51.3L53.7 52.6L53.0 53.8L51.9 55.1L50.4 56.4L48.6 57.6L46.4 58.9L44.0 60.2L41.3 61.5L38.5 62.7L35.4 64.0L32.4 65.2L29.2 66.5L26.1 67.8L23.0 69.1L20.1 70.3L17.3 71.6L14.8 73.3L12.5 75.3L10.5 77.3L8.8 79.4L7.5 81.4L6.6 83.4L6.1 85.5L6.0 87.0L6.0 89.0L6.2 88.5L6.8 88.0L7.8 87.5L9.2 87.0L11.0 86.5L13.0 86.0L15.4 85.5L18.0 84.5L20.8 83.2L23.8 81.9L26.9 80.7L30.0 79.4L33.1 78.1L36.2 76.9L39.2 75.6L42.0 74.3L44.6 73.1L47.0 71.8L49.0 70.5L50.8 69.3L52.2 68.0L53.2 66.7L53.8 65.5L54.0 64.5Z';
+
+/** For the page. */
+export const helixEmblem = (id: string) => `<svg class="emblem" viewBox="0 0 60 100" aria-hidden="true"><mask id="${id}"><path fill="#fff" d="M0 0H60V100H0z"/><path d="${FRONT}" stroke="#000" stroke-width="5"/></mask><path fill="currentColor" opacity=".62" mask="url(#${id})" d="${BACK}"/><path fill="currentColor" d="${FRONT}"/></svg>`;
+
+/** For markings on hulls. x and y are the top left corner. */
+export function drawEmblem(c: CanvasRenderingContext2D, x: number, y: number, high: number, colour: string): void {
+  const sheet = document.createElement('canvas'), k = high / 100;
+  sheet.width = Math.ceil(60 * k);
+  sheet.height = Math.ceil(high);
+  const s = sheet.getContext('2d')!, front = new Path2D(FRONT);
+  s.scale(k, k);
+  s.fillStyle = colour;
+  s.globalAlpha = 0.62;
+  s.fill(new Path2D(BACK));
+  s.globalAlpha = 1;
+  s.globalCompositeOperation = 'destination-out';
+  s.lineWidth = 5;
+  s.stroke(front);
+  s.fill(front);
+  s.globalCompositeOperation = 'source-over';
+  s.fill(front);
+  c.drawImage(sheet, x, y);
+}

@@ -47,7 +47,7 @@ async function newGame() {
   await page.waitForTimeout(1500);
   await shot(page, '1-title');
 
-  // A new game in slot 1, by touch.
+  // A new game by touch, in the first empty slot.
   assert.equal(await page.locator('[data-id=resume]').count(), 0, 'nothing to continue yet');
   await page.tap('[data-id=settings]');
   await page.tap('[data-id=fps]');
@@ -56,9 +56,6 @@ async function newGame() {
   await page.tap('[data-id=fps]');
   await page.tap('#shut');
   await page.tap('[data-id=new]');
-  await page.tap('[data-corp="solace"]');
-  await shot(page, '2-corporation');
-  await page.tap('[data-id=begin]');
   await page.waitForTimeout(1500);
   await shot(page, '3-landing');
   await page.tap('#skip');
@@ -102,7 +99,7 @@ async function newGame() {
   await page.waitForFunction(() => /played/.test(document.querySelector('[data-id=resume]')?.textContent));
   await shot(page, '6b-continue');
   await page.tap('[data-id=resume]');
-  await page.waitForFunction(() => window.horizon.game?.s.corp === 'solace');
+  await page.waitForFunction(() => window.horizon.game?.s.corp === 'helix');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, [], 'nothing loads from another site');
@@ -186,16 +183,17 @@ async function savesAndOffline() {
   await page.tap('[data-id=put2]');
   await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="2"]')?.textContent));
 
-  // With every slot full, a new game asks before replacing one, and erases nothing until it begins.
+  // With every slot full, a new game asks before replacing one, twice.
   for (const n of [0, 1]) { await page.tap('[data-id=import]'); await page.fill('textarea', text); await page.tap(`[data-id=put${n}]`); await page.waitForFunction(n => /played/.test(document.querySelector(`[data-slot="${n}"]`)?.textContent), n); }
   await page.tap('[data-id=back]');
   await page.tap('[data-id=new]');
   await shot(page, '13b-full');
   await page.tap('[data-id=over0]');
-  await page.waitForSelector('[data-corp]');
-  await page.tap('[data-id=back]');
+  assert.match(await page.textContent('[data-id=over0]'), /Yes, erase/);
+  assert.equal(await page.evaluate(() => window.horizon.game), null, 'one tap erases nothing');
+  await page.tap('[data-id=no]');
   await page.tap('[data-id=load]');
-  assert.match(await page.textContent('[data-slot="0"]'), /played/, 'going back keeps the old save');
+  assert.match(await page.textContent('[data-slot="0"]'), /played/, 'keeping them all keeps the old save');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, [], 'nothing loads from another site');

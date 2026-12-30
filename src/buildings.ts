@@ -13,7 +13,7 @@ import { kickDust, scene, showPools } from './world.ts';
 type Batch = { meshes: T.InstancedMesh[]; room: number };
 const helper = new T.Object3D();
 let batches = new Map<BuildingKind, Batch>();
-let accent = '';
+const accent = LOOK.accent;
 let shown = '';
 /** The colour each building's lights throw on the ground at night. */
 const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
@@ -33,11 +33,10 @@ function makeBatch(kind: BuildingKind, room: number): Batch {
 }
 function dropBatch(b: Batch): void { for (const m of b.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } }
 
-export function resetBuildings(newAccent: string): void {
+export function resetBuildings(): void {
   batches.forEach(dropBatch);
   batches = new Map();
   showPools([], []);
-  accent = newAccent;
   shown = '';
 }
 

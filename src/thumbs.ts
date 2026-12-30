@@ -9,7 +9,7 @@ import { scene as world } from './world.ts';
 export const thumbs = {} as Record<BuildingKind | 'rover', string>;
 
 export function drawThumbs(): void {
-  const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1.6, 0.1, 200), sun = new T.DirectionalLight('#fff', 3), accent = LOOK.accent.kestrel;
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1.6, 0.1, 200), sun = new T.DirectionalLight('#fff', 3), accent = LOOK.accent;
   sun.position.set(5, 9, 7);
   scene.add(sun, new T.HemisphereLight('#c9dcee', LOOK.thumb.ground, 1.2));
   scene.background = new T.Color(LOOK.thumb.back);

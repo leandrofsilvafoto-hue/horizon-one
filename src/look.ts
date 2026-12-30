@@ -18,15 +18,15 @@ export const LOOK = {
     shade: '#020305',
   },
 
-  // Your own machines, by corporation.
-  accent: { kestrel: '#ff4a22', vanta: '#f2a81d', solace: '#1fa9c4' },
-  crewShip: '#1fa9c4',
+  // HELIX is white and graphite. This orange is only for small touches.
+  accent: '#ff5a24',
 
   mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff' } as Record<DepositKind, string>,
 
   model: {
-    hull: '#b4babd',
+    hull: '#c2c7ca',
     dark: '#15181c',
+    band: '#2b3036',
     frame: '#3a4148',
     metal: '#6d7880',
     window: '#ffc470',
@@ -48,7 +48,7 @@ export const LOOK = {
   },
 
   // The HELIX transporter. flame: [core, edge]
-  ship: { white: '#dfe4e7', grey: '#8f989e', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
+  ship: { grey: '#8f989e', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
 
   // The opening film.
   film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.2, fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },

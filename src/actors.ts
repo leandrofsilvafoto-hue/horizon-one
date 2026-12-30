@@ -8,12 +8,12 @@ import { discard, makeMan, makeRover, meshes, wreckModel, type ManMesh, type Rov
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
-import type { CorpId } from './data.ts';
 import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, abs, atan2 } = Math;
-let ship: Ship, man: ManMesh, rover: RoverMesh | null = null, crewShip: Ship | null = null, rampOut = 0, accent = '';
+let ship: Ship, man: ManMesh, rover: RoverMesh | null = null, crewShip: Ship | null = null, rampOut = 0;
+const accent = LOOK.accent;
 const wreck = meshes(wreckModel());
 wreck.position.set(ZERO.x, groundAt(ZERO.x, ZERO.z), ZERO.z);
 wreck.rotation.y = 0.8;
@@ -26,8 +26,7 @@ const pose = (o: Pose): Pose => ({ x: o.x, z: o.z, heading: o.heading });
 export const remember = (g: Game): Before => ({ man: pose(g.s), rover: g.s.rover && pose(g.s.rover) });
 const between = (a: Pose | null, b: Pose, t: number): Pose => !a || distance(a, b) > 3 ? pose(b) : { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), heading: turn(a.heading, b.heading, t) };
 
-export function resetActors(corp: CorpId): void {
-  accent = LOOK.accent[corp];
+export function resetActors(): void {
   if (ship) { ship.discard(); discard(man.group); }
   if (rover) discard(rover.group);
   crewShip?.discard();
@@ -48,16 +47,15 @@ export function settleShip(heading = parked): void {
   ship.group.rotation.set(0, heading, 0);
 }
 
-/** The hill the commander stands on behind the main menu. It looks over the lander to the giant. */
+/** The hill the commander stands on behind the main menu, looking over the lander to the giant. */
 export const HILL = { x: 62, z: 120 };
-export function poseForTitle(cover: boolean): void {
-  const x = cover ? HILL.x : 4.5, z = cover ? HILL.z : 8;
-  man.group.position.set(x, groundAt(x, z), z);
-  man.group.rotation.y = cover ? atan2(-HILL.x, -HILL.z) - 0.25 : 0.5;
-  man.arms[0].rotation.x = cover ? 0.1 : 0;
-  man.arms[1].rotation.x = cover ? -0.12 : 0;
-  man.legs[0].rotation.x = cover ? -0.1 : 0;
-  man.legs[1].rotation.x = cover ? 0.1 : 0;
+export function poseForTitle(): void {
+  man.group.position.set(HILL.x, groundAt(HILL.x, HILL.z), HILL.z);
+  man.group.rotation.y = atan2(-HILL.x, -HILL.z) - 0.25;
+  man.arms[0].rotation.x = 0.1;
+  man.arms[1].rotation.x = -0.12;
+  man.legs[0].rotation.x = -0.1;
+  man.legs[1].rotation.x = 0.1;
 }
 
 /** What the camera should follow. */
@@ -76,7 +74,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
 
   const pad = findBuilding(g, 'pad');
   if ((s.crew || scenePlaying?.kind === 'crew') && pad) {
-    if (!crewShip) { scene.add((crewShip = makeShip(LOOK.crewShip, '02')).group); crewShip.group.rotation.order = 'YXZ'; crewShip.group.scale.setScalar(0.8); }
+    if (!crewShip) { scene.add((crewShip = makeShip(accent, '02')).group); crewShip.group.rotation.order = 'YXZ'; crewShip.group.scale.setScalar(0.8); }
     crewShip.group.position.set(pad.x, groundAt(pad.x, pad.z) + 0.52, pad.z);
     crewShip.group.rotation.set(0, pad.angle, 0);
   }

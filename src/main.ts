@@ -7,7 +7,6 @@ import './style.css';
 import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
-import type { CorpId } from './data.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
@@ -22,7 +21,7 @@ import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
-import { onCover, setUpTitle, showTitle } from './title.ts';
+import { setUpTitle, showTitle } from './title.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
 import { movePuffs, puff, showDeposits } from './world.ts';
 
@@ -38,7 +37,7 @@ function startGame(into: number, s: State): void {
   slot = into;
   saveFailed = false;
   game = makeGame(structuredClone(s));
-  dress(s.corp);
+  dress();
   before = remember(game);
   showDeposits(game.deposits);
   showBuildings(game.s.buildings);
@@ -50,10 +49,10 @@ function startGame(into: number, s: State): void {
   show(el('hud'), true);
 }
 
-/** Put the lander, commander and buildings in one corporation's colours. */
-function dress(corp: CorpId): void {
-  resetActors(corp);
-  resetBuildings(LOOK.accent[corp]);
+/** Clear away the last game's vehicles and buildings. */
+function dress(): void {
+  resetActors();
+  resetBuildings();
 }
 
 async function saveGame(): Promise<void> {
@@ -147,7 +146,7 @@ function frame(now: number): void {
   watchFrameRate(real);
   readController(controls, d);
   const g = game;
-  if (!g) { poseForTitle(onCover()); aimTitleCamera(onCover()); }
+  if (!g) { poseForTitle(); aimTitleCamera(); }
   else {
     const running = !sheetOpen();
     if (running) {
@@ -196,7 +195,7 @@ async function boot(): Promise<void> {
   listen(controls);
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
-  setUpTitle(startGame, corp => { if (!game) dress(corp); }, titleSettings);
+  setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });

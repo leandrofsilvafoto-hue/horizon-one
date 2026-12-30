@@ -2,12 +2,13 @@
 // The nose points along +z. y = 0 is the ground when it stands on its legs.
 import * as T from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp } from './maths.ts';
 import { around, as, ball, box, hoop, lit, meshes, model, part, pipe, tube, turned, type Finish, type Part, type Spot } from './models.ts';
 
 const { sin, cos, abs, sign, PI } = Math;
-const C = LOOK.model, WHITE = LOOK.ship.white, GREY = LOOK.ship.grey, BLACK = LOOK.ship.black;
+const C = LOOK.model, WHITE = C.hull, GREY = LOOK.ship.grey, BLACK = LOOK.ship.black;
 const ARMOUR: Finish = [0.05, 0.36, 0.55, 0], GLOSS: Finish = [0.85, 0.07, 0, 0], GEAR: Finish = [0.8, 0.45, 0.5, 0];
 
 /* ---------- The shape of the hull ---------- */
@@ -209,11 +210,12 @@ const words = new Map<string, T.Material>();
 function painted(text: string): T.Material {
   if (!words.has(text)) {
     const c = document.createElement('canvas'), x = c.getContext('2d')!;
-    c.width = 1024; c.height = 256;
+    c.width = 640; c.height = 256;
     x.fillStyle = LOOK.ship.letters;
-    x.font = '150px Michroma, sans-serif';
+    x.font = `${text === 'HELIX' ? 104 : 190}px Michroma, sans-serif`;
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(text, 512, 140, 1000);
+    if (text === 'HELIX') { drawEmblem(x, 20, 40, 180, LOOK.ship.letters); x.fillText(text, 388, 140, 470); }
+    else x.fillText(text, 320, 146, 600);
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 8;
