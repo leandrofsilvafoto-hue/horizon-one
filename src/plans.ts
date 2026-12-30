@@ -34,6 +34,26 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
     stations: [{ id: 'console', name: 'Vehicle console', x: 3.3, z: 1.4 }, { id: 'locker', name: 'Lockers', x: -3.2, z: -2.1 }],
     bay: { z: 0.1 },
   },
+  foundry: {
+    floor: 0.3, room: [-4.2, 4.2, -3.5, 2.9], high: 3.2, door: { x: 1.8, z: 3.04, wide: 2.2, high: 2.5 },
+    solid: [[-4.2, -1.7, -3.5, -1.2], [-0.9, 1.5, -3.5, -2.2], [-4.2, -3.3, 0.9, 2.5], [3.3, 4.2, -2.6, 0.2], [4.35, 5.85, -0.2, 1.4]],
+    stations: [{ id: 'furnace', name: 'Furnace', x: -2.4, z: -0.6 }, { id: 'press', name: 'Rolling press', x: 0.3, z: -1.6 }, { id: 'chest', name: 'Storage chest', x: -2.7, z: 1.7 }],
+  },
+  hydro: {
+    floor: 0.3, room: [-3.6, 3.6, -5.4, 5.4], high: 1, door: { x: 0, z: 5.54, wide: 2.4, high: 2.5 },
+    solid: [[-3.25, -2.25, -4.7, 3.5], [2.25, 3.25, -4.7, 3.5], [-0.5, 0.5, -4.7, 1.7], [-2.8, -1.2, -7, -5.7], [1.2, 2.8, -7, -5.7], [2.6, 3.6, 4.1, 5.1]],
+    stations: [{ id: 'racks', name: 'Growing racks', x: 0, z: 2.4 }, { id: 'tank', name: 'Water tank', x: 2.1, z: 4.4 }],
+  },
+  comms: {
+    floor: 0.38, high: 0, deck: { x: 0, z: 0, r: 4.3 },
+    solid: [[-1.9, 1.9, -2.5, 0.9], [1.5, 4.05, -0.3, 2.1], [-2.4, -1, 1.85, 2.35], [-3.3, -2.5, -1.6, 0.2]],
+    stations: [{ id: 'console', name: 'Transmitter', x: -1.7, z: 3 }],
+  },
+  spaceport: {
+    floor: 0.7, high: 0, deck: { x: -2.6, z: 0.6, r: 10.6 },
+    solid: [[9.2, 12.6, -3, 5.8], [5.2, 9.2, 0.6, 2.3], [8.9, 12, -7.8, -4.6], [8.6, 10.6, 6.9, 8.9], [7.3, 9.3, 8.7, 10.7], [-13, -12.2, -5, -4.2], [-13, -12.2, 6, 6.8], [3, 3.8, -12, -11.2], [0.9, 2.3, 9, 9.55], [2.95, 3.65, 6.3, 6.9]],
+    stations: [{ id: 'console', name: 'Port control', x: 1.6, z: 10.2 }],
+  },
 };
 
 /** Where a place on the ground lies in the building's own plan, and back again. */
@@ -70,6 +90,14 @@ export function floorUnder(all: Building[], p: Point): number {
     }
   }
   return 0;
+}
+
+/** Is something round standing in the way of this building's door? A garage needs room to drive out. */
+export function blocksDoor(b: Point & { angle: number; kind: BuildingKind }, p: Point, radius: number): boolean {
+  const plan = PLANS[b.kind], d = plan?.door;
+  if (!d) return false;
+  const q = toPlan(b, p), half = plan.bay ? d.wide / 2 : 0.8, far = d.z + (plan.bay ? 9 : 2.4);
+  return hypot(q.x - max(d.x - half, min(d.x + half, q.x)), q.z - max(d.z, min(far, q.z))) < radius;
 }
 
 /** The walls around a room, with a gap for the door. */

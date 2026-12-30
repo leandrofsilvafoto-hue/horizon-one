@@ -5,7 +5,7 @@ import type { Placing } from './game.ts';
 import { doorOpen } from './inside.ts';
 import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
-import { buildingModel, decalMaterial, type Door } from './models.ts';
+import { buildingModel, decalMaterial, glassMaterial, type Door } from './models.ts';
 import { showPaths } from './paths.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
@@ -35,8 +35,6 @@ function makeBatch(kind: BuildingKind, room: number): Batch {
   if (m.door) { add(m.door.shape, kitMaterial, true); batch.door = { mesh: meshes[meshes.length - 1], at: m.door.at }; }
   return batch;
 }
-/** Clear panes that only catch the light. */
-export const glassMaterial = new T.MeshStandardMaterial({ color: LOOK.model.glass, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.2, depthWrite: false });
 /** Not drawn, but still throws the building's shadow, so a room stays dim while its roof is off. */
 const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 let roof: T.Mesh | null = null, opened: Building | null = null;

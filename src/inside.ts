@@ -40,6 +40,7 @@ export function showRoom(all: Building[], here: Building | null, near: Point): v
 }
 export function resetInside(): void { shown?.room.discard(); shown = null; }
 
+const ROOM_LIGHT: Partial<Record<Building['kind'], string>> = { foundry: '#ffc79a', hydro: '#fff0f4' };
 const lampAt = new T.Vector3();
 /** Leave out the walls between the camera and the room, and light it. */
 export function viewRoom(here: Building | null, camera: T.Vector3): void {
@@ -52,5 +53,6 @@ export function viewRoom(here: Building | null, camera: T.Vector3): void {
   }
   if (!here) return;
   const plan = PLANS[here.kind]!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
-  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + plan.high * 0.95, mid.z), 34, '#ffe6c8');
+  // Hung well above the missing roof, so nothing tall right under it burns out.
+  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + 7, mid.z), 150, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
 }

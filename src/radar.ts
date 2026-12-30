@@ -4,7 +4,7 @@ import { hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { SIZE, groundAt } from './planet.ts';
-import { STEPS } from './story.ts';
+import { currentStep } from './story.ts';
 import { look } from './view.ts';
 
 const { hypot, PI, sin, cos } = Math;
@@ -100,7 +100,7 @@ export function drawRadar(g: Game): void {
     c.fillText(letter, sin(a) * far, -cos(a) * far);
   });
 
-  const goal = g.cutscene ? null : STEPS[s.step].where(g);
+  const goal = g.cutscene ? null : currentStep(s).where(g);
   if (goal) {
     const x0 = (goal.x - p.x) * scale, y0 = (goal.z - p.z) * scale, x = x0 * cos(look.yaw) - y0 * sin(look.yaw), y = x0 * sin(look.yaw) + y0 * cos(look.yaw), l = hypot(x, y) || 1;
     c.strokeStyle = c.fillStyle = LOOK.accent;

@@ -356,6 +356,10 @@ function lightCover(centre: T.Vector3): void {
 /** Keep the sky centred on a camera that is somewhere else than the game's. */
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
+/** Indoors, the world outside goes dim, so the room stands out. 0 to 1. */
+let indoors = 0;
+export const dimOutside = (much: number): void => { indoors = much; };
+
 const sunWay = new T.Vector3(), sunSide = new T.Vector3(), sunUp = new T.Vector3(), shadowAt = new T.Vector3();
 /** Shadows cover what the camera can see. They move in whole dots of the shadow map, so their edges do not crawl as the camera glides. */
 function aimSun(centre: T.Vector3, across: number): void {
@@ -384,7 +388,7 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   // The sun never climbs high, so everything has a long shadow and a bright side.
   sunWay.set(cos(a) * 1.15, 0.3 + sin(a) * 0.5, -0.42).normalize();
   aimSun(centre, across);
-  sun.intensity = lerp(L.sunStrength[0], L.sunStrength[1], day);
+  sun.intensity = lerp(L.sunStrength[0], L.sunStrength[1], day) * lerp(1, 0.3, indoors);
   sun.color.set(night ? L.moon : L.sunDay).lerp(other.set(L.sunDusk), dusk * 0.6);
   // The sun itself sinks to the horizon even though its shadows stop getting longer.
   sunAt.value.set(cos(angle) * 120, h * 110 + 4, -44).normalize();

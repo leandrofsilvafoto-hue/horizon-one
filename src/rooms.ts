@@ -4,7 +4,7 @@ import type { BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
 import { as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, pipe, tube, type Decal, type Part } from './models.ts';
 import { PLANS, WALL } from './plans.ts';
-import { strut } from './structures.ts';
+import { growingRacks, strut } from './structures.ts';
 
 const { PI } = Math;
 const C = LOOK.model;
@@ -77,6 +77,35 @@ const interiors: Partial<Record<BuildingKind, () => Inside>> = {
       back: [box(2.6, 1.5, 0.1, C.dark, 0, 2.4, 0.04), lit(box(2.4, 1.3, 0.02, C.screen, 0, 2.4, 0.1), 0.35), ...[0, 1, 2].map(i => lit(box(0.9 - i * 0.2, 0.06, 0.02, i ? C.airGlow : LOOK.accent, -0.6, 2.8 - i * 0.2, 0.12), 1.8)), lit(hoop(0.4, 0.02, C.airGlow, 0.6, 2.4, 0.12, 0), 1.8), pipe(0.09, C.metal, [-4.3, 3.6, 0.1], [-2.5, 3.6, 0.12], [2.5, 3.6, 0.12], [4.3, 3.6, 0.1])],
     };
   },
+  foundry() {
+    const HOT = C.hot, glow = (p: Part, n = 3): Part => lit(p, n);
+    return {
+      floor: [
+        // The furnace: a banded drum with an open mouth, on a graphite plinth.
+        housing(2.5, 0.34, 2.3, 0.05, C.dark, -2.95, 0.17, -2.35), tube(0.98, 1.08, 1.9, 28, C.hull, -2.95, 1.3, -2.45), ...[0.62, 1.32, 2.1].map(y => tube(1.1 - y * 0.03, 1.1 - y * 0.03, 0.16, 28, C.band, -2.95, y, -2.45)), tube(0.5, 0.95, 0.55, 28, C.frame, -2.95, 2.5, -2.45), tube(0.36, 0.42, 0.6, 20, C.hull, -2.95, 2.95, -2.45),
+        housing(1.1, 0.95, 0.3, 0.06, C.dark, -2.95, 1.12, -1.44), glow(box(0.8, 0.62, 0.05, HOT, -2.95, 1.12, -1.3), 5), ...[-0.24, 0, 0.24].map(x => box(0.05, 0.66, 0.07, C.dark, -2.95 + x, 1.12, -1.26)), box(1.3, 0.1, 0.4, C.metal, -2.95, 0.6, -1.32), ...[0, 1, 2, 3, 4].map(i => glow(box(0.05, 0.2, 0.03, HOT, -2.95 + (i - 2) * 0.13, 1.82, -1.44), 2.2)),
+        // Moulds of bright metal, cooling as they go along.
+        housing(0.5, 0.44, 2, 0.04, C.band, -1.42, 0.24, -2.45), ...Array.from({ length: 6 }, (_, i) => lit(box(0.36, 0.07, 0.18, HOT, -1.42, 0.49, -3.2 + i * 0.3), 0.7 + i * 0.75)),
+        // Rolling press.
+        housing(2.2, 0.62, 1.1, 0.05, C.frame, 0.3, 0.32, -2.85), ...[-0.62, 0.62].map(x => housing(0.3, 1.5, 0.9, 0.05, C.hull, 0.3 + x, 1.35, -2.9)), housing(1.7, 0.42, 1, 0.06, C.band, 0.3, 2.2, -2.9), ...[1.02, 1.42].map(y => tube(0.17, 0.17, 0.96, 20, C.metal, 0.3, y, -2.85, 0, 0, PI / 2)), glow(box(0.7, 0.05, 1.05, HOT, 0.3, 1.22, -2.72), 2.4), tube(0.16, 0.16, 0.5, 16, C.metal, 0.3, 2.6, -2.9), box(0.5, 0.06, 0.03, LOOK.accent, 0.3, 2.2, -2.38), lit(box(0.16, 0.1, 0.03, C.statusOk, 1.02, 1.6, -2.44), 3),
+        // Bars on a rack along the right.
+        ...[-2.5, -1.2, 0.1].flatMap(z => [box(0.08, 1.7, 0.08, C.frame, 3.4, 0.85, z), box(0.08, 1.7, 0.08, C.frame, 4.1, 0.85, z)]), ...[0.3, 0.85, 1.4].flatMap((y, k) => [box(0.8, 0.05, 2.7, C.dark, 3.75, y, -1.2), ...Array.from({ length: 5 - k }, (_, i) => housing(0.6, 0.13, 0.3, 0.03, k === 1 ? C.drill : C.metal, 3.75, y + 0.1, -2.25 + i * 0.46)), ...Array.from({ length: 3 - k }, (_, i) => housing(0.6, 0.13, 0.3, 0.03, k === 1 ? C.drill : C.metal, 3.75, y + 0.24, -2.02 + i * 0.46))]),
+        // The chute the ore comes in by.
+        ...spin([housing(0.9, 0.7, 0.9, 0.05, C.frame, 0, 0.36, 0), box(0.74, 0.04, 0.74, C.tyre, 0, 0.72, 0), ...[0, 1, 2, 3, 4].map(i => as([0, 0.95, 4, 0], ball(0.17, '#4a2c24', -0.2 + (i % 3) * 0.2, 0.76, -0.15 + (i >> 1) * 0.16)))], 3.7, 1.1, 0),
+        ...chest(-3.8, 1.7, PI / 2, 1.5), ...[-0.55, 0.55].map(x => box(0.07, 0.015, 3.4, LOOK.accent, 0.3 + x * 3.4, 0.004, 0.6)),
+      ],
+      back: [pipe(0.24, C.metal, [-2.9, 3, 0.5], [-1.6, 3, 0.3], [0.6, 2.95, 0.3], [2.2, 2.95, 0.3], [2.6, 2.4, 0.25], [2.6, 0.2, 0.25]), ...[-1.4, 0.4, 1.8].map(x => box(0.09, 0.62, 0.5, C.dark, x, 2.95, 0.2)), box(1, 0.7, 0.06, C.dark, 2, 1.6, 0.06), lit(box(0.88, 0.58, 0.02, C.screen, 2, 1.6, 0.1), 0.5), ...[0, 1, 2].map(i => glow(box(0.14, 0.12 + i * 0.13, 0.02, HOT, 1.76 + i * 0.22, 1.42 + i * 0.065, 0.12), 1.6))],
+    };
+  },
+  hydro() {
+    return {
+      floor: [...growingRacks(),
+        // Drip channels in the walkways, a water tank and a trolley of trays by the door.
+        ...[-1.4, 1.4].flatMap(x => [box(0.5, 0.02, 9.6, C.band, x, 0.008, -0.4), ...[-0.3, 0.3].map(k => lit(box(0.03, 0.02, 9.2, C.airGlow, x + k, 0.014, -0.4), 0.9))]),
+        tube(0.44, 0.48, 1.5, 24, C.hull, 3.1, 0.78, 4.6), tube(0.49, 0.49, 0.1, 24, C.band, 3.1, 0.4, 4.6), lit(tube(0.478, 0.482, 0.34, 24, C.airGlow, 3.1, 0.95, 4.6), 0.8), pipe(0.05, C.metal, [3.1, 1.5, 4.6], [3.1, 1.8, 4.3], [2.9, 1.2, 3.7], [2.8, 0.85, 3.4]),
+        ...spin([box(0.7, 0.05, 1.1, C.metal, 0, 0.75, 0), box(0.7, 0.05, 1.1, C.metal, 0, 0.3, 0), ...[-0.3, 0.3].flatMap(x => [-0.5, 0.5].map(z => box(0.05, 0.8, 0.05, C.frame, x, 0.4, z))), ...[-0.3, 0.05, 0.38].flatMap((z, i) => [housing(0.56, 0.16, 0.28, 0.03, C.hull, 0, 0.86, z), ...[-0.16, 0, 0.16].map(x => as([0, 0.6, 0, 0.12], ball(0.1, C.leaf[(i + (x > 0 ? 1 : 0)) % C.leaf.length], x, 0.98, z)))])], -2.95, 4.5, 0)],
+    };
+  },
 };
 const lift = (p: Part, by: number): Part => { p.shape.translate(0, by, 0); return p; };
 
@@ -88,6 +117,7 @@ function wall(long: number, high: number, gap?: { x: number; wide: number; high:
     const w = to - from, x = (from + to) / 2;
     if (w < 0.05) return;
     p.push(box(w, high, WALL - 0.08, C.band, x, high / 2, -WALL / 2 - 0.04));
+    if (high < 1.5) { p.push(housing(w, high - 0.16, 0.09, 0.025, C.hull, x, high / 2, 0), lit(box(w - 0.1, 0.04, 0.03, C.lamp, x, high - 0.05, 0.04), 1.6)); return; } // the low wall under a glass roof
     const n = Math.max(1, Math.round(w / 1.35)), each = w / n;
     for (let i = 0; i < n; i++) { const at = from + each * (i + 0.5); p.push(housing(each - 0.06, 0.8, 0.09, 0.025, C.frame, at, 0.5, 0), housing(each - 0.06, high - 1.42, 0.09, 0.03, C.hull, at, 0.98 + (high - 1.42) / 2, 0)); if (i % 2) p.push(...[0, 1, 2].map(k => box(each * 0.4, 0.03, 0.02, C.dark, at, high - 0.8 + k * 0.07, 0.05))); }
     p.push(box(w, 0.12, 0.07, C.dark, x, high - 0.22, 0.02), lit(box(w - 0.1, 0.05, 0.03, C.lamp, x, high - 0.22, 0.07), 2.6), box(w, 0.1, 0.06, C.dark, x, 0.05, 0.03));
@@ -96,7 +126,7 @@ function wall(long: number, high: number, gap?: { x: number; wide: number; high:
   else {
     piece(-half, gap.x - gap.wide / 2); piece(gap.x + gap.wide / 2, half);
     if (high > gap.high + 0.1) p.push(box(gap.wide, high - gap.high, WALL, C.band, gap.x, (high + gap.high) / 2, -WALL / 2));
-    p.push(...[-1, 1].map(s => lit(box(0.05, gap.high, 0.04, LOOK.accent, gap.x + s * (gap.wide / 2 + 0.05), gap.high / 2, 0.06), 1.8)));
+    p.push(...[-1, 1].map(s => lit(box(0.05, Math.min(high, gap.high), 0.04, LOOK.accent, gap.x + s * (gap.wide / 2 + 0.05), Math.min(high, gap.high) / 2, 0.06), 1.8)));
   }
   return p;
 }

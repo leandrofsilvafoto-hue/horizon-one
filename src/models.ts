@@ -189,12 +189,16 @@ export function decalMaterial(d: Decal): T.Material {
   return found;
 }
 
+/** Clear panes that only catch the light. */
+export const glassMaterial = new T.MeshStandardMaterial({ color: LOOK.model.glass, roughness: 0.3, metalness: 0, transparent: true, opacity: 0.1, depthWrite: false });
+
 /** Put a model in the scene as ordinary meshes. For one-off things; buildings are instanced in buildings.ts. */
 export function meshes(m: Model): T.Group {
   const g = new T.Group(), s = new T.Mesh(m.solid, kitMaterial);
   s.castShadow = s.receiveShadow = true;
   g.add(s);
   for (const d of m.decals) g.add(new T.Mesh(d.shape, decalMaterial(d)));
+  if (m.glass) { const pane = new T.Mesh(m.glass, glassMaterial); pane.renderOrder = 1; g.add(pane); }
   if (m.door) { const leaf = new T.Mesh(m.door.shape, kitMaterial); leaf.castShadow = leaf.receiveShadow = true; leaf.position.set(...m.door.at); g.add(leaf); }
   return g;
 }
@@ -275,10 +279,12 @@ export function depositShape(kind: DepositKind): T.BufferGeometry {
   const [a, b, c, d] = LOOK.deposit[kind], stone: Finish = [0, 0.95, 4, 0];
   const base = (radius: number, colour: string, ...at: number[]) => as(stone, rock(radius, colour, ...at));
   const dim = (p: Part) => as([0.15, 0.1, -1, 0.35], p), hot = (p: Part) => as([0.1, 0.12, -1, 1.1], p);
-  return merge({
+  return merge(({
     iron: () => [base(1.1, a, 0, 0.45, 0), base(0.8, b, 1, 0.3, 0.5), base(0.6, a, -0.8, 0.2, 0.6), hot(crystal(0.2, 0.9, d, 0.3, 1.1, 0.4, 0.3, 0, -0.2)), dim(crystal(0.24, 0.8, c, -0.5, 0.8, 0.5, 0.5, 0, 0.5)), hot(crystal(0.16, 0.7, d, 1.1, 0.7, 0.8, 0.6, 0, -0.4)), dim(crystal(0.2, 0.7, c, 0.6, 0.9, -0.3, -0.4, 0, -0.5))],
     silica: () => [base(0.8, a, 0, 0, 0), base(0.6, b, 0.7, 0, 0.2), dim(crystal(0.34, 2.5, c, 0, 0, 0, 0.1, 0, 0.1)), hot(crystal(0.16, 1.7, d, 0.35, 0.1, 0.35, 0.3, 0.4, -0.25)), dim(crystal(0.26, 1.8, c, 0.5, 0, 0.2, 0.2, 0, -0.5)), dim(crystal(0.24, 1.6, d, -0.4, 0, 0.3, 0.3, 0, 0.5)), dim(crystal(0.2, 1.3, c, 0.1, 0, -0.5, -0.5, 0, 0))],
     ice: () => [base(0.9, a, 0, -0.1, 0), as([0.1, 0.12, 0, 0.12], tube(1.7, 2, 0.3, 9, b, 0, 0.1, 0)), dim(crystal(0.6, 1.5, c, 0.3, 0, 0.1, 0.1, 0, -0.2)), hot(crystal(0.2, 1.1, d, -0.1, 0.1, 0.7, 0.4, 0, 0.1)), dim(crystal(0.42, 1.1, c, -0.7, 0, 0.4, 0, 0, 0.35)), dim(crystal(0.3, 0.8, d, 0.7, 0, -0.7, -0.4, 0, -0.3))],
     titan: () => [base(1, a, 0, 0.1, 0), base(0.7, b, 0.9, 0.1, 0.3), as([0.7, 0.25, 0, 0], crystal(0.55, 3.6, a, 0, 0, 0, 0.08, 0, 0.12)), as([0.7, 0.25, 0, 0], crystal(0.4, 2.4, b, 0.7, 0, 0.3, 0.1, 0, -0.35)), hot(crystal(0.17, 2.2, d, 0.2, 0.2, 0.55, 0.22, 0, -0.1)), dim(crystal(0.24, 1.5, c, -0.4, 0.1, 0.5, 0.4, 0, 0.4)), hot(crystal(0.12, 1.2, d, 0.9, 0.3, 0.7, 0.5, 0, -0.5))],
-  }[kind]());
+    copper: () => [base(1, a, 0, 0.35, 0), base(0.75, b, 0.9, 0.25, -0.4), base(0.6, a, -0.8, 0.2, -0.5), dim(crystal(0.42, 0.7, c, 0.2, 0.9, 0.3, 0.2, 0, 0.3)), hot(crystal(0.24, 0.6, d, 0.9, 0.7, 0, 0.3, 0, -0.5)), dim(crystal(0.34, 0.6, c, -0.6, 0.6, 0, -0.2, 0, 0.6)), hot(crystal(0.18, 0.5, d, 0, 0.8, 0.8, 0.8, 0, 0))],
+    lithium: () => [base(0.9, a, 0, 0.05, 0), base(0.6, b, 0.8, 0.05, 0.4), ...[0, 1, 2, 3, 4].map(i => (i % 2 ? hot : dim)(crystal(0.17, 1.1 + i * 0.22, i % 2 ? d : c, (i - 2) * 0.3, 0.1, sin(i * 2) * 0.35, sin(i) * 0.35, 0, (2 - i) * 0.24)))],
+  } as Record<DepositKind, () => Part[]>)[kind]());
 }

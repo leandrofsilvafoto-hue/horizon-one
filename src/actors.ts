@@ -1,7 +1,7 @@
 // Draws the lander, commander, rover, crew ship and wreck. Reads the game, never changes it.
 import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
-import { findBuilding, hasOre, type Game } from './game.ts';
+import { landingSite, hasOre, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, smooth, turn } from './maths.ts';
 import { discard, makeRover, meshes, wreckModel, type RoverMesh } from './models.ts';
@@ -10,6 +10,7 @@ import { makeMan, type Man } from './man.ts';
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
+import { berth, portShip } from './port.ts';
 import { floorUnder, roomAt } from './plans.ts';
 import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
@@ -86,12 +87,15 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const lead = s.inRover ? rover!.group : man.group;
   aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying && !roomAt(s.buildings, s));
 
-  const pad = findBuilding(g, 'pad');
-  if ((s.crew || scenePlaying?.kind === 'crew') && pad) {
-    if (!crewShip) { scene.add((crewShip = makeShip(accent, '02')).group); crewShip.group.rotation.order = 'YXZ'; crewShip.group.scale.setScalar(0.8); }
-    crewShip.group.position.set(pad.x, groundAt(pad.x, pad.z) + 0.52, pad.z);
+  const pad = landingSite(g);
+  const spot = pad && berth(pad), deck = spot ? groundAt(pad.x, pad.z) + spot.floor : 0, at = scenePlaying?.kind === 'crew' ? { t: filmTime - CREW_FILM.touchdown } : portShip(g);
+  if (at && spot) {
+    if (!crewShip) { scene.add((crewShip = makeShip(accent, '02')).group); crewShip.group.rotation.order = 'YXZ'; }
+    crewShip.group.scale.setScalar(spot.size);
+    crewShip.group.position.set(spot.x, deck, spot.z);
     crewShip.group.rotation.set(0, pad.angle, 0);
   }
+  if (crewShip) crewShip.group.visible = !!at;
   showCrew(g, d, !scenePlaying || scenePlaying.kind === 'blackout');
   man.group.visible = !s.inRover && (!landing || !!out);
   if (landing) { if (filmTime >= FILM.sky) comeDown(ship, 0, groundAt(0, 0), 0, g.ship.heading, filmTime - FILM.touchdown, d); }
@@ -100,10 +104,9 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
     glare.visible = false;
     rampOut = Math.max(0, rampOut - d * 0.5); // the ramp folds away once the commander is out
     ship.pose({ ...LANDED, ramp: rampOut });
-    if (scenePlaying?.kind === 'crew' && crewShip && pad) {
-      comeDown(crewShip, pad.x, groundAt(pad.x, pad.z) + 0.52, pad.z, pad.angle, filmTime - CREW_FILM.touchdown, d);
-      focus.copy(crewShip.group.position).y = Math.min(focus.y, groundAt(pad.x, pad.z) + 60) + 2;
-    }
+    if (crewShip && at && spot && (at.t || scenePlaying?.kind === 'crew')) comeDown(crewShip, spot.x, deck, spot.z, pad.angle, at.t, d);
+    else if (crewShip && at) crewShip.pose(LANDED);
+    if (scenePlaying?.kind === 'crew' && crewShip) { focus.copy(crewShip.group.position); focus.y = Math.min(focus.y, deck + 60) + 2; }
   }
 }
 

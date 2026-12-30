@@ -1,6 +1,6 @@
 // Every colour, light and sky setting in the game lives here.
 // To restyle the game, change this file (shapes are in models.ts, surface detail in surfaces.ts, page layout in style.css).
-import type { DepositKind } from './data.ts';
+import type { DepositKind, ItemKind } from './data.ts';
 
 export const LOOK = {
   // Interface. These become the CSS variables --panel, --text and so on.
@@ -21,7 +21,7 @@ export const LOOK = {
   // HELIX is white and graphite. This orange is only for small touches.
   accent: '#ff5a24',
 
-  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff' } as Record<DepositKind, string>,
+  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff', copper: '#4fd6a0', lithium: '#ff8fc0', ironBar: '#ff9a78', glass: '#cfe6ee', cable: '#e0a06a', titanBar: '#c9c0ff', circuit: '#7dffc4', powerCell: '#ffd35c', water: '#5aa9ff', organics: '#9be36a', meals: '#ffcf9a' } as Record<ItemKind, string>,
 
   model: {
     hull: '#c2c7ca',
@@ -68,7 +68,10 @@ export const LOOK = {
     silica: ['#2a2826', '#3d372c', '#b07a1e', '#ffc85c'],
     ice: ['#2b444f', '#2f6679', '#2f9fc0', '#8fe6ff'],
     titan: ['#1b1b28', '#2a2842', '#6a56e0', '#a493ff'],
-  },
+    copper: ['#1f2523', '#27332f', '#1f8a63', '#4fd6a0'],
+    lithium: ['#2a2629', '#3c3238', '#b04a7c', '#ff8fc0'],
+  } as Record<DepositKind, [string, string, string, string]>,
+  cable: '#0c0e10',
   dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],
 

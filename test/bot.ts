@@ -1,8 +1,12 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
-import { BLD, MINERALS, TUNE, UPG, ZERO, type BuildingKind, type Cost, type UpgradeId } from '../src/data.ts';
+import { BLD, ITEMS, MINERALS, RECIPES, UPG, ZERO, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
-import { begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from '../src/simulation.ts';
-import { readSave } from '../src/state.ts';
+import { begin, blocked, finishLog, pressAction, pressSecond, rotatePlacing, startCable, startPlacing, tick } from '../src/simulation.ts';
+import { making, recipeFor, startJob } from '../src/jobs.ts';
+import { cableLength, gridOf, isPowered, placeOf } from '../src/power.ts';
+import { readSave, type MakeId } from '../src/state.ts';
+import { PLANS, fromPlan } from '../src/plans.ts';
+import type { Building } from '../src/state.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 export class Bot {
@@ -22,15 +26,23 @@ export class Bot {
   wait(seconds: number): void { this.stop(); for (let i = 0; i < seconds * 60; i++) this.step(); }
   stop(): void { this.g.input = { x: 0, z: 0, mine: false }; }
 
-  /** Head for a point until arrive() is true. Steps sideways when something is in the way. */
+  /** Go to where the work is done: inside for the ones with a room. */
+  goToWork(b: Building): boolean {
+    const at = PLANS[b.kind]?.stations[0];
+    return this.goTo(at ? fromPlan(b, at) : b, () => this.g.use?.kind === b.kind);
+  }
+
+  /** Head for a point until arrive() is true, going round whatever is in the way. */
   goTo(to: Point, arrive: () => boolean, seconds = 200): boolean {
-    let last = Infinity, side = 0;
+    let path: Point[] = [], last = { x: Infinity, z: 0 };
     for (let i = 0; i < seconds * 60; i++) {
       if (arrive()) { this.stop(); return true; }
-      const p = me(this.g), m = distanceTo(p, to);
-      if (i % 60 === 0) { side = last - m < 1.5 ? (side || (i % 120 ? 1 : -1)) : 0; last = m; }
-      const a = (this.roundShip(p, to) ?? Math.atan2(to.x - p.x, to.z - p.z)) + side * 1.3;
-      this.g.input = { x: Math.sin(a), z: Math.cos(a), mine: false };
+      const p = me(this.g);
+      if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); last = { x: p.x, z: p.z }; }
+      const near = this.g.s.inRover ? 1.6 : 0.35;
+      while (path.length > 1 && distanceTo(p, path[0]) < near) path.shift();
+      const next = path[0] ?? to, a = Math.atan2(next.x - p.x, next.z - p.z), k = path.length < 6 ? 0.6 : 1;
+      this.g.input = { x: Math.sin(a) * k, z: Math.cos(a) * k, mine: false };
       this.step();
       if (this.g.cutscene) return false;
     }
@@ -38,12 +50,38 @@ export class Bot {
     return false;
   }
 
-  /** Which way to walk when the parked ship lies between here and there, or null when it does not. */
-  roundShip(p: Point, to: Point): number | null {
-    const dx = to.x - p.x, dz = to.z - p.z, t = -(p.x * dx + p.z * dz) / (dx * dx + dz * dz), far = Math.hypot(p.x, p.z);
-    if (t <= 0 || t >= 1 || Math.hypot(to.x, to.z) < 11 || Math.hypot(p.x + dx * t, p.z + dz * t) > 10.5) return null;
-    const side = p.x * dz - p.z * dx > 0 ? -1 : 1; // the shorter way round
-    return Math.atan2(p.x, p.z) + side * (far < 12 ? 1.2 : 1.6);
+  /** The shortest free way there, or as close as one can stand, in steps of half a metre. */
+  findWay(from: Point, to: Point): Point[] {
+    const g = this.g, onFoot = !g.s.inRover, S = 0.5, WIDE = 4096, id = (i: number, j: number) => (j + 2048) * WIDE + i + 2048, spot = (n: number): Point => ({ x: (n % WIDE - 2048) * S, z: (Math.floor(n / WIDE) - 2048) * S });
+    for (const radius of onFoot ? [0.6, 0.5] : [2.6, 1.95]) {
+      const known = new Map<number, boolean>(), free = (n: number) => { let k = known.get(n); if (k === undefined) known.set(n, k = !blocked(g, spot(n), radius, onFoot)); return k; };
+      // The target can be solid itself, such as a rock. Then beside it is near enough.
+      let close = 0.6;
+      while (close < 20 && !Array.from({ length: 16 }, (_, i) => i / 16 * 6.28).some(a => !blocked(g, { x: to.x + Math.sin(a) * (close - 0.5), z: to.z + Math.cos(a) * (close - 0.5) }, radius, onFoot))) close += 0.5;
+      const first = id(Math.round(from.x / S), Math.round(from.z / S)), cost = new Map([[first, 0]]), came = new Map<number, number>(), queue: Map<number, number[]> = new Map(), guess = (n: number) => distanceTo(spot(n), to) * 1.15;
+      let level = Math.floor(guess(first));
+      queue.set(level, [first]);
+      for (let looked = 0; looked < 60000 && queue.size; looked++) {
+        while (!queue.has(level)) level++;
+        const list = queue.get(level)!, n = list.pop()!;
+        if (!list.length) queue.delete(level);
+        if (distanceTo(spot(n), to) < close) {
+          const path = [spot(n)];
+          for (let m = came.get(n); m !== undefined; m = came.get(m)) path.unshift(spot(m));
+          return path.slice(1);
+        }
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const m = n + di + dj * WIDE, c = cost.get(n)! + S * Math.hypot(di, dj);
+          if (c >= (cost.get(m) ?? Infinity) || !free(m)) continue;
+          cost.set(m, c);
+          came.set(m, n);
+          const l = Math.max(level, Math.floor(c + guess(m)));
+          if (!queue.has(l)) queue.set(l, []);
+          queue.get(l)!.push(m);
+        }
+      }
+    }
+    return [];
   }
 
   goHome(): void { this.goTo({ x: 0, z: 0 }, () => distanceTo(me(this.g), { x: 0, z: 0 }) < 9); this.wait(1); }
@@ -56,7 +94,37 @@ export class Bot {
     return this.g.s.oxygen * suitAir(this.g) > metres / 5 + 15;
   }
 
+  /** Get everything on a list into the stores, making what cannot be mined. */
   gather(cost: Cost): void {
+    const g = this.g;
+    for (let i = 0; !canAfford(g, cost); i++) {
+      if (i > 40) throw new Error('Going round in circles for ' + JSON.stringify(cost));
+      for (const k of ITEMS) {
+        const id = recipeFor(k), short = (cost[k] ?? 0) - g.s.stores[k];
+        if (id && short > 0) this.produce(id, Math.ceil(short / RECIPES[id].gives[k]!));
+      }
+      this.mineAll(Object.fromEntries(MINERALS.filter(k => cost[k]).map(k => [k, cost[k]])));
+    }
+  }
+  produce(id: RecipeId, batches: number): void {
+    const each = Math.min(batches, 4);
+    this.gather(Object.fromEntries(Object.entries(RECIPES[id].takes).map(([k, n]) => [k as ItemKind, n * each])));
+    this.work(id, each);
+  }
+  /** Walk up, put it on the list, and wait at home until it is done. */
+  work(id: MakeId, times = 1): void {
+    const g = this.g, at = making(id).at;
+    if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
+    this.goHome();
+    this.breathe();
+    if (!this.goToWork(findBuilding(g, at)!)) throw new Error('Could not reach ' + at);
+    const building = (g.use as { building: number }).building;
+    for (let i = 0; i < times; i++) { const problem = startJob(g, building, id); if (problem) throw new Error(`${id}: ${problem}`); }
+    this.goHome();
+    const b = g.s.buildings.find(b => b.id === building)!;
+    for (let i = 0; b.jobs.length; i++) { this.wait(1); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
+  }
+  mineAll(cost: Cost): void {
     const g = this.g;
     while (!canAfford(g, cost)) {
       const want = MINERALS.find(k => g.s.stores[k] + bag(g)[k] < (cost[k] ?? 0));
@@ -79,26 +147,40 @@ export class Bot {
     startPlacing(g, kind);
     rotatePlacing(g);
     // Walk an outward spiral around the lander until the spot is free.
+    const why: Record<string, number> = {};
+    let last = { x: 0, z: 0 }, aside = 0;
     for (let i = 0; g.placing; i++) {
-      if (i > 60 * 400) throw new Error('No room for ' + kind);
-      if (g.placing.problem) { const p = g.s, a = Math.atan2(p.x, p.z) + 1.45 - i / 60 / 400; g.input = { x: Math.sin(a), z: Math.cos(a), mine: false }; this.step(); }
+      if (i % 60 === 0) { aside = distanceTo(last, g.s) < 1.5 ? aside + 1.1 : aside * 0.7; last = { x: g.s.x, z: g.s.z }; } // walked into something: go round it
+      if (i > 60 * 400) throw new Error('No room for ' + kind + JSON.stringify(why));
+      why[g.placing.problem] = (why[g.placing.problem] ?? 0) + 1;
+      if (g.placing.problem) { const p = g.s, a = Math.atan2(p.x, p.z) + 1.45 - Math.min(0.9, i / 60 / 60) - aside; g.input = { x: Math.sin(a), z: Math.cos(a), mine: false }; this.step(); }
       else pressAction(g);
       if (g.cutscene) throw new Error('Blacked out while placing');
     }
+    const b = g.s.buildings.at(-1)!;
+    if (g.cabling) {
+      // Try, and go and make more cable if there is too little.
+      for (let i = 0; i < 4 && g.cabling; i++) {
+        const near = gridOf(g, 0).ids.filter(id => id !== b.id).sort((p, q) => cableLength(g.s, b.id, p) - cableLength(g.s, b.id, q))[0], there = placeOf(g.s, near)!;
+        this.goHome();
+        this.goTo(there, () => g.cabling?.to === near, 60);
+        const { to, problem, pieces } = g.cabling;
+        if (to === near && !problem) { pressAction(g); break; }
+        pressSecond(g);
+        this.gather({ cable: pieces + 3 });
+        this.goHome();
+        startCable(g, b.id);
+        this.step();
+      }
+      if (!g.s.cables.some(c => c.a === b.id || c.b === b.id)) throw new Error(`Could not connect ${kind}: ${JSON.stringify(g.cabling)}`);
+    }
     this.goHome();
-    this.wait(TUNE.buildTime);
+    this.wait(BLD[kind].time + 1);
     if (!isOnline(g, kind)) throw new Error(kind + ' did not come online');
+    for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 400) throw new Error(kind + ' never got power'); }
   }
 
-  make(id: UpgradeId): void {
-    const g = this.g, at = UPG[id].at;
-    if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
-    this.gather(UPG[id].cost);
-    this.breathe();
-    if (!this.goTo(findBuilding(g, at)!, () => g.use?.kind === at)) throw new Error('Could not reach ' + at);
-    if (!craft(g, id)) throw new Error('Could not make ' + id);
-    this.goHome();
-  }
+  make(id: UpgradeId): void { this.gather(UPG[id].cost); this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }
 
   board(): void { const g = this.g; if (!this.goTo(g.s.rover!, () => g.canBoard)) throw new Error('No rover'); pressSecond(g); this.step(); }
 
@@ -108,7 +190,7 @@ export class Bot {
     const g = this.g;
     for (let i = 0; i < 6 && distanceTo(g.s.rover!, ZERO) > 25; i++) this.goTo(ZERO, () => distanceTo(g.s.rover!, ZERO) < 14);
     pressSecond(g); this.step();
-    if (!this.goTo(ZERO, () => g.use?.kind === 'zero')) throw new Error('Could not reach the wreck');
+    if (!this.goTo(ZERO, () => g.use?.kind === 'zero')) throw new Error('Could not reach the wreck: ' + JSON.stringify([g.s.x, g.s.z, g.s.oxygen, g.s.rover, g.cutscene, g.s.step, g.use, g.s.inRover]));
     pressAction(g);
     if (!g.events.some(e => e.type === 'readLog')) throw new Error('The log did not play');
     finishLog(g);

@@ -9,7 +9,7 @@ import type { Building } from './state.ts';
 import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections } from './surfaces.ts';
-import { light, paintNebula, scene } from './world.ts';
+import { dimOutside, light, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
@@ -31,7 +31,7 @@ export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 9,
 
 const centre = new T.Vector3(0, 3, 0);
 const indoors = new T.Vector3();
-let roomNow: Building | null = null, zoomOut = START.zoom;
+let dimNow = 0, roomNow: Building | null = null, zoomOut = START.zoom;
 let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = START.pitch;
 /** Coming closer also brings the camera down, towards eye level. */
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
@@ -74,6 +74,7 @@ export function aimGameCamera(g: Game, d: number): void {
     if (!here && roomNow) look.zoom = max(look.zoom, zoomOut);
     roomNow = here;
   }
+  dimOutside(dimNow = lerp(dimNow, here ? 1 : 0, min(1, d * 4)));
   if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(focus);
   // The camera glides: it zooms, tilts and follows with a little give.
   zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));

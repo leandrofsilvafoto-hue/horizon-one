@@ -45,19 +45,21 @@ const louvres = (x: number, y: number, z: number, wide: number, high: number, si
 
 /** Shelves of plants for the greenhouse. Also used in its room, because they show through the glass. */
 export function growingRacks(): Part[] {
-  const p: Part[] = [], GREEN: Finish = [0, 0.7, 0, 0.16], leaf = new T.BufferGeometry();
-  leaf.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0.07, 0.17, 0.12, 0, 0.3, 0.34, 0, 0, 0, 0, 0.3, 0.34, -0.07, 0.17, 0.12, 0, 0, 0, 0, 0.3, 0.34, 0.07, 0.17, 0.12, 0, 0, 0, -0.07, 0.17, 0.12, 0, 0.3, 0.34], 3));
+  // One broad, cupped leaf, both sides.
+  const [o, l, r, u, v, t] = [[0, 0, 0], [-0.13, 0.13, 0.08], [0.13, 0.13, 0.08], [-0.12, 0.23, 0.15], [0.12, 0.23, 0.15], [0, 0.27, 0.2]], LEAF = [o, r, l, l, r, v, l, v, u, u, v, t, o, l, r, l, v, r, l, u, v, u, t, v].flat();
+  const p: Part[] = [], GREEN: Finish = [0, 0.7, 0, 0.1], leaf = new T.BufferGeometry();
+  leaf.setAttribute('position', new T.Float32BufferAttribute(LEAF, 3));
   leaf.computeVertexNormals();
   for (const x of [-2.75, 0, 2.75]) for (const [k, y] of [0.78, 1.62].entries()) {
     if (x === 0 && k) continue; // the middle bed is low, so you can see across
     const from = -4.6, to = x ? 3.4 : 1.6, long = to - from, z = (from + to) / 2;
     p.push(housing(0.96, 0.2, long, 0.04, C.hull, x, y, z), box(0.8, 0.04, long - 0.14, C.tyre, x, y + 0.1, z));
     if (!k) p.push(...Array.from({ length: 4 }, (_, i) => box(0.8, 0.44, 0.1, C.frame, x, 0.5, lerp(from + 0.3, to - 0.3, i / 3))));
-    if (x) { const s = Math.sign(x); p.push(lit(box(0.16, 0.05, long - 0.4, C.grow, x + s * 0.1, y + 0.72, z), 2.2)); if (!k) p.push(...Array.from({ length: 4 }, (_, i) => box(0.07, 1.9, 0.07, C.frame, x + s * 0.44, 1.3, lerp(from + 0.3, to - 0.3, i / 3)))); }
+    if (x) { const s = Math.sign(x); p.push(lit(box(0.09, 0.05, long - 0.4, C.grow, x + s * 0.3, y + 0.7, z), 1.15)); if (!k) p.push(...Array.from({ length: 4 }, (_, i) => box(0.07, 1.9, 0.07, C.frame, x + s * 0.44, 1.3, lerp(from + 0.3, to - 0.3, i / 3)))); }
     const n = Math.round(long / 0.52);
     for (let i = 0; i < n; i++) for (const side of [-0.2, 0.2]) {
       const size = 0.75 + ((i * 7 + k * 3 + (side > 0 ? 5 : 0)) % 5) * 0.13, colour = C.leaf[(i + k + (side > 0 ? 1 : 0)) % C.leaf.length];
-      for (let a = 0; a < 5; a++) p.push({ shape: leaf.clone().scale(size, size, size), colour, at: [x + side, y + 0.1, lerp(from + 0.35, to - 0.35, i / (n - 1))], turn: [0, a * 1.257 + i, 0], finish: GREEN });
+      for (let a = 0; a < 6; a++) p.push({ shape: leaf.clone().scale(size, size, size), colour, at: [x + side, y + 0.1, lerp(from + 0.35, to - 0.35, i / (n - 1))], turn: [a % 2 ? -0.35 : 0.2, a * 1.047 + i, 0], finish: GREEN });
       if ((i + k) % 4 === 0) p.push(as([0, 0.4, 0, 0.3], ball(0.06, C.fruit, x + side * 1.5, y + 0.26 * size, lerp(from + 0.35, to - 0.35, i / (n - 1)) + 0.1)));
     }
   }
@@ -176,5 +178,84 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     p.push(...around(8, (a, x, z) => [box(0.6, 0.45, 0.5, C.frame, x * 7.35, 0.65, z * 7.35, 0, a, 0), lit(box(0.36, 0.16, 0.3, C.lamp, x * 7.3, 0.95, z * 7.3, 0, a, 0), 4.5)], PI / 8));
     return model(p, [], 0.4);
   },
-
+  foundry(accent) {
+    // Heavy industry: a tall furnace bay with glowing vents beside a lower casting hall, and a stack.
+    const outer: [number, number][] = [[-4.5, 0.25], [-4.5, 4.5], [-3.9, 5.2], [-1.2, 5.2], [-0.5, 4.3], [-0.5, 3.75], [4.1, 3.35], [4.5, 2.9], [4.5, 0.25]];
+    const inner: [number, number][] = [[-4.25, 0.25], [-4.25, 4.3], [-3.7, 4.9], [-1.4, 4.9], [-0.8, 4], [-0.8, 3.45], [3.9, 3.05], [4.25, 2.7], [4.25, 0.25]], d = doorway('foundry', accent, 5, '05');
+    const p = [housing(9.4, 0.42, 7.5, 0.08, C.dark, 0, 0.08, -0.1), prism(shell(outer, inner), 6.6, 0.04, C.hull, 0, 0, -0.35), prism(outer, 0.26, 0.04, C.hull, 0, 0, -3.72), prism(gate(outer, 0.6, 3, 2.86), 0.32, 0.04, C.hull, 0, 0, 3.08), ...d.frame];
+    // Armour bands over the furnace bay, and slits where the heat shows.
+    for (const z of [-3.4, -1.2, 1, 2.9]) p.push(prism([[-4.72, 0.2], [-4.72, 4.58], [-4, 5.4], [-1.1, 5.4], [-0.3, 4.4], [-0.3, 3.6], [-0.62, 3.6], [-0.62, 4.2], [-1.3, 5.1], [-3.8, 5.1], [-4.42, 4.4], [-4.42, 0.2]], 0.34, 0.04, C.band, 0, 0, z));
+    for (const z of [-2.3, -0.1, 1.95]) p.push(box(0.1, 0.62, 1.5, C.dark, -4.5, 3.6, z), ...[0, 1, 2].map(i => lit(box(0.05, 0.07, 1.4, C.hot, -4.56, 3.42 + i * 0.18, z), 3.2)), box(1.8, 0.1, 1.5, C.dark, -2.55, 5.22, z), ...[0, 1, 2, 3].map(i => lit(box(0.09, 0.05, 1.3, C.hot, -3.2 + i * 0.42, 5.28, z), 1.9)), housing(0.1, 1.5, 1.6, 0.03, C.hull, -4.52, 2.1, z));
+    p.push(tube(0.72, 0.9, 1, 24, C.band, -3, 5.4, -2.6), tube(0.5, 0.62, 1.7, 24, C.hull, -3, 6.2, -2.6), ...[5.75, 6.35].map(y => tube(0.66, 0.66, 0.1, 24, C.dark, -3, y, -2.6)), tube(0.56, 0.5, 0.2, 24, C.dark, -3, 7, -2.6), lit(tube(0.4, 0.4, 0.06, 20, C.hot, -3, 7.09, -2.6), 2.5), pipe(0.24, C.metal, [-2.4, 5.4, -2.6], [-1.4, 5.9, -2.7], [-0.4, 4.8, -2.8], [0.4, 3.4, -2.9]),
+      // Casting hall: roof plates, cooler, side pipes.
+      ...[-2.4, -0.3, 1.8].map(z => housing(4.2, 0.12, 1.9, 0.04, C.hull, 1.85, 3.63, z, 0, 0, -0.087)), housing(1.4, 0.6, 1.4, 0.06, C.frame, 2.6, 3.85, -2.2), ...[-0.35, 0.35].map(z => tube(0.27, 0.27, 0.1, 16, C.dark, 2.6, 4.18, -2.2 + z)), ...louvres(4.55, 1.9, -2, 1.5, 1, 1),
+      // Ore goes in from a hopper outside, up a covered belt.
+      prism([[-0.75, 1.5], [0.75, 1.5], [0.35, 0.7], [-0.35, 0.7]], 1.5, 0.04, C.hull, 5.05, 0, 0.6), box(1.3, 0.06, 1.3, C.dark, 5.05, 1.5, 0.6), ...[-0.5, 0.5].flatMap(x => [-0.5, 0.5].map(z => box(0.1, 0.7, 0.1, C.frame, 5.05 + x, 0.35, 0.6 + z))), ...Array.from({ length: 6 }, (_, i) => as([0, 0.95, 4, 0], ball(0.24 + (i % 3) * 0.05, '#3a2622', 4.75 + (i % 3) * 0.32, 1.52, 0.3 + (i >> 1) * 0.3))), housing(0.6, 0.6, 2.6, 0.05, C.band, 4.85, 1.9, -0.9, 0.5), box(3.6, 0.9, 0.12, C.band, -2.3, 0.72, 3.26),
+      housing(2.2, 1.5, 0.14, 0.05, C.dark, -2.5, 2.4, 3.24), ...[0, 1, 2, 3].map(i => lit(box(1.9, 0.13, 0.05, C.hot, -2.5, 1.98 + i * 0.28, 3.32), 1.5)));
+    return { ...model(p, [...d.decals, decal('@HELIX', 1.8, 0.47, [-2.5, 3.6, 3.25], 0, 0, C.dark), decal('@HELIX', 2.4, 0.63, [1.6, 3.72, -0.3], -PI / 2, 0, C.dark)], 1.3), door: d.leaf };
+  },
+  hydro(accent) {
+    // A long greenhouse: clear panes between white ribs, plants showing through.
+    const d = doorway('hydro', accent, 5, '07'), out = vault(0.14), full: [number, number][] = [[-3.92, 0.25], ...out, [3.92, 0.25]], sill = (s: number): [number, number][] => [[s * 3.94, 0.25], [s * 3.94, 1.2], [s * 3.62, 1.2], [s * 3.62, 0.25]];
+    const p = [housing(8.5, 0.42, 12, 0.08, C.dark, 0, 0.08, 0), ...[-1, 1].map(s => prism(sill(s), 11.2, 0.03, C.hull, 0, 0, 0)), ...growingRacks().map(q => { q.shape.translate(0, 0, 0); return { ...q, at: [q.at[0], q.at[1] + 0.3, q.at[2]] as Spot }; }), ...d.frame];
+    const skin = shell(vault(0.16), vault(-0.06));
+    for (let i = 0; i < 6; i++) p.push(prism(skin, i % 5 ? 0.16 : 0.4, 0.03, C.hull, 0, 0, -5.4 + i * 2.16));
+    for (const [x, y] of [[-3.78, 2.5], [-2.9, 3.86], [-1.43, 4.68], [0, 4.7], [1.43, 4.68], [2.9, 3.86], [3.78, 2.5]]) p.push(box(0.09, 0.09, 10.8, C.metal, x, y, 0));
+    p.push(prism(full, 0.26, 0.03, C.hull, 0, 0, -5.6), prism(gate(full, -1.2, 1.2, 2.86), 0.3, 0.03, C.hull, 0, 0, 5.56), box(0.5, 0.1, 10.6, C.band, 0, 4.78, 0), ...[-3.2, 0, 3.2].flatMap(z => [housing(0.9, 0.3, 1, 0.05, C.hull, 0, 4.88, z), box(0.7, 0.05, 0.8, C.dark, 0, 5.04, z)]),
+      ...[-1, 1].flatMap(s => Array.from({ length: 5 }, (_, i) => box(0.1, 0.5, 1.7, C.band, s * 3.96, 0.72, -4.32 + i * 2.16))),
+      // Water tanks and pipes at the back.
+      ...[-2, 2].flatMap(x => [turned([[0, 0.25], [0.62, 0.25], [0.66, 0.4], [0.66, 1.9], [0.5, 2.25], [0, 2.35]], 20, C.hull, x, 0, -6.3), tube(0.675, 0.675, 0.12, 20, C.band, x, 0.7, -6.3), lit(tube(0.672, 0.672, 0.06, 20, C.airGlow, x, 1.5, -6.3), 1.8), pipe(0.08, C.metal, [x, 2.3, -6.3], [x * 0.8, 2.9, -6.2], [x * 0.5, 2.7, -5.7])]), ...[-1, 1].flatMap(s => [housing(1.3, 0.8, 0.12, 0.04, C.dark, s * 2.5, 2.2, 5.76), lit(box(1.1, 0.56, 0.04, C.grow, s * 2.5, 2.2, 5.84), 0.9)]));
+    const pane = prism(shell(vault(0.06), vault(0.03)), 10.8, 0, C.hull);
+    return { ...model(p, [...d.decals, decal('@HELIX', 1.9, 0.5, [0, 3.85, 5.72], 0, 0, C.dark)], 0.9), door: d.leaf, glass: pane.shape };
+  },
+  comms(accent) {
+    // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
+    const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];
+    const leg = (i: number, y: number): Spot => { const a = i * PI * 2 / 3 + PI, r = lerp(1.75, 0.24, (y - 0.7) / 12); return [sin(a) * r, y, cos(a) * r - 0.6]; }, floors = [0.7, 3.1, 5.3, 7.3, 9.1, 10.7, 12.2];
+    for (let i = 0; i < 3; i++) {
+      p.push(strut(leg(i, 0.5), leg(i, 12.7), 0.095, C.hull, 6));
+      floors.forEach((y, k) => { if (k) p.push(strut(leg(i, y), leg(i + 1, y), 0.045, C.metal, 4)); if (k < floors.length - 1) p.push(strut(leg(i + k % 2, y), leg(i + 1 - k % 2, floors[k + 1]), 0.035, C.metal, 4)); });
+      p.push(housing(0.5, 0.5, 0.5, 0.06, C.frame, ...leg(i, 0.7)));
+    }
+    // The dish turns on a yoke two thirds of the way up.
+    const dish = (r: number, x: number, y: number, z: number, lean: number, face: number): Part[] => {
+      const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(lean, face, 0, 'YXZ')).setPosition(x, y, z), put = (q: Part): Part => { q.shape.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...q.turn)).setPosition(...q.at).premultiply(m)); return { ...q, at: [0, 0, 0], turn: [0, 0, 0], round: undefined }; };
+      const cup = Array.from({ length: 7 }, (_, i): [number, number] => [r * (0.12 + 0.88 * i / 6), r * 0.32 * (i / 6) ** 2]), rear = cup.map(([a, b]): [number, number] => [a, b - 0.09]).reverse();
+      return [turned([...cup, ...rear], 32, C.hull), turned([[0, -0.42], [r * 0.24, -0.4], [r * 0.26, 0], [0, 0.03]], 20, C.band), ...[0, 1, 2].map(i => strut([sin(i * 2.09) * r * 0.86, r * 0.24, cos(i * 2.09) * r * 0.86], [0, r * 0.62, 0], 0.03, C.metal, 4)), tube(0.09, 0.14, 0.3, 12, C.dark, 0, r * 0.62, 0), lit(ball(0.06, accent, 0, r * 0.62 + 0.18, 0), 4), ...around(8, (a, sx, cz) => [box(0.05, 0.06, r * 0.5, C.metal, sx * r * 0.5, r * 0.07 - 0.12, cz * r * 0.5, -0.18, a, 0)])].map(put);
+    };
+    p.push(housing(0.8, 0.9, 0.8, 0.06, C.band, 0, 8.2, -0.6), housing(0.4, 0.4, 0.9, 0.05, C.frame, 0, 8.4, 0), ...dish(2.35, 0, 8.6, 0.7, 0.95, 0), ...dish(0.75, -0.75, 5.5, -1, 1.2, -2.2), ...dish(0.6, 0.85, 10.8, -0.75, 1.3, 1.7),
+      tube(0.05, 0.09, 1.3, 8, C.metal, 0, 13.3, -0.6), lit(ball(0.12, C.signal, 0, 13.95, -0.6), 7), ...[5.3, 9.1].map(y => lit(ball(0.075, C.signal, ...leg(0, y)), 5)),
+      // Cabin with a console under a small roof.
+      prism([[-1.25, 0.3], [-1.25, 2.1], [-0.9, 2.5], [1.25, 2.5], [1.25, 0.3]], 2.2, 0.05, C.hull, 2.75, 0, 0.9), box(0.06, 0.7, 1.5, C.dark, 1.47, 1.55, 0.9), lit(box(0.04, 0.5, 1.3, C.airGlow, 1.44, 1.55, 0.9), 0.8), housing(2.6, 0.5, 2.3, 0.05, C.band, 2.75, 0.5, 0.9), housing(0.9, 0.36, 1.3, 0.05, C.frame, 2.9, 2.66, 0.7), tube(0.2, 0.2, 0.08, 14, C.dark, 2.9, 2.87, 0.7),
+      housing(1.3, 0.85, 0.45, 0.05, C.band, -1.7, 0.78, 2.1), box(1.15, 0.62, 0.06, C.dark, -1.7, 1.42, 1.98, -0.3), lit(box(1.02, 0.5, 0.02, C.airGlow, -1.7, 1.425, 2.02, -0.3), 0.9), ...[-1, 1].map(s => housing(0.7, 1.1, 0.6, 0.05, s > 0 ? C.hull : C.frame, -2.9, 0.9, s * 0.5 - 0.7)), pipe(0.07, C.tyre, [-2.5, 0.5, -0.9], [-1.8, 0.45, -1.2], [-1, 0.8, -1.4]), pipe(0.07, C.tyre, [1.5, 0.5, 0.4], [1.1, 0.42, 0], [0.8, 0.8, 0]));
+    return model(p, [decal('@HELIX', 1.5, 0.4, [2.75, 1.9, 2.012], 0, 0, C.dark), decal('09', 0.8, 0.4, [2.75, 1.35, 2.012], 0, 0, C.dark)], 0.8);
+  },
+  spaceport(accent) {
+    const { deck, floor } = PLANS.spaceport!, { x: X, z: Z } = deck!, R = 10.6, p: Part[] = [], flat = (x: number, z: number): Spot => [X + x, floor, Z + z];
+    const eight = (r: number, h: number, y: number, colour: string) => { const g = turned([[0, y], [r, y], [r, y + h - 0.08], [r - 0.08, y + h], [0, y + h]], 8, colour); g.shape.rotateY(PI / 8).translate(X, 0, Z); return { ...g, round: undefined }; };
+    p.push(eight(R / cos(PI / 8) - 0.35, 0.5, 0, C.band), eight(R / cos(PI / 8), 0.28, floor - 0.28, C.dark));
+    // Deck: rings, a landing cross, numbers, lights set into the edge.
+    const ring = (r: number, wide: number, colour: string, finish?: Finish): Part => { const g = new T.RingGeometry(r - wide, r, 64).rotateX(-PI / 2).translate(X, floor + 0.012, Z), q = part(g.toNonIndexed(), [colour]); return finish ? as(finish, q) : q; };
+    p.push(ring(8.6, 0.16, C.hull), ring(6.2, 0.5, accent, [0, 0.6, 0, 0.04]), ring(5.4, 0.07, C.hull), ...[0, 1, 2, 3].flatMap(i => { const a = i * PI / 2; return [box(0.34, 0.02, 2.6, C.hull, ...flat(sin(a) * 3.6, cos(a) * 3.6), 0, a, 0), ...(i ? [-1, 1] : []).map(s => box(0.18, 0.02, 1.3, C.hull, ...flat(sin(a) * 7.4 + cos(a) * s * 0.5, cos(a) * 7.4 - sin(a) * s * 0.5), 0, a, 0))]; }),
+      ...around(24, (a, x, z, i) => [lit(box(0.34, 0.05, 0.14, i % 3 ? C.lamp : accent, ...flat(x * 9.5, z * 9.5), 0, a, 0), i % 3 ? 2.6 : 3.4)]), ...around(8, (a, x, z) => [housing(6.2, 0.3, 0.16, 0.05, C.hull, X + x * (R - 0.02), 0.3, Z + z * (R - 0.02), 0, a, 0)]));
+    // Ramp towards the base, with lamps.
+    p.push(prism([[0, 0], [3, 0], [0, floor]], 4, 0.02, C.frame, X, 0, Z + R - 0.05, 0, -PI / 2, 0), ...[-1, 1].flatMap(s => [0, 1, 2].map(i => lit(box(0.1, 0.12, 0.1, C.lamp, X + s * 2.05, floor * (1 - i * 0.36) + 0.06, Z + R + i * 1.1), 4))));
+    // Blast walls behind the ship.
+    for (const a of [PI - 0.42, PI + 0.42]) for (const k of [0, 1]) { const x = sin(a) * (R - 0.6), z = cos(a) * (R - 0.6); p.push(k ? housing(6, 0.3, 0.6, 0.06, C.band, ...flat(x, z), 0, a, 0) : housing(5.6, 1.9, 0.2, 0.05, C.hull, X + x * 1.02, floor + 1, Z + z * 1.02, 0, a, 0)); if (!k) for (const s of [-1.8, 0, 1.8]) p.push(strut([X + x * 1.03 + cos(a) * s, floor + 1.7, Z + z * 1.03 - sin(a) * s], [X + x * 1.14 + cos(a) * s, floor - 0.3, Z + z * 1.14 - sin(a) * s], 0.09, C.frame, 5)); }
+    // Terminal along the right side, with a bridge that reaches out to the ship.
+    const T0 = 10.9, body: [number, number][] = [[-1.55, 0.1], [-1.55, 2.5], [-1, 3.3], [1.2, 3.3], [1.55, 2.9], [1.55, 0.1]];
+    p.push(prism(body, 8.4, 0.05, C.hull, T0, 0, 1.4), ...[-2.6, 0.1, 2.8, 5.5].map(z => prism([[-1.68, 0.05], [-1.68, 2.56], [-1.08, 3.44], [1.28, 3.44], [1.68, 2.98], [1.68, 0.05]], 0.34, 0.04, C.band, T0, 0, z)), ...[-1.25, 1.45, 4.15].flatMap(z => [box(0.08, 0.8, 2, C.dark, T0 - 1.56, 1.9, z), lit(box(0.04, 0.6, 1.86, C.window, T0 - 1.61, 1.9, z), 1.4), ...[-0.5, 0.1, 0.6].map(k => box(0.06, 0.62, 0.06, C.dark, T0 - 1.63, 1.9, z + k)), housing(1.7, 0.12, 1.9, 0.04, C.frame, T0 + 0.1, 3.36, z)]),
+      housing(3, 1.5, 1.5, 0.06, C.hull, 8.3, 2.6, 1.45), housing(1.7, 1.7, 1.75, 0.07, C.band, 6.3, 2.6, 1.45), housing(0.3, 1.9, 1.95, 0.05, C.dark, 5.4, 2.6, 1.45), lit(box(0.05, 1.5, 0.08, accent, 5.22, 2.6, 2.3), 3), lit(box(0.05, 1.5, 0.08, accent, 5.22, 2.6, 0.6), 3), ...[0.8, 2.1].map(z => box(0.22, 1.9, 0.22, C.frame, 6.3, 1.2, z)), ...[-0.6, 0.6].map(x => lit(box(0.8, 0.3, 0.03, C.window, 8.3 + x, 2.75, 2.215), 1.4)));
+    // Control tower: a tapering shaft with a glass cab leaning outwards.
+    const TX = 10.4, TZ = -6.2, four = (r0: number, r1: number, y0: number, y1: number, colour: string, finish?: Finish): Part => { const g = new T.CylinderGeometry(r1, r0, y1 - y0, 8).rotateY(PI / 8).translate(TX, (y0 + y1) / 2, TZ), q = part(g, [colour]); return finish ? as(finish, q) : q; };
+    p.push(four(1.7, 1.5, 0, 0.9, C.band), four(1.2, 0.85, 0.9, 5.6, C.hull), ...[2.2, 3.7].map(y => four(1.1 - y * 0.03, 1.1 - y * 0.035, y, y + 0.18, C.dark)), box(0.3, 4.4, 0.12, C.dark, TX - 0.98, 3.2, TZ, 0, PI / 2, -0.07), lit(box(0.05, 3.8, 0.06, accent, TX - 1.06, 3.2, TZ, 0, 0, -0.07), 2), four(0.95, 1.75, 5.6, 6.2, C.band), four(1.75, 1.8, 6.2, 6.4, C.hull), four(1.62, 1.95, 6.4, 7.4, C.window, [0.2, 0.2, 0, 0.75]), four(2.1, 2.05, 7.4, 7.62, C.hull), four(1.7, 1.2, 7.62, 7.95, C.band),
+      ...around(8, (_a, x, z) => [strut([TX + x * 1.62, 6.4, TZ + z * 1.62], [TX + x * 1.97, 7.42, TZ + z * 1.97], 0.06, C.dark, 4)], PI / 8), tube(0.03, 0.05, 1.1, 6, C.metal, TX + 0.4, 8.4, TZ), lit(ball(0.08, C.signal, TX + 0.4, 8.98, TZ), 6), turned([[0.05, 0], [0.4, 0.1], [0.62, 0.3], [0.05, 0.05]], 20, C.hull, TX - 0.5, 8.1, TZ, 0.5, 0, 0.5), tube(0.05, 0.05, 0.4, 6, C.metal, TX - 0.5, 8, TZ));
+    // Fuel: three tanks on a frame, and a boom with a hose.
+    for (const [i, z] of [7.9, 9.7].entries()) p.push(part(new T.SphereGeometry(0.95, 24, 16), [C.hull, 9.6 - i * 1.3, 1.45, z]), tube(0.965, 0.965, 0.16, 24, C.band, 9.6 - i * 1.3, 1.45, z), ...around(4, (_a, x, k) => [strut([9.6 - i * 1.3 + x * 0.75, 1.1, z + k * 0.75], [9.6 - i * 1.3 + x * 0.95, 0, z + k * 0.95], 0.07, C.frame, 5)], 0.4), lit(box(0.3, 0.06, 0.04, C.airGlow, 9.6 - i * 1.3, 1.7, z + 0.95), 3));
+    p.push(pipe(0.1, C.metal, [9.6, 2.4, 7.9], [9.2, 2.7, 8.6], [8.3, 2.4, 9.7]), pipe(0.09, C.tyre, [7.6, 1.2, 9], [6.4, 0.75, 8], [5, 0.72, 7.2], [3.6, 0.72, 6.6]), housing(0.7, 0.9, 0.5, 0.05, C.frame, 3.3, 1.1, 6.6), lit(box(0.3, 0.2, 0.03, C.statusOk, 3.3, 1.25, 6.87), 2));
+    // Floodlights on masts, and the console by the ramp.
+    for (const [x, z, a] of [[-12.6, -4.6, 1.2], [-12.6, 6.4, 1.9], [3.4, -11.6, -0.35]]) p.push(housing(0.8, 0.5, 0.8, 0.05, C.band, x, 0.25, z), strut([x, 0.4, z], [x, 6, z], 0.09, C.frame, 6), housing(1.3, 0.5, 0.2, 0.04, C.dark, x, 6, z, 0.5, a, 0), ...[-0.4, 0, 0.4].map(k => lit(box(0.32, 0.32, 0.06, C.lamp, x + cos(a) * k + sin(a) * 0.12, 5.95, z - sin(a) * k + cos(a) * 0.12, 0.5, a, 0), 5)));
+    p.push(housing(1.4, 0.9, 0.5, 0.05, C.band, 1.6, floor + 0.44, 9.3), box(1.25, 0.6, 0.06, C.dark, 1.6, floor + 1.1, 9.2, -0.3), lit(box(1.1, 0.48, 0.02, C.airGlow, 1.6, floor + 1.105, 9.24, -0.3), 0.9));
+    return model(p, [decal('@', 2.2, 3.3, [X, floor + 0.02, Z], -PI / 2, 0, C.paint), decal('H1', 2.6, 1.3, [X, floor + 0.02, Z + 7.6], -PI / 2, 0, C.paint), decal('@HELIX', 3, 0.8, [T0, 3.45, 1.45], -PI / 2, -PI / 2, C.dark), decal('HELIX', 2, 0.52, [8.3, 3.36, 1.45], -PI / 2, 0, C.dark), decal('@HELIX', 1.7, 0.44, [T0 - 0.1, 2.4, 5.62], 0, 0, C.dark)], 1);
+  },
 };
