@@ -6,7 +6,7 @@ import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
 import type { Settings } from './save.ts';
-import { canBuild, startCable } from './simulation.ts';
+import { canBuild, startCable, startRoad } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
 import { thumbs } from './thumbs.ts';
@@ -93,8 +93,9 @@ export const item = (id: string, art: string, name: string, note: string, on: bo
 /** A picture of the building with a line under it. */
 export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
 export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
+const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
 /** The button that starts a cable. */
-export const wire = (note: string) => `<button class="item wire" data-id="cable"><i data-is="Connect"></i><span><b>Connect a cable</b><small>${note}</small></span></button>`;
+export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
 export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
 const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'hydro', 'depot', 'spaceport', 'comms'];
@@ -102,12 +103,12 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = g.s.stores.cable;
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (can ? 'Ready to build' : 'Needs materials') + (n ? `, ${n} online` : ''), k === seen, can); });
   setStage(seen);
-  openSheet('Build', deck(list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
+  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
     + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + costList(g, b.cost) + act(seen, ok, ok ? 'Place' : 'Not enough materials')), id => {
+    + costList(g, b.cost) + (g.s.roads.length ? act(seen, ok, ok ? 'Place' : 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
-    if (id === 'cable') startCable(g); else choose(id as BuildingKind);
+    if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else choose(id as BuildingKind);
   }, undefined, 'build');
 }
 

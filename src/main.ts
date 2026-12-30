@@ -17,7 +17,8 @@ import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
-import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
+import { showGuides } from './guides.ts';
+import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
@@ -26,6 +27,7 @@ import { openStorage } from './storage.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
+import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
@@ -80,6 +82,8 @@ async function quit(): Promise<void> {
   await saveGame();
   game = null;
   showPlacing(null);
+  moveRoading(null, { x: 0, y: 0 }, 0);
+  showGuides(null, null);
   resetHud();
   show(el('hud'), false);
   await showTitle();
@@ -126,18 +130,19 @@ function applySettings(): void { setMuted(settings.muted); show(el('fps'), setti
 const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
 const controls: Controls = {
   playing: () => !!game && !sheetOpen(),
-  action: () => { if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(pressAction)(); },
+  action: () => { if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : pressAction(g))(); },
   second: act(pressSecond),
   third: act(g => {
+    if (g.paving) return nextTool();
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
   gear: act(g => { letGo(); openCommander(g); }),
-  drawing: () => false,
-  draw: () => {},
+  drawing: () => !!game?.paving,
+  draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
   menu: () => {
     if (sheetOpen()) closeSheet();
-    else if (game?.placing) act(pressSecond)();
+    else if (game?.placing || game?.paving) act(pressSecond)();
     else if (game) menu();
   },
 };
@@ -172,7 +177,7 @@ function frame(now: number): void {
       while (owed >= TICK && game === g && (!sheetOpen() || sheetRuns())) {
         owed -= TICK;
         before = remember(g);
-        if (sheetOpen()) tickBase(g);
+        if (sheetOpen() || g.paving) tickBase(g); // the suit does not use air while you plan
         else { g.input = { ...direction(), mine: holdingAction() }; tick(g); }
         if (g.events.length) runEvents();
       }
@@ -185,6 +190,8 @@ function frame(now: number): void {
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showPlacing(g.placing);
+    moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
+    showGuides(g, doomedRoad());
     showCables(g, playing ? d : 0);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
@@ -220,6 +227,7 @@ async function boot(): Promise<void> {
   addEventListener('pagehide', leave);
   listen(controls);
   setTabs(openTab);
+  setUpRoading(() => game, act(pressSecond));
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
   setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);

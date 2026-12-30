@@ -124,3 +124,5 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .pick { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 4px; } #sheet .pick button { position: relative; min-height: 44px; font-size: 14px; } .hold + .meter { margin: 0 0 14px; }
 .shelf > div { display: flex; align-items: center; gap: 8px; padding: 7px; margin-bottom: 7px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 72%, transparent); }
 .shelf span { flex: 1; padding-left: 6px; } .shelf b { display: block; font: 400 13px/1.4 var(--display); } .shelf small { font: 500 15px/1.4 var(--mono); } #sheet .shelf button { width: 46px; height: 46px; padding: 0; font-size: 14px; }
+
+.wire:first-child { margin-top: 0; margin-bottom: 14px; }
