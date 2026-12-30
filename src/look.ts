@@ -46,6 +46,9 @@ export const LOOK = {
     paint: '#eef3f5',
   },
 
+  // The HELIX transporter. flame: [core, edge]
+  ship: { white: '#dfe4e7', grey: '#8f989e', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
+
   ground: { low: '#1c2127', mid: '#32383f', high: '#5a626a', cliff: '#121519' },
   rock: '#6a727b',
   // [stone, stone, crystal, bright crystal]
