@@ -77,11 +77,16 @@ export const surfacesReady = Promise.allSettled(loading);
 /* ---------- Materials ---------- */
 /** Ground: vertex colour, with scanned moon ground laid over it at three sizes so the repeats never line up. */
 export const rockMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 });
+/** The room you are in, cut out of the ground, so a slope never comes up through its floor. room: middle and which way it faces. edge: left, right, back, front, or the radius of a round one with -1 after it. */
+export const cut = { room: { value: new T.Vector4() }, edge: { value: new T.Vector4() } };
 rockMaterial.onBeforeCompile = s => {
-  Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose });
+  Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose, cutRoom: cut.room, cutEdge: cut.edge });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal; vPlace = (modelMatrix * vec4(position, 1.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D rockMap, groundWide, groundClose; varying vec3 vPlace, vUp;
+      #ifdef CUT
+      uniform vec4 cutRoom, cutEdge;
+      #endif
       // Old craters, one to a square. Gives how the ground leans in xy, and how bright it is in z.
       vec3 crater(vec2 p, float size, float deep, float chance) {
         vec2 id = floor(p / size), spot = fract(p / size);
@@ -92,6 +97,10 @@ rockMaterial.onBeforeCompile = s => {
         return vec3(-off / max(length(off), 1e-4) * slope * deep, rim * .5 - .3 * (1. - smoothstep(.5, .95, d)));
       }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
+      #ifdef CUT
+      vec2 off = vPlace.xz - cutRoom.xy, cq = vec2(off.x * cutRoom.w - off.y * cutRoom.z, off.x * cutRoom.z + off.y * cutRoom.w);
+      if (cutEdge.y < 0. ? length(cq) < cutEdge.x : cq.x > cutEdge.x && cq.x < cutEdge.y && cq.y > cutEdge.z && cq.y < cutEdge.w) discard;
+      #endif
       vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
       vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .75, .5) * .8;
       vec2 flatOn = vPlace.xz, turned = vec2(flatOn.x * .8 - flatOn.y * .6, flatOn.x * .6 + flatOn.y * .8);
@@ -106,6 +115,10 @@ rockMaterial.onBeforeCompile = s => {
       vec2 lean = (mid3.rg - .5) * 2.4 * (1. - .6 * smoothstep(60., 220., vFogDepth)) + vec2(a3.x * .8 + a3.y * .6, a3.y * .8 - a3.x * .6) + vec2(b3.x * .8 + b3.y * .6, b3.y * .8 - b3.x * .6);
       normal = normalize(normal + mat3(viewMatrix) * vec3(lean.x + pits.x, 0., lean.y + pits.y) * (1. - sheer) + mat3(viewMatrix) * ((abs(vUp.x) > abs(vUp.z) ? vec3(0., cliff3.g - .5, cliff3.r - .5) : vec3(cliff3.rg - .5, 0.)) * 3.2 * sheer));`);
 };
+/** The same ground with the cut. Only used around the room you are in, since leaving parts out slows an iPad down. */
+export const cutMaterial = rockMaterial.clone();
+cutMaterial.onBeforeCompile = rockMaterial.onBeforeCompile;
+cutMaterial.defines = { ...cutMaterial.defines, CUT: '' };
 
 /** Boulders: scanned moon rocks, with dust settled on top. */
 export const stoneMaterial = new T.MeshStandardMaterial({ map: stoneColour, normalMap: stoneBumps, normalScale: new T.Vector2(1.3, 1.3), color: LOOK.rock, roughness: 0.95, metalness: 0 });

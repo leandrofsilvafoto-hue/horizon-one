@@ -5,7 +5,7 @@ import { groundAt } from './planet.ts';
 import { fromPlan, planOf, toPlan } from './plans.ts';
 import { hasRoom, makeRoom, type Room } from './rooms.ts';
 import { levelOf, type Building } from './state.ts';
-import { filmLamp, scene } from './world.ts';
+import { cutGround, filmLamp, scene } from './world.ts';
 
 let shown: { b: Building; room: Room } | null = null;
 const opened = new WeakMap<Building, number>();
@@ -30,15 +30,17 @@ export function moveDoors(all: Building[], people: (Point & { reach: number })[]
 export function showRoom(all: Building[], here: Building | null, near: Point): void {
   const open = here ?? all.filter(b => hasRoom(b.kind) && doorOpen(b) > 0).sort((a, b) => distance(a, near) - distance(b, near))[0] ?? null;
   if (open === (shown?.b ?? null)) return;
-  if (shown) { shown.room.discard(); shown = null; }
+  if (shown) { shown.room.discard(); shown = null; cutGround(null); }
   if (!open || !hasRoom(open.kind)) return;
   const room = makeRoom(open.kind, levelOf(open));
   room.group.position.set(open.x, groundAt(open.x, open.z) + planOf(open)!.floor, open.z);
   room.group.rotation.y = open.angle;
   scene.add(room.group);
   shown = { b: open, room };
+  const { room: r, round } = planOf(open)!;
+  cutGround(open, round ? [round.wall + 0.1, -1, 0, 0] : [r![0] - 0.1, r![1] + 0.1, r![2] - 0.1, r![3] + 0.1]);
 }
-export function resetInside(): void { shown?.room.discard(); shown = null; }
+export function resetInside(): void { shown?.room.discard(); shown = null; cutGround(null); }
 
 const ROOM_LIGHT: Partial<Record<Building['kind'], string>> = { foundry: '#ffc79a', hydro: '#fff0f4' };
 const lampAt = new T.Vector3();
@@ -54,5 +56,5 @@ export function viewRoom(here: Building | null, camera: T.Vector3): void {
   if (!here) return;
   const plan = planOf(here)!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
   // Hung well above the missing roof, so nothing tall right under it burns out.
-  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + 7, mid.z), here.kind === 'depot' ? 55 : 105, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
+  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + (here.kind === 'hydro' ? 11 : 7), mid.z), here.kind === 'depot' ? 55 : here.kind === 'hydro' ? 170 : 105, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
 }

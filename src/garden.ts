@@ -42,7 +42,7 @@ export function garden(level: number, outside = false): Part[] {
     p.push(tube(0.16, 0.2, 5, 12, C.hull, 0, 2.9, 0));
     [1.4, 2.4, 3.4, 4.4].forEach((y, k) => {
       const r = 1.15 - k * 0.17, n = 9 - k;
-      p.push(turned([[0.15, y], [r, y + 0.02], [r, y + 0.2], [r - 0.08, y + 0.2], [r - 0.1, y + 0.12], [0.15, y + 0.1]], outside ? 16 : 28, C.hull), lit(turned([[r - 0.3, y - 0.03], [r - 0.05, y - 0.02]], outside ? 16 : 28, C.grow), 1.6));
+      p.push(turned([[0.15, y], [r, y + 0.02], [r, y + 0.2], [r - 0.08, y + 0.2], [r - 0.1, y + 0.12], [0.15, y + 0.1]], outside ? 16 : 28, C.hull), lit(turned([[r - 0.3, y - 0.03], [r - 0.05, y - 0.02]], outside ? 16 : 28, C.grow), 0.7));
       ring(r - 0.23, y + 0.12, n, 1, 0, PI * 2 * (n - 1) / n);
     });
   }

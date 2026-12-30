@@ -6,7 +6,7 @@ import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { depositShape, rockShapes } from './models.ts';
 import { CELL, CELLS, SIZE, depositSpots, exactHeight, groundAt, heights, noise, rocks, stars as starSpots } from './planet.ts';
-import { kitMaterial, rockMaterial, softSpot, stoneMaterial } from './surfaces.ts';
+import { cut, cutMaterial, kitMaterial, rockMaterial, softSpot, stoneMaterial } from './surfaces.ts';
 
 const { sin, cos, abs, hypot, PI } = Math;
 export const scene = new T.Scene();
@@ -47,6 +47,12 @@ function keepNear(x: number, z: number, reach: number, camera: T.PerspectiveCame
 }
 
 /* ---------- Ground and rocks ---------- */
+const squares: T.Mesh[] = [];
+/** Leave the ground out inside one room, or nowhere. edge: see cut in surfaces.ts. */
+export function cutGround(at: { x: number; z: number; angle: number } | null, edge: readonly [number, number, number, number] = [0, 0, 0, 0]): void {
+  if (at) { cut.room.value.set(at.x, at.z, Math.sin(at.angle), Math.cos(at.angle)); cut.edge.value.set(...edge); }
+  for (const m of squares) { const b = m.geometry.boundingBox!; m.material = at && at.x > b.min.x - 12 && at.x < b.max.x + 12 && at.z > b.min.z - 12 && at.z < b.max.z + 12 ? cutMaterial : rockMaterial; }
+}
 {
   const g = new T.BufferGeometry(), places: number[] = [], colours: number[] = [], index: number[] = [], L = LOOK.ground;
   const low = new T.Color(L.low), mid = new T.Color(L.mid), high = new T.Color(L.high), cliff = new T.Color(L.cliff), c = new T.Color();
@@ -73,6 +79,7 @@ function keepNear(x: number, z: number, reach: number, camera: T.PerspectiveCame
     part.boundingSphere = box.getBoundingSphere(new T.Sphere());
     const ground = new T.Mesh(part, rockMaterial);
     ground.receiveShadow = true;
+    squares.push(ground);
     scene.add(ground);
   }
 
