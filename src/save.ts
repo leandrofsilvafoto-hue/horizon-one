@@ -51,6 +51,12 @@ export async function readSettings(): Promise<Settings> {
 }
 export const writeSettings = (s: Settings) => write('settings', store => store.put({ ...s }, 'all')).catch(() => {});
 
+/** Tracks on the ground, kept beside the save. played ties them to that save, so another game in the same slot never gets them. */
+export const writeTracks = (slot: number, played: number, tracks: unknown) => write('settings', store => store.put({ played, tracks }, 'tracks' + slot)).catch(() => {});
+export async function readTracks(slot: number, played: number): Promise<any> {
+  try { const kept: any = db && await finished(db.transaction('settings').objectStore('settings').get('tracks' + slot)); return kept?.played === played ? kept.tracks : null; } catch { return null; }
+}
+
 /* ---------- Backups ---------- */
 
 export const backupText = (s: State) => JSON.stringify(s);

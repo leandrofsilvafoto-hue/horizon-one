@@ -3,6 +3,7 @@ import { BLD, CORPS, GAIN, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } fr
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
+import { cragsLeft } from './crags.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
@@ -166,6 +167,7 @@ function keepClear(g: Game, p: Point, radius: number): void {
   }
   if (portShip(g)) { const pad = landingSite(g); if (pad) pushOut(p, berth(pad), 3.4 + radius); }
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
+  for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (distance(c, p) < c.reach + 6) for (const w of c.walls) pushOut(p, w, w.r + radius);
   const far = hypot(p.x, p.z);
   if (far > 345) { p.x *= 345 / far; p.z *= 345 / far; }
 }

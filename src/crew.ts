@@ -6,6 +6,8 @@ import { distance, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
 import { groundAt } from './planet.ts';
 import { floorUnder } from './plans.ts';
+import { bareGround } from './roads.ts';
+import { leaveTracks } from './tracks.ts';
 import { scene } from './world.ts';
 
 const { sin, cos, atan2, hypot, min, random, PI } = Math;
@@ -53,6 +55,7 @@ export function showCrew(g: Game, d: number, shown: boolean): void {
       if (distance(c, c.to) > left - WALK * d * 0.2) c.stuck += d;
     }
     c.man.move({ x: c.x, z: c.z, heading: c.heading, working: c.working && left < 0.7 }, d);
+    leaveTracks(c.man, 'foot', c.x, c.z, c.heading, (x, z) => bareGround(g.s.buildings, g.s.roads, { x, z }));
     c.man.group.position.y = groundAt(c.x, c.z) + floorUnder(g.s.buildings, c);
   }
 }

@@ -28,7 +28,7 @@ import { el, show } from './page.ts';
 import { resetRoads, showRoads } from './paths.ts';
 import { scan } from './finding.ts';
 import { depositSpots, groundAt } from './planet.ts';
-import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
+import { openSaves, readSettings, readTracks, writeSettings, writeSlot, writeTracks, type Settings } from './save.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
@@ -38,8 +38,9 @@ import type { State } from './state.ts';
 import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
+import { setTracks, tracksToSave } from './tracks.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
-import { movePuffs, puff, showDeposits } from './world.ts';
+import { movePuffs, puff, showCrags, showDeposits } from './world.ts';
 
 let game: Game | null = null;
 let slot = 0;
@@ -55,6 +56,9 @@ function startGame(into: number, s: State): void {
   game = makeGame(structuredClone(s));
   dress();
   before = remember(game);
+  setTracks(null);
+  const mine = game;
+  void readTracks(into, s.played).then(t => { if (t && game === mine) setTracks(t); });
   const real = new Map(game.deposits.map(d => [d.id, d]));
   showDeposits(depositSpots.map(d => real.get(d.id) ?? { ...d, amount: 0 }));
   showBuildings(game.s.buildings);
@@ -78,7 +82,8 @@ function dress(): void {
 async function saveGame(): Promise<void> {
   // During a cutscene the last save already holds the moment before it.
   if (!game || game.cutscene) return;
-  try { await writeSlot(slot, stateToSave(game)); saveFailed = false; }
+  const s = stateToSave(game);
+  try { await writeSlot(slot, s); saveFailed = false; void writeTracks(slot, s.played, tracksToSave()); }
   catch { if (!saveFailed) toast('Saving is not working on this device. Make a backup from the title screen.', 8); saveFailed = true; }
 }
 
@@ -195,6 +200,7 @@ function frame(now: number): void {
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showRoads(g.s.roads, g.s.buildings);
+    showCrags(g.s.buildings, g.s.roads);
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());

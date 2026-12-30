@@ -1,11 +1,11 @@
 // What things are made of: rock, painted hull, glass, light.
 import * as T from 'three';
 import { LOOK } from './look.ts';
+import cragSheet from './scans/crag.jpg';
 import closeSheet from './scans/ground-close.jpg';
+import slabSheet from './scans/ground-slabs.jpg';
 import wideSheet from './scans/ground-wide.jpg';
 import hullSheet from './scans/hull.jpg';
-import stoneBumpSheet from './scans/rocks-bumps.jpg';
-import stoneSheet from './scans/rocks.jpg';
 
 /* ---------- Mist that lies in the hollows ---------- */
 T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying float vFogHigh;\n#endif';
@@ -60,17 +60,15 @@ function rockPattern(): T.Texture {
 /* Scanned moon ground and rocks, and hull panels. Where each came from is in CREDITS.md.
    ground and hull files: slope in red and green, shade in blue. */
 const loader = new T.TextureLoader(), loading: Promise<unknown>[] = [];
-function image(address: string, colours = false): T.Texture {
+function image(address: string): T.Texture {
   const texture = finish(new T.Texture());
-  if (colours) texture.colorSpace = T.SRGBColorSpace;
   texture.needsUpdate = false;
   loading.push(loader.loadAsync(address).then(t => { texture.image = t.image; texture.needsUpdate = true; }));
   return texture;
 }
-const rock = { value: rockPattern() }, plates = { value: image(hullSheet) }, groundWide = { value: image(wideSheet) }, groundClose = { value: image(closeSheet) };
+export const rock = { value: rockPattern() }, plates = { value: image(hullSheet) }, groundWide = { value: image(wideSheet) }, groundClose = { value: image(closeSheet) }, groundSlabs = { value: image(slabSheet) }, crag = { value: image(cragSheet) };
 /** The wide ground scan, for other shaders. */
 export const groundScan = groundWide;
-const stoneColour = image(stoneSheet, true), stoneBumps = image(stoneBumpSheet);
 /** Resolves when every image is in memory. A missing image only costs detail, so the game starts anyway. */
 export const surfacesReady = Promise.allSettled(loading);
 
@@ -80,10 +78,10 @@ export const rockMaterial = new T.MeshStandardMaterial({ vertexColors: true, rou
 /** The room you are in, cut out of the ground, so a slope never comes up through its floor. room: middle and which way it faces. edge: left, right, back, front, or the radius of a round one with -1 after it. */
 export const cut = { room: { value: new T.Vector4() }, edge: { value: new T.Vector4() } };
 rockMaterial.onBeforeCompile = s => {
-  Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose, cutRoom: cut.room, cutEdge: cut.edge });
+  Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose, groundSlabs, cutRoom: cut.room, cutEdge: cut.edge });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal; vPlace = (modelMatrix * vec4(position, 1.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D rockMap, groundWide, groundClose; varying vec3 vPlace, vUp;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D rockMap, groundWide, groundClose, groundSlabs; varying vec3 vPlace, vUp;
       #ifdef CUT
       uniform vec4 cutRoom, cutEdge;
       #endif
@@ -93,7 +91,7 @@ rockMaterial.onBeforeCompile = s => {
         vec3 r = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
         float wide = .13 + .23 * r.z * r.z; vec2 off = spot - (wide * 1.35 + (1. - wide * 2.7) * r.xy); float d = length(off) / wide;
         if (r.x + r.y > chance * 2. || d > 1.9) return vec3(0.);
-        float rim = exp(-pow((d - 1.02) * 5.5, 2.)), slope = d < 1. ? smoothstep(.15, .85, d) * (1. - smoothstep(.93, 1.02, d)) : -exp(-(d - 1.) * 5.) * .55;
+        float rim = exp(-pow((d - 1.02) * 5.5, 2.)), slope = d < 1. ? smoothstep(.15, .85, d) * (1. - smoothstep(.82, 1.05, d)) : -exp(-(d - 1.) * 5.) * .55 * smoothstep(.98, 1.14, d);
         return vec3(-off / max(length(off), 1e-4) * slope * deep, rim * .5 - .3 * (1. - smoothstep(.5, .95, d)));
       }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -102,11 +100,14 @@ rockMaterial.onBeforeCompile = s => {
       if (cutEdge.y < 0. ? length(cq) < cutEdge.x : cq.x > cutEdge.x && cq.x < cutEdge.y && cq.y > cutEdge.z && cq.y < cutEdge.w) discard;
       #endif
       vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
-      vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .75, .5) * .8;
+      vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .6, .3) * .7;
       vec2 flatOn = vPlace.xz, turned = vec2(flatOn.x * .8 - flatOn.y * .6, flatOn.x * .6 + flatOn.y * .8);
       vec3 far3 = texture2D(groundWide, turned * .0137 + .3).rgb, mid3 = texture2D(groundWide, flatOn * .052).rgb, cliff3 = texture2D(groundWide, (abs(vUp.x) > abs(vUp.z) ? vPlace.zy : vPlace.xy) * .021).rgb, near3 = texture2D(groundClose, turned * .19).rgb;
       float swell = smoothstep(.25, .8, texture2D(rockMap, flatOn.yx * .021 + .37).b);
       float sheer = smoothstep(.12, .45, 1. - vUp.y); mid3 = mix(mid3, cliff3, sheer);
+      // Here and there the dust has blown off a bed of cracked slabs.
+      vec3 slab3 = texture2D(groundSlabs, turned * .118).rgb; float bare = smoothstep(.0, .16, texture2D(rockMap, ground2 * .0071 + .61).b - .6 + (slab3.b - .5) * .3) * (1. - sheer);
+      mid3 = mix(mid3, vec3((slab3.rg - .5) * 1.5 + .5, slab3.b * 1.15 - .04), bare); pits *= 1. - bare * .8;
       float nearby = 1. - smoothstep(14., 60., vFogDepth);
       diffuseColor.rgb *= (.5 + far3.b) * (.45 + 1.1 * mid3.b) * (.65 + .7 * swell) * mix(1., .4 + 1.2 * near3.b, nearby) * (1. + pits.z * (1. - sheer));`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(1. - .4 * swell * mid3.b, .5, 1.);')
@@ -120,32 +121,92 @@ export const cutMaterial = rockMaterial.clone();
 cutMaterial.onBeforeCompile = rockMaterial.onBeforeCompile;
 cutMaterial.defines = { ...cutMaterial.defines, CUT: '' };
 
-/** Boulders: scanned moon rocks, with dust settled on top. */
-export const stoneMaterial = new T.MeshStandardMaterial({ map: stoneColour, normalMap: stoneBumps, normalScale: new T.Vector2(1.3, 1.3), color: LOOK.rock, roughness: 0.95, metalness: 0 });
-stoneMaterial.onBeforeCompile = s => {
-  s.uniforms.settled = { value: new T.Color(LOOK.ground.mid) };
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 settled;')
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb = mix(diffuseColor.rgb, settled * .7, smoothstep(.55, .95, dot(normal, viewMatrix[1].xyz)) * .6);');
-};
-
+/** Bare rock: boulders, cliffs, pillars, pebbles. The scan is laid on from three sides in world size, so big and small stones have the same grain. Dust settles on top.
+    With ORE it is a mineral outcrop: finish holds roughness, how much ore runs through the stone, and how much it is crystal; the vertex colour is the ore. */
+function cragLike(ore: boolean): T.MeshStandardMaterial {
+  const m = new T.MeshStandardMaterial({ color: LOOK.crag, roughness: 0.92, metalness: 0, vertexColors: ore, side: ore ? T.FrontSide : T.DoubleSide }); // scanned cliffs are open at the back
+  if (ore) m.defines = { ...m.defines, ORE: '' };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { crag, settled: { value: new T.Color(LOOK.ground.mid) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace, vUp, vOwn;
+        #ifdef ORE
+        attribute vec4 finish; varying vec4 vFinish;
+        #endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        mat4 standing = modelMatrix * instanceMatrix;
+        #else
+        mat4 standing = modelMatrix;
+        #endif
+        vPlace = (standing * vec4(position, 1.)).xyz; vUp = normalize(mat3(standing) * normal); vOwn = position;
+        #ifdef ORE
+        vFinish = finish;
+        #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D crag; uniform vec3 settled; varying vec3 vPlace, vUp, vOwn;
+        #ifdef ORE
+        varying vec4 vFinish;
+        #endif`)
+      .replace('#include <color_fragment>', `
+        vec3 way = normalize(vUp), side = pow(abs(way), vec3(5.)); side /= side.x + side.y + side.z;
+        vec3 fromX = texture2D(crag, vPlace.zy * .21).rgb, fromY = texture2D(crag, vPlace.xz * .21).rgb, fromZ = texture2D(crag, vPlace.xy * .21).rgb;
+        float grain = dot(side, vec3(fromX.b, fromY.b, fromZ.b)), big = texture2D(crag, (vPlace.xz + vPlace.y * vec2(.7, .4)) * .031).b;
+        vec3 lean = side.x * vec3(0., fromX.g - .5, fromX.r - .5) + side.y * vec3(fromY.r - .5, 0., fromY.g - .5) + side.z * vec3(fromZ.rg - .5, 0.);
+        float dusty = smoothstep(.5, .92, way.y + (grain - .5) * .9) * .75;
+        diffuseColor.rgb *= (.25 + 1.5 * grain) * (.55 + .9 * big);
+        #ifdef ORE
+        vec3 stoneOnly = diffuse * (.25 + 1.5 * grain) * (.55 + .9 * big);
+        // Ore lies in bands, broken up by the grain, and gathers in the cracks.
+        float band = abs(fract(dot(vOwn, vec3(.55, 1.15, .4)) + big * 1.6 + grain * .5) - .5) * 2.;
+        float vein = clamp(max(smoothstep(.66, .95, band + (grain - .5) * .6), smoothstep(.34, .16, grain)) * vFinish.y, 0., 1.);
+        diffuseColor.rgb = mix(mix(stoneOnly, stoneOnly * (.6 + 1.1 * vColor.rgb), min(vFinish.y, 1.) * .8), vColor.rgb * (.35 + 1.1 * grain), vein);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * (.3 + .55 * big + .45 * grain) * (.45 + .55 * smoothstep(-.1, 1.1, vOwn.y)), vFinish.z);
+        dusty *= (1. - vein * .7) * (1. - vFinish.z * .75);
+        #endif
+        diffuseColor.rgb = mix(diffuseColor.rgb, settled * (.4 + 1. * grain), dusty);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness - .25 * (1. - dusty) * grain;
+        #ifdef ORE
+        roughnessFactor = mix(mix(roughnessFactor, .62, vein), vFinish.x + (grain - .5) * .35, max(vFinish.z, step(1.2, vFinish.y)));
+        #endif`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = 0.;
+        #ifdef ORE
+        metalnessFactor = vein * .3 * (1. - vFinish.z);
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef ORE
+        lean *= 1. - .82 * vFinish.z;
+        #endif
+        normal = normalize(normal + mat3(viewMatrix) * lean * 2.3 * (1. - .5 * smoothstep(50., 160., vFogDepth)));`);
+    if (ore) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // Light caught inside: a little at the rim of crystals, less in the veins, so a deposit can still be found at night.
+        float edgeOn = 1. - abs(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z));`);
+  };
+  return m;
+}
+export const cragMaterial = cragLike(false), oreMaterial = cragLike(true);
 /** Everything built. The finish attribute holds metal, roughness, plating, and how strongly it shines by itself.
     Plating: 0 to 1 is how much panelling shows, 2 to 3 is the same with small panels, 4 is bare stone, below 0 is crystal. */
 export const kitMaterial = new T.MeshStandardMaterial({ vertexColors: true });
 kitMaterial.onBeforeCompile = s => {
-  s.uniforms.plateMap = plates; s.uniforms.stoneMap = groundClose;
+  s.uniforms.plateMap = plates; s.uniforms.stoneMap = groundClose; s.uniforms.cragMap = crag; s.uniforms.settled = { value: new T.Color(LOOK.ground.mid) };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 finish; attribute vec2 panel; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish; vSpot = position; vPanel = panel;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    uniform sampler2D plateMap, stoneMap; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;`)
+    uniform sampler2D plateMap, stoneMap, cragMap; uniform vec3 settled; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       bool stone = vFinish.z > 3.5 || vFinish.z < 0.;
       float plating = stone ? 1. : vFinish.z > 1.5 ? vFinish.z - 2. : max(vFinish.z, 0.), size = stone ? .4 : vFinish.z > 1.5 ? .5 : .25;
       vec2 spot = vPanel * size, across = dFdx(spot), down = dFdy(spot);
       vec3 plate = stone ? textureGrad(stoneMap, spot, across, down).rgb : textureGrad(plateMap, spot, across, down).rgb;
       float smoky = vFinish.z < 0. ? smoothstep(.2, .8, plate.b) : 1.; if (vFinish.z < 0.) plating = .22;
-      diffuseColor.rgb *= mix(1., stone ? .3 + 1.4 * plate.b : plate.b * plate.b * 1.5, plating);`)
-    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.y + (stone ? 0. : (.8 - plate.b) * .5 * plating), .06, 1.);')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.x;')
+      diffuseColor.rgb *= mix(1., stone ? .3 + 1.4 * plate.b : plate.b * plate.b * 1.5, plating);
+      // Wear: faint streaks running down, and dust that creeps up from the ground.
+      float worn = texture2D(cragMap, vPanel * vec2(.21, .045), 1.).b, patchy = texture2D(cragMap, vPanel * .13 + .4, 3.).b, painted = stone || vFinish.w > .01 ? 0. : 1.;
+      float dirt = painted * clamp(smoothstep(1.25, -.3, vSpot.y + (patchy - .5) * 2.2) * .55 + smoothstep(.55, .75, patchy) * .07, 0., .7);
+      diffuseColor.rgb *= 1. - painted * .17 * smoothstep(.5, .25, worn);
+      diffuseColor.rgb = mix(diffuseColor.rgb, settled * (.6 + .9 * patchy), dirt);`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.y + (stone ? 0. : (.8 - plate.b) * .5 * plating) + dirt * .5, .06, 1.);')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.x * (1. - dirt);')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec3 stepX = cross(dFdy(-vViewPosition), normal), stepY = cross(normal, dFdx(-vViewPosition));
       vec3 alongU = stepX * across.x + stepY * down.x, alongV = stepX * across.y + stepY * down.y;

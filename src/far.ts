@@ -1,6 +1,6 @@
 // Simpler copies of every shape, for when the camera is far away. Detail smaller than a dot or two on the screen costs as much to draw as detail you can see.
 import * as T from 'three';
-import { kitMaterial, stoneMaterial } from './surfaces.ts';
+import { kitMaterial } from './surfaces.ts';
 
 /** How far apart corners must be to stay apart, in metres. Seen from far enough, that is about two dots on an iPad. */
 const APART = [0, 0.06, 0.13];
@@ -64,11 +64,11 @@ function copiesOf(fine: T.BufferGeometry, scale: number): T.BufferGeometry[] {
 }
 
 type Detailed = T.Mesh & { userData: { fine?: T.BufferGeometry; coarse?: number } };
-/** Show everything built, and the rocks, at one level of detail. */
+/** Show everything built at one level of detail. */
 export function showLevel(scene: T.Object3D, level: Level): void {
   scene.traverseVisible(o => {
     const m = o as Detailed;
-    if (!m.isMesh || (m.material !== kitMaterial && m.material !== stoneMaterial)) return;
+    if (!m.isMesh || m.material !== kitMaterial) return;
     if (!m.userData.fine) { if (!level) return; m.userData.fine = m.geometry; }
     const wanted = level ? copiesOf(m.userData.fine, m.userData.coarse ?? 1)[level] : m.userData.fine;
     if (m.geometry !== wanted) m.geometry = wanted;
