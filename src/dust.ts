@@ -49,9 +49,9 @@ function clouds(x: number, z: number): T.Mesh {
   shape.setAttribute('uv', flat.attributes.uv);
   for (let i = 0; i < CLOUDS; i++) {
     const a = (i * 0.618) % 1 * 2 * PI, late = sqrt((i + random()) / CLOUDS), speed = 8 + random() * 17; // more of them the closer the engines get
-    start.push(FIRST + 0.4 + late * 4.1, 3 + random() ** 2 * 4.5, random() * 6.28);
+    start.push(FIRST + 0.4 + late * 4.1, 3.4 + random() * 4.4, random() * 6.28);
     way.push(sin(a), cos(a), speed, groundAt(x + sin(a) * speed * 0.7, z + cos(a) * speed * 0.7));
-    kind.push(2.4 + random() * 2.6, random() ** 2 * 1.5, i % 4, 0.6 + random() * 0.4);
+    kind.push(2.4 + random() * 2.6, random() ** 2 * 2.2, i % 4, 0.6 + random() * 0.4);
   }
   shape.setAttribute('start', attribute(start, 3));
   shape.setAttribute('way', attribute(way, 4));
@@ -71,7 +71,7 @@ function clouds(x: number, z: number): T.Mesh {
         vec2 corner = position.xy * size;
         vec4 v = viewMatrix * vec4(at, 1.);
         v.xy += vec2(corner.x * turn.y - corner.y * turn.x, corner.x * turn.x + corner.y * turn.y);
-        near = smoothstep(9., 30., -v.z);
+        near = smoothstep(7., 23., -v.z);
         high = (inverse(viewMatrix) * v).y - way.w;
         hot = lift * exp(-far * .16);
         spot = (uv * .96 + .02 + vec2(mod(kind.z, 2.), floor(kind.z / 2.))) * .5;
@@ -79,7 +79,7 @@ function clouds(x: number, z: number): T.Mesh {
       }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 sun, tint, flame; varying vec2 spot, turn; varying float thick, high, hot, near;
       void main() {
-        vec4 puff = texture2D(map, spot); float a = puff.a * thick * near * smoothstep(-.1, 1.6, high) * .5; if (a < .004) discard;
+        vec4 puff = texture2D(map, spot); float a = puff.a * thick * near * smoothstep(-.1, 1.4, high) * .74; if (a < .004) discard;
         vec2 lean = puff.rg * 2. - 1.; lean = vec2(lean.x * turn.y - lean.y * turn.x, lean.x * turn.x + lean.y * turn.y);
         vec3 n = normalize(vec3(lean, .75)), s = (viewMatrix * vec4(sun, 0.)).xyz;
         float day = max(dot(n, s) * .8 + .2, 0.), through = pow(max(-s.z, 0.), 3.) * (1. - puff.a) * .7; // thin edges glow when the sun is behind them

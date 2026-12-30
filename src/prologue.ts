@@ -78,7 +78,7 @@ export function playPrologue(p: Prologue, s: Stage, t: number): number {
     ship.rotation.set(0.02, 0, glide(k, 0, 1, 0.1, -0.06));
     p.fleet[0].rotation.set(0.02, 0, 0.08);
     p.fleet[1].rotation.set(0.02, 0, -0.05);
-    sun.set(0.95, -0.02, 0.3).normalize();
+    sun.set(0.95, -0.16, 0.12).normalize();
     eye.set(lerp(-34, -26, k), lerp(17, 12, k), lerp(-58, -50, k));
     aim.set(lerp(2, 8, k), -7, 14);
     return 44;

@@ -73,10 +73,10 @@ function makePlanet(ground: string, sky: string, lights = 0): T.Mesh {
         vec3 c = tint * here.g * mix(1., .55 + .9 * fine.b, .4 + .5 * close) * mix(1., .5 + finer.b, close) * (lit * 2.3 + .014);
         if (lights > 0.) {
           // Refinery towns: bright cores, streets on a grid, and single lamps out in the dark.
-          float town = smoothstep(.52, .7, cloud(n * 9. + 3.)), dark = 1. - smoothstep(-.06, .1, high);
+          float town = smoothstep(.52, .7, cloud(n * 9. + 3.)), dark = 1. - smoothstep(.02, .5, high);
           vec3 q = n * 300., k = abs(fract(q) - .5); vec2 grid = b.x > .5 ? k.yz : b.y > .5 ? k.xz : k.xy;
-          float street = max(smoothstep(.43, .5, grid.x), smoothstep(.43, .5, grid.y)) * smoothstep(.35, .75, soft(n * 90.)), lamp = step(.8, hash(floor(n * 620.))) * smoothstep(.35, .6, soft(n * 160. + 9.));
-          c += vec3(1., .5, .18) * lights * dark * (town * (street * 1.1 + lamp * 2.2) + lamp * .1 * smoothstep(.4, .6, cloud(n * 20.)));
+          float street = max(smoothstep(.43, .5, grid.x), smoothstep(.43, .5, grid.y)) * smoothstep(.35, .75, soft(n * 90.)), lamp = step(.45, hash(floor(n * 1300.))) * smoothstep(.5, .12, length(fract(n * 1300.) - .5)) * smoothstep(.35, .6, soft(n * 160. + 9.));
+          c += vec3(1., .5, .18) * lights * dark * (town * (street * .45 + lamp * 3.4) + lamp * .25 * smoothstep(.4, .6, cloud(n * 20.)));
         }
         float edge = pow(1. - max(dot(out3, see), 0.), 3.);
         gl_FragColor = vec4(mix(c, air * (smoothstep(-.2, .5, high) * .8 + .01), edge * .6), 1.);
@@ -130,6 +130,7 @@ let space: Space | null = null;
 function makeSpace(): Space {
   paintPlanet();
   const room = new T.Scene(), sky = new T.Group(), ship = new T.Group();
+  room.fog = new T.Fog('#000', 1e6, 2e6); // there is none in space, but the rock surface asks how far away it is
   room.environment = scene.environment;
   room.environmentIntensity = 0.42;
   const dome = new T.Mesh(new T.SphereGeometry(20000, 24, 16), new T.ShaderMaterial({
@@ -240,7 +241,7 @@ function inSpace(t: number): T.Scene {
     power.lift = 0.8 * (1 - smooth(0.02, 0.2, k));
     s.ship.rotation.set(-0.42 + sin(t * 1.3) * 0.02, 0, sin(t * 0.9) * 0.06);
     s.planet.position.set(0, -SIZE - lerp(240, 80, smooth(0, 1, k)), 0);
-    s.planet.rotation.set(2.45 - k * 0.55, 0.3, 0); // the ground slides back under the ship, never forwards;
+    s.planet.rotation.set(2.45 - k * 0.55, 0.3, 0); // the ground slides back under the ship, never forwards
     s.giant.position.set(-5200, 5200, -15500);
     sunWay.value.set(-0.72, 0.34, 0.5).normalize();
     const a = lerp(-0.95, -0.42, k), far = lerp(30, 24, k);
@@ -248,6 +249,11 @@ function inSpace(t: number): T.Scene {
     aim.set(0, lerp(-3, -1.6, k), -2);
     shake(t, 0.32 * heat);
     lens = 44;
+  }
+  if (t >= FILM.alongside) {
+    // Mirrored, so the ship crosses the picture from right to left here too, as it does in the sky and at the landing.
+    for (const v of [s.planet.position, s.giant.position, sunWay.value, eye, aim]) v.x *= -1;
+    for (const o of [s.ship, s.planet]) o.rotation.set(o.rotation.x, -o.rotation.y, -o.rotation.z);
   }
   // The sun lies along sunWay, and shadows follow the ship.
   middle.copy(s.ship.position).y += 3.75;
@@ -335,7 +341,7 @@ function onGround(g: Game, t: number): void {
 const L = FILM.leave, A = FILM.alongside, D = FILM.touchdown;
 const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
   [0.9, FILM.belt - 0.7, 'HELIX', 'The company that carried people into space. Mars was its first refinery.'],
-  [FILM.belt + 0.5, FILM.patience - 0.7, 'The belt is empty', 'Earth lives on metal from space, and the old mines are running out.'],
+  [FILM.belt + 0.5, FILM.patience - 0.7, 'The belt is mined out', 'Earth lives on metal from space, and there is little left here.'],
   [FILM.patience + 0.5, L - 1, 'Long Patience', 'So HELIX looked further. Your crew is asleep on board until it is safe to land.'],
   [L + 0.6, A - 0.9, 'Horizon One', 'You go down first, and you go alone.'],
   [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Rich in metal, with ice under the rock. The first world beyond the solar system.'],
