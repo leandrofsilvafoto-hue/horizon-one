@@ -54,7 +54,7 @@ export const LOOK = {
   },
 
   // The HELIX transporter. flame: [core, edge]
-  ship: { pale: '#c3cace', grey: '#7d868d', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
+  ship: { worn: '#9aa3a9', gold: '#c98f2e', bronze: '#8a6a4a', pale: '#c3cace', grey: '#7d868d', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
 
   // The opening film.
   film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', asteroid: '#d8c6b0', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },

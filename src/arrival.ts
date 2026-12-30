@@ -172,8 +172,7 @@ function makeSpace(): Space {
   ship.rotation.order = 'YXZ';
   ship.add(fire);
   room.add(sky, planet, motes, ship, sun, sun.target, rim, rim.target, new T.HemisphereLight(F.fill[0], F.fill[1], 0.4));
-  landerShip().pose({ boosters: 0, legs: 0, ramp: 0, main: 1, lift: 0.8, time: 0 }); // the other ships of the fleet are copies of this one in flight
-  return { room, planet, giant, fire, motes, sun, rim, sky, ship, before: makePrologue(room, makePlanet(F.mars[0], F.mars[1], 1), landerShip().group) };
+  return { room, planet, giant, fire, motes, sun, rim, sky, ship, before: makePrologue(room, makePlanet(F.mars[0], F.mars[1], 1), landerShip()) };
 }
 
 /* ---------- Shots ---------- */
@@ -199,15 +198,14 @@ function inSpace(t: number): T.Scene {
   if (body.group.parent !== s.ship) { s.ship.add(body.group); body.group.position.set(0, 0, 0); body.group.rotation.set(0, 0, 0); }
   camera.near = 0.5;
   camera.far = 42000;
-  let heat = 0, drift = 60, lens = 42;
+  let heat = 0, drift = 60, lens = 42, far = 13, lit: T.Vector3 | undefined; // far: how wide the shadows reach, much wider for the big ship
   s.ship.position.set(0, -3.75, 0);
-  const far = t > FILM.patience && t < FILM.leave ? 100 : 13; // the big ship needs a wider shadow than the lander
-  if (s.sun.shadow.camera.right !== far) { Object.assign(s.sun.shadow.camera, { left: -far, right: far, top: far, bottom: -far, far: far * 5 }); s.sun.shadow.camera.updateProjectionMatrix(); }
   if (t >= FILM.leave) endPrologue(s.before, s);
   if (t < FILM.leave) {
-    lens = playPrologue(s.before, { planet: s.planet, giant: s.giant, ship: s.ship, sun: sunWay.value, eye, aim }, t);
+    const take = playPrologue(s.before, { planet: s.planet, giant: s.giant, ship: s.ship, sun: sunWay.value, eye, aim, power }, t);
+    ({ lens, reach: far } = take);
+    lit = take.middle;
     drift = t < FILM.patience ? 30 : 6;
-    if (t > FILM.patience) { power.main = 0.5 * smooth(FILM.patience + 5, FILM.patience + 7, t); power.lift = power.main; }
   } else if (t < FILM.alongside) {
     // The ship comes over our shoulder and heads for the planet.
     const u = t - FILM.leave + 0.8, k = u - 1.6;
@@ -256,13 +254,15 @@ function inSpace(t: number): T.Scene {
     for (const o of [s.ship, s.planet]) o.rotation.set(o.rotation.x, -o.rotation.y, -o.rotation.z);
   }
   // The sun lies along sunWay, and shadows follow the ship.
-  middle.copy(s.ship.position).y += 3.75;
+  if (lit) middle.copy(lit); else middle.copy(s.ship.position).y += 3.75;
+  if (s.sun.shadow.camera.right !== far) { Object.assign(s.sun.shadow.camera, { left: -far, right: far, top: far, bottom: -far, far: far * 5 }); s.sun.shadow.normalBias = far * 0.003; s.sun.shadow.camera.updateProjectionMatrix(); }
   s.sun.position.copy(middle).addScaledVector(sunWay.value, far * 2.5);
   s.sun.target.position.copy(middle);
   // A cool light from behind, on the far side from the sun, draws a bright line along every curve.
   s.rim.position.copy(middle).add(jolt.copy(middle).sub(eye).setY(0).normalize().multiplyScalar(30)).addScaledVector(sunWay.value, -14).setY(middle.y + 16);
   s.rim.target.position.copy(middle);
   s.sun.intensity = F.sun * (1 - 0.45 * heat);
+  s.rim.intensity = lit ? 1.1 : 3;
   body.pose(power);
   s.giant.updateMatrixWorld();
   farLight.copy(sunWay.value).applyQuaternion(s.giant.getWorldQuaternion(new T.Quaternion()).invert());
@@ -342,7 +342,8 @@ const L = FILM.leave, A = FILM.alongside, D = FILM.touchdown;
 const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
   [0.9, FILM.belt - 0.7, 'HELIX', 'The company that carried people into space. Mars was its first refinery.'],
   [FILM.belt + 0.5, FILM.patience - 0.7, 'The belt is mined out', 'Earth lives on metal from space, and there is little left here.'],
-  [FILM.patience + 0.5, L - 1, 'Long Patience', 'So HELIX looked further. Your crew is asleep on board until it is safe to land.'],
+  [FILM.patience + 0.7, FILM.hangar - 0.7, 'Long Patience', 'So HELIX built a ship that could go further. Your crew is asleep on board.'],
+  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Hangar one', 'They will wake when there is somewhere safe to land.'],
   [L + 0.6, A - 0.9, 'Horizon One', 'You go down first, and you go alone.'],
   [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Rich in metal, with ice under the rock. The first world beyond the solar system.'],
   [FILM.entry + 0.9, FILM.sky - 2.1, 'Atmosphere entry', 'Hull 1,640 °C'],
@@ -358,7 +359,7 @@ function write(t: number): void {
     box.classList.toggle('on', i >= 0);
   }
   // Dark at the start and between places, white-hot at the end of the fall.
-  const dark = Math.max(1 - smooth(0.2, 1.8, t), ...[FILM.belt, FILM.patience, L, A].map(cut => 1 - Math.abs(t - cut) / 0.45), 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
+  const dark = Math.max(1 - smooth(0.2, 1.8, t), ...[FILM.belt, FILM.patience, FILM.hangar, FILM.depart, L, A].map(cut => 1 - Math.abs(t - cut) / 0.45), 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
   const veil = el('veil').style;
   veil.background = blaze > 0 ? F.blaze : 'var(--shade)';
   veil.opacity = String(clamp(Math.max(dark, blaze), 0, 1));
@@ -393,6 +394,7 @@ function endFilm(): void {
   camera.fov = gameLens();
   camera.updateProjectionMatrix();
   if (space) { // the space scene is only seen once a game, so give its memory back
+    space.before.carrier.discard();
     space.before.fleet.forEach(f => f.removeFromParent()); // they share their shapes with the real ship
     space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); if (o.material !== kitMaterial && o.material !== cragMaterial) (o.material as T.Material).dispose(); } });
     space.sun.shadow.dispose();
