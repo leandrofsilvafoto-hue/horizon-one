@@ -75,8 +75,6 @@ type Standing = { kind: BuildingKind; level?: number };
 export const planOf = (b: Standing): Plan | undefined => (b.level === 2 || b.level === 3 ? LARGER[b.kind]?.[b.level] : undefined) ?? PLANS[b.kind];
 /** Where vehicle number `i` parks in a garage, or null when it has no such bay. */
 export const bayOf = (b: Standing & Point & { angle: number }, i = 0): Point | null => { const at = planOf(b)?.bays?.[i]; return at ? fromPlan(b, at) : null; };
-/** Metres above the ground where wires reach a building. */
-export const wireTop = (kind: BuildingKind, level = 1): number => ({ solar: [2.4, 2.4, 4.2], battery: [2.4, 3, 3.9], oxygen: [3.7, 3.7, 5.6], foundry: [4.4, 4.6, 4.8], habitat: [5, 6.4, 7.6], workshop: [3.9, 4.6, 4.6], hydro: [5, 6, 7.7], depot: [5.5, 5.5, 5.5], pad: [0.6, 0.6, 0.6], comms: [5.4, 5.4, 5.4], spaceport: [5, 5, 5], command: [5, 7.2, 9.4], reactor: [5.6, 5.6, 5.6] })[kind][level - 1];
 
 /** The ground each building takes up, at its largest, in metres from its middle. It faces the road with its front. door: how far to the side the door is. */
 export const FOOT: Record<BuildingKind, { front: number; back: number; side: number; door?: number }> = {

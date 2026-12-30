@@ -1,6 +1,6 @@
 // The round map: real height lines, what is around you, and a compass ring.
 import { BLD } from './data.ts';
-import { hasOre, me, type Game } from './game.ts';
+import { others, rovers, hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { SIZE, groundAt } from './planet.ts';
@@ -87,7 +87,7 @@ export function drawRadar(g: Game): void {
   for (const n of g.deposits) if (hasOre(n)) dot(n, 5 * small, LOOK.mineral[n.kind]);
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
-  if (s.rover && !s.inRover) dot(s.rover, 7 * small, LOOK.accent, true);
+  for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
 
   // Letters stay upright on the ring.

@@ -1,16 +1,17 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, GAIN, ITEMS, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
+import { center, runUpgrades } from './levels.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { FOOT, bayOf, blocksDoor, keepOut, planOf, roomAt, stationAt } from './plans.ts';
+import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
-import { SHIP, newBuilding, stock, type Building, type MakeId } from './state.ts';
+import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState } from './state.ts';
 import {
   LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, findBuilding, hasOre, landingSite,
-  me, pay, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
+  me, pay, others, radiusOf, roverRange, rovers, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
@@ -39,7 +40,7 @@ export function tick(g: Game): void {
   if (g.cutscene) return; // blacked out
   park(g, TICK);
   movePort(g, TICK);
-  if (canCharge(g)) g.s.rover!.charge = min(1, g.s.rover!.charge + TICK * 0.07);
+  for (const r of rovers(g.s)) if (r.charge < 1 && canCharge(g, r)) r.charge = min(1, r.charge + TICK * 0.07);
   lookAround(g);
   mine(g, TICK);
   unload(g);
@@ -84,6 +85,7 @@ function drive(g: Game, d: number): void {
   r.x += sx * g.speed * grip * d;
   r.z += cz * g.speed * grip * d;
   keepClear(g, r, 1.9);
+  for (const o of others(g.s)) keepOffRover(o, r);
   const went = distance(r, before);
   r.charge = max(0, r.charge - went / roverRange(g));
   g.wheel += went / 0.72;
@@ -93,8 +95,7 @@ function drive(g: Game, d: number): void {
 }
 
 /** The rover is long and narrow, so it is three circles in a row. */
-function keepOffRover(g: Game, p: Point): void {
-  const r = g.s.rover!;
+function keepOffRover(r: RoverState, p: Point): void {
   for (const k of [-2, 0, 2]) pushOut(p, { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, 2.2);
 }
 
@@ -102,7 +103,7 @@ function keepOffRover(g: Game, p: Point): void {
 export function blocked(g: Game, p: Point, radius: number, onFoot: boolean): boolean {
   const q = { x: p.x, z: p.z };
   keepClear(g, q, radius);
-  if (onFoot && g.s.rover) keepOffRover(g, q);
+  for (const r of onFoot ? rovers(g.s) : others(g.s)) keepOffRover(r, q);
   return distance(p, q) > 1e-6;
 }
 
@@ -118,7 +119,7 @@ function walk(g: Game, d: number): void {
     g.walked += v * d * 1.5;
   }
   keepClear(g, s, 0.5);
-  if (s.rover) keepOffRover(g, s);
+  for (const r of rovers(s)) keepOffRover(r, s);
   if (canBreathe(g)) s.oxygen = min(1, s.oxygen + d * 0.35);
   else s.oxygen -= d / suitAir(g);
   if (s.oxygen <= 0) blackout(g);
@@ -127,9 +128,13 @@ function walk(g: Game, d: number): void {
 /** The garage the rover stands in, or null. */
 const garage = (g: Game): Building | null => { const b = g.s.rover && roomAt(g.s.buildings, g.s.rover); return b && planOf(b)?.bays ? b : null; };
 /** The bay nearest to the rover that no other vehicle stands in. */
-function freeBay(g: Game, b: Building): Point {
-  const bays = (planOf(b)?.bays ?? []).map((_, i) => bayOf(b, i)!), open = bays.filter(p => !(g.s.others ?? []).some(o => distance(o, p) < 2.5));
-  return (open.length ? open : bays).reduce((a, p) => distance(p, g.s.rover!) < distance(a, g.s.rover!) ? p : a);
+function freeBay(g: Game, b: Building): Point | null {
+  const bays = (planOf(b)?.bays ?? []).map((_, i) => bayOf(b, i)!), open = bays.filter(p => !others(g.s).some(o => distance(o, p) < 2.5));
+  return open.length === 0 ? null : open.reduce((a, p) => distance(p, g.s.rover!) < distance(a, g.s.rover!) ? p : a);
+}
+/** A garage that got wider has its bays in new places, so what stands inside moves along. */
+function lineUp(g: Game, b: Building): void {
+  rovers(g.s).filter(r => roomAt([b], r)).sort((p, q) => toPlan(b, p).x - toPlan(b, q).x).forEach((r, i) => Object.assign(r, bayOf(b, i) ?? {}));
 }
 /** Left in a garage, the rover rolls the last bit into its bay by itself. */
 function park(g: Game, d: number): void {
@@ -137,7 +142,7 @@ function park(g: Game, d: number): void {
   g.canPark = !!b && g.s.inRover;
   if (!r || !b || g.s.inRover) return;
   const bay = freeBay(g, b), k = min(1, d * 2.5), out = angleBetween(r.heading, b.angle);
-  if (distance(r, bay) < 0.01) return;
+  if (!bay || distance(r, bay) < 0.01) return;
   g.wheel += distance(r, bay) * k / 0.72 * (cos(out) > 0 ? 1 : -1);
   r.x = lerp(r.x, bay.x, k); r.z = lerp(r.z, bay.z, k);
   r.heading = turn(r.heading, cos(out) > 0 ? b.angle : b.angle + Math.PI, k);
@@ -183,7 +188,10 @@ function lookAround(g: Game): void {
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
-  if (s.rover && distance(s.rover, p) < 6) g.canBoard = true;
+  // The rover you are closest to is the one you can drive.
+  const near = rovers(s).filter(r => distance(r, p) < 6).sort((a, b) => distance(a, p) - distance(b, p))[0];
+  g.canBoard = !!near;
+  if (near && near !== s.rover) { const rest = others(s); rest[rest.indexOf(near)] = s.rover!; s.rover = near; }
 }
 
 function mine(g: Game, d: number): void {
@@ -218,7 +226,8 @@ function unload(g: Game): void {
 function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
   g.regrowTimer = 0;
-  for (const n of g.deposits) if (n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy);
+  const survey = max(1, ...g.s.buildings.filter(b => b.kind === 'comms' && isPowered(g, b)).map(b => GAIN.survey[levelOf(b) - 1]));
+  for (const n of g.deposits) if (n.amount < n.full && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
 }
 
 /* ---------- The base ---------- */
@@ -239,17 +248,26 @@ function runBase(g: Game, d: number): void {
   runPower(g, d, sunOf(g), working);
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
   runJobs(g, d, (b, id) => finishJob(g, b, id));
+  runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   if (s.crew) runCrew(g, d);
   regrow(g, d);
 }
 
+/** A new rover, in a free bay with its nose to the door, or outside when all are taken. */
+function newRover(g: Game, b: Building): RoverState {
+  const spots = [...(planOf(b)?.bays ?? []), ...[0, 1, 2, 3, 4, 5].flatMap(k => [{ x: -3 - k * 5, z: 10.5 }, { x: 3 + k * 5, z: 10.5 }])].map(p => fromPlan(b, p));
+  const free = spots.find(p => !rovers(g.s).some(r => distance(r, p) < 4.6) && !g.s.buildings.some(o => o !== b && distance(o, p) < radiusOf(o) + 2) && !g.deposits.some(o => hasOre(o) && distance(o, p) < 3)) ?? spots[spots.length - 1];
+  return { ...free, heading: b.angle, charge: 1, cargo: stock() };
+}
+
 function finishJob(g: Game, b: Building, id: MakeId): void {
-  const m = making(id), s = g.s, waiting = b.jobs.some(j => j.paid);
+  const m = making(id, levelOf(b)), s = g.s, waiting = b.jobs.some(j => j.paid);
   if (isUpgrade(id)) s.upgrades[id] = true;
   if (id === 'signal') s.called = true;
   if (id === 'tank') s.oxygen = 1;
-  if (id === 'rover') s.rover = { ...bayOf(b)!, heading: b.angle, charge: 1, cargo: stock() }; // in its bay, nose to the door
-  if (id === 'rover') toast(g, 'The rover is ready in the garage.', 4);
+  if (id === 'rover') s.rover = newRover(g, b);
+  if (id === 'spare') { (s.others ??= []).push(newRover(g, b)); toast(g, 'Another rover is ready at the depot.', 4); }
+  else if (id === 'rover') toast(g, 'The rover is ready in the garage.', 4);
   else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
   else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} more in the stores`);
   sound(g, 'craft');
@@ -266,7 +284,7 @@ function runCrew(g: Game, d: number): void {
     if (hungry && !s.hungry) radio(g, RADIO.hungry);
     s.hungry = hungry;
   }
-  const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).length;
+  const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).reduce((n, b) => n + levelOf(b), 0);
   if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
   g.crewTimer = 0;
   s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
@@ -305,8 +323,13 @@ export function pressSecond(g: Game): void {
   }
 }
 
-/** Affordable, and not a second one of something you can only have one of. */
-export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !(BLD[kind].one && findBuilding(g, kind));
+/** Why this kind cannot be built yet, cost aside, or ''. */
+export function buildProblem(g: Game, kind: BuildingKind): string {
+  const { one, needs } = BLD[kind], c = center(g);
+  if (one && findBuilding(g, kind)) return 'You have one';
+  return needs && (!c || levelOf(c) < needs) ? `Needs a level ${needs} command center` : '';
+}
+export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
   if (g.s.inRover || g.cutscene || !canBuild(g, kind)) return;
@@ -342,7 +365,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (others.some(b => blocksDoor(b, at, FOOT[kind].front))) return 'That would block a door';
   if (others.some(b => blocksDoor({ ...at, kind, angle }, b, FOOT[b.kind].front))) return 'Its door would be blocked';
   if (g.deposits.some(d => hasOre(d) && (toFoot({ ...at, kind, angle }, d) < 1.4 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
-  if (g.s.rover && toFoot({ ...at, kind, angle }, g.s.rover) < 3) return 'The rover is in the way';
+  if (rovers(g.s).some(r => toFoot({ ...at, kind, angle }, r) < 3)) return 'The rover is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
   return '';
 }

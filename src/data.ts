@@ -9,7 +9,7 @@ export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'rack' | 'cell';
-export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal';
+export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare';
 
 /** Every item. raw: it comes out of the ground. */
 export const RES: Record<ItemKind, { name: string; raw?: true }> = {
@@ -45,13 +45,14 @@ export const CORPS: Record<CorpId, { name: string; text: string; speed: number; 
 /**
  * one: only one per base. old: only in bases from before, never offered.
  * radius: footprint in metres. height: how tall it is for the camera, 0 to ignore. time: seconds to build.
+ * needs: the level the command center must be at before you can build it.
  * power: made (+) or used (-) all the time. work: extra power used while it is making something.
  */
-export type BuildingInfo = { name: string; text: string; cost: Cost; time: number; radius: number; power: number; work?: number; height: number; one?: true; old?: true };
+export type BuildingInfo = { name: string; text: string; cost: Cost; time: number; radius: number; power: number; work?: number; height: number; one?: true; old?: true; needs?: 2 | 3 };
 export const BLD: Record<BuildingKind, BuildingInfo> = {
   solar: { name: 'Solar array', text: 'Makes power by day. Run a cable from it to whatever needs power.', cost: { iron: 6, silica: 6 }, time: 20, radius: 3.4, power: 5, height: 3 },
   battery: { name: 'Battery bank', text: 'Stores 100 power for everything on the same cables, so the base survives the dark.', cost: { ironBar: 4, powerCell: 1 }, time: 25, radius: 2.2, power: 0, height: 2.4 },
-  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air and water. Refills your suit within 45 m while it has power.', cost: { iron: 8, ice: 8 }, time: 30, radius: 3.2, power: -1, work: 1, height: 3.9 },
+  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air and water. Refills your suit nearby while it has power.', cost: { iron: 8, ice: 8 }, time: 30, radius: 3.2, power: -1, work: 1, height: 3.9 },
   foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable.', cost: { iron: 14, silica: 10 }, time: 45, radius: 6, power: -0.5, work: 2.5, height: 7 },
   habitat: { name: 'Living quarters', text: 'Beds, medbay and a galley for four crew. The galley cooks meals.', cost: { ironBar: 10, glass: 6 }, time: 60, radius: 5.4, power: -1, work: 0.5, height: 4.8 },
   workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells.', cost: { ironBar: 8, copper: 6 }, time: 45, radius: 4.6, power: -0.5, work: 1.5, height: 3.6 },
@@ -60,10 +61,37 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   pad: { name: 'Landing pad', text: 'Cleared, lit and level. Room for one small ship.', cost: { ironBar: 12, titanBar: 6 }, time: 75, radius: 8, power: -0.5, height: 0, one: true, old: true },
   comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes a lot of stored power.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -1, work: 5, height: 14, one: true },
   spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
-  command: { name: 'Command center', text: 'The heart of the base. Feed it materials to improve the buildings around it.', cost: { ironBar: 12, glass: 6, circuit: 2 }, time: 90, radius: 6, power: -1, height: 9, one: true },
-  reactor: { name: 'Nuclear station', text: 'Steady power, day and night.', cost: { ironBar: 16, titanBar: 10, circuit: 6, powerCell: 4 }, time: 150, radius: 6, power: 30, height: 8 },
+  command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -1, height: 9, one: true },
+  reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
+
+/** What it takes to reach level 2 and level 3, and seconds of work. Buildings that are not here have one level. */
+type Step = { cost: Cost; time: number };
+export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
+  solar: [{ cost: { ironBar: 4, glass: 6, circuit: 1 }, time: 40 }, { cost: { titanBar: 4, glass: 10, circuit: 3 }, time: 80 }],
+  battery: [{ cost: { ironBar: 4, powerCell: 2 }, time: 40 }, { cost: { titanBar: 3, powerCell: 4 }, time: 80 }],
+  oxygen: [{ cost: { ironBar: 6, glass: 4 }, time: 50 }, { cost: { titanBar: 4, circuit: 3, powerCell: 1 }, time: 100 }],
+  foundry: [{ cost: { ironBar: 12, copper: 10, circuit: 2 }, time: 60 }, { cost: { titanBar: 10, circuit: 5, powerCell: 2 }, time: 120 }],
+  habitat: [{ cost: { ironBar: 12, glass: 8, circuit: 2 }, time: 60 }, { cost: { titanBar: 8, glass: 12, circuit: 4 }, time: 120 }],
+  workshop: [{ cost: { ironBar: 10, copper: 8, circuit: 2 }, time: 60 }, { cost: { titanBar: 6, circuit: 6, powerCell: 2 }, time: 120 }],
+  hydro: [{ cost: { ironBar: 10, glass: 16, water: 10 }, time: 75 }, { cost: { titanBar: 8, glass: 24, water: 16, circuit: 4 }, time: 150 }],
+  depot: [{ cost: { ironBar: 16, glass: 6, circuit: 3 }, time: 75 }, { cost: { titanBar: 12, circuit: 6, powerCell: 4 }, time: 150 }],
+  comms: [{ cost: { ironBar: 6, circuit: 6, powerCell: 2 }, time: 60 }, { cost: { titanBar: 8, circuit: 10, powerCell: 4 }, time: 120 }],
+  reactor: [{ cost: { titanBar: 10, circuit: 8, water: 20 }, time: 120 }, { cost: { titanBar: 20, circuit: 14, powerCell: 6, water: 30 }, time: 200 }],
+  command: [{ cost: { ironBar: 20, glass: 10, circuit: 6 }, time: 90 }, { cost: { titanBar: 16, circuit: 12, powerCell: 6 }, time: 180 }],
+};
+/** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
+export const GAIN = {
+  output: [1, 1.5, 2],
+  upkeep: [1, 1.25, 1.5],
+  solar: [1, 1.6, 2.4],
+  reactor: [1, 2, 3.5],
+  battery: [1, 2, 3.5],
+  air: [45, 60, 80], // metres an oxygen plant reaches
+  bays: [1, 2, 3], // rovers a depot has room for
+  survey: [1, 1.5, 2], // how fast deposits refill
+};
 
 /** What each building makes from what, and how many seconds one batch takes. once: it can only be done one time. */
 export type Recipe = { at: BuildingKind; name: string; text: string; takes: Cost; gives: Cost; time: number; once?: true };
@@ -78,17 +106,18 @@ export const RECIPES: Record<RecipeId, Recipe> = {
   organics: { at: 'hydro', name: 'Organics', text: 'Beans, greens and algae. Slow to grow.', takes: { water: 4 }, gives: { organics: 6 }, time: 60 },
   meals: { at: 'habitat', name: 'Meals', text: 'One round for a crew of four.', takes: { organics: 3, water: 1 }, gives: { meals: 4 }, time: 20 },
   signal: { at: 'comms', name: 'Call the crew', text: 'Warm up the transmitter and reach the Long Patience. The power has to last until it is done.', takes: {}, gives: {}, time: 120, once: true },
+  spare: { at: 'depot', name: 'Another rover', text: 'One more rover, with the same equipment as the first. Each needs a bay in a depot.', takes: { ironBar: 10, glass: 4, powerCell: 1 }, gives: {}, time: 60, once: true },
 };
 
-/** Things you make once and keep. time: seconds to make. */
-export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId }> = {
+/** Things you make once and keep. time: seconds to make. level: what the depot must be at. */
+export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId; level?: 2 | 3 }> = {
   drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mine twice as fast by hand.', cost: { ironBar: 4, copper: 4 }, time: 25 },
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { ironBar: 5 }, time: 20 },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 4, glass: 2 }, time: 25 },
   rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 10, glass: 4, powerCell: 1 }, time: 60 },
   arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
-  rack: { at: 'depot', name: 'Cargo rack', text: 'Rover carries 140 units.', cost: { ironBar: 4, titanBar: 3 }, time: 40, needs: 'rover' },
-  cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { titanBar: 2, powerCell: 3 }, time: 40, needs: 'rover' },
+  rack: { at: 'depot', name: 'Cargo rack', text: 'Rover carries 140 units.', cost: { ironBar: 4, titanBar: 3 }, time: 40, needs: 'rover', level: 2 },
+  cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { titanBar: 2, powerCell: 3 }, time: 40, needs: 'rover', level: 3 },
 };
 
 /** What the commander wears and carries. Each slot starts with something basic, and some have a better one to make. */
@@ -123,6 +152,7 @@ export const TUNE = {
   cableLongest: 60, // metres
   startCable: 16, // pieces the ship brings
   chestSize: 60, // items one chest or locker holds
+  commandReach: [40, 60, 90], // metres a command center can improve buildings within, by its level
   mealEvery: 210, // seconds between crew meals, half a day
   regrowEvery: 5,
   regrowBy: 0.12,

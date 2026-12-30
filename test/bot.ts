@@ -4,9 +4,10 @@ import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestD
 import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, gridOf, isPowered, placeOf } from '../src/power.ts';
-import { readSave, type MakeId } from '../src/state.ts';
+import { levelOf, readSave, type MakeId } from '../src/state.ts';
 import { fromPlan, planOf } from '../src/plans.ts';
 import { roadSpots, siteAt } from '../src/roads.ts';
+import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
@@ -207,6 +208,16 @@ export class Bot {
       return this.step();
     }
     throw new Error('Nowhere to lay a road');
+  }
+  /** Feed a building at the command center until it reaches its next level. */
+  improve(kind: BuildingKind): void {
+    const g = this.g, b = findBuilding(g, kind)!, was = levelOf(b);
+    this.gather(upgradeOf(g, b)!.cost);
+    this.goHome();
+    this.goTo(findBuilding(g, 'command')!, () => g.use?.kind === 'command');
+    if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`);
+    this.goHome();
+    for (let i = 0; levelOf(b) === was; i++) { this.wait(1); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
   }
 
   make(id: UpgradeId): void { this.gather(UPG[id].cost); this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }

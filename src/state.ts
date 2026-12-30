@@ -15,7 +15,7 @@ export const levelOf = (b: { level?: number }): 1 | 2 | 3 => (b.level ?? 1) as 1
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'battery', 'hydro', 'organics', 'meals', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'battery', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
 export type State = {

@@ -187,7 +187,7 @@ function frame(now: number): void {
     showRoads(g.s.roads, g.s.buildings);
     showRoadAim(g.paving);
     showPlacing(g.placing);
-    showCables(g, playing ? d : 0);
+    showCables(g, playing ? d : 0, here);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
     viewRoom(here, camera.position);

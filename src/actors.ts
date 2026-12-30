@@ -1,7 +1,7 @@
 // Draws the lander, commander, rover, crew ship and wreck. Reads the game, never changes it.
 import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
-import { landingSite, hasOre, type Game } from './game.ts';
+import { landingSite, hasOre, others, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, smooth, turn } from './maths.ts';
 import { discard, makeRover, meshes, wreckModel, type RoverMesh } from './models.ts';
@@ -16,7 +16,7 @@ import { softSpot } from './surfaces.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, atan2 } = Math;
-let ship: Ship, man: Man, rover: RoverMesh | null = null, crewShip: Ship | null = null, rampOut = 0;
+let ship: Ship, man: Man, rover: RoverMesh | null = null, spares: RoverMesh[] = [], crewShip: Ship | null = null, rampOut = 0;
 const accent = LOOK.accent;
 const wreck = meshes(wreckModel());
 wreck.position.set(ZERO.x, groundAt(ZERO.x, ZERO.z), ZERO.z);
@@ -32,7 +32,8 @@ const between = (a: Pose | null, b: Pose, t: number): Pose => !a || distance(a, 
 
 export function resetActors(): void {
   if (ship) { ship.discard(); man.discard(); }
-  if (rover) discard(rover.group);
+  for (const r of [rover, ...spares]) if (r) discard(r.group);
+  spares = [];
   crewShip?.discard();
   resetCrew();
   rover = crewShip = null;
@@ -80,7 +81,8 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const s = g.s, scenePlaying = g.cutscene;
   const landing = scenePlaying?.kind === 'landing', filmTime = scenePlaying ? scenePlaying.t + t / 60 : 0, out = landing ? stepOut(g, filmTime - FILM.touchdown - WALK_FROM) : null;
   showMan(g, out ?? between(before.man, s, t), d, out?.lift);
-  if (s.rover) showRover(g, between(before.rover, s.rover, t));
+  if (s.rover) showRover(g, rover ??= newRover(), between(before.rover, s.rover, t), true);
+  others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), r, false));
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5;
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
   else focus.copy(man.group.position).y += 1.4;
@@ -155,9 +157,10 @@ function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.group.position.y = floorAt(g, m) + lift;
 }
 
-function showRover(g: Game, r: Pose): void {
-  if (!rover) scene.add((rover = makeRover(accent)).group);
-  const { group, wheels, arm, rack } = rover, sx = sin(r.heading), cz = cos(r.heading);
+function newRover(): RoverMesh { const r = makeRover(accent); scene.add(r.group); return r; }
+/** now: the one being driven, or driven last. */
+function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean): void {
+  const { group, wheels, arm, rack } = mesh, sx = sin(r.heading), cz = cos(r.heading);
   arm.visible = !!g.s.upgrades.arm;
   rack.visible = !!g.s.upgrades.rack;
   // Sit on the ground under the four corners.
@@ -165,8 +168,8 @@ function showRover(g: Game, r: Pose): void {
   const front = h(2.2, 0), back = h(-2.2, 0), left = h(0, 1.4), right = h(0, -1.4);
   group.position.set(r.x, (front + back + left + right) / 4 + 0.05, r.z);
   group.rotation.set(-atan2(front - back, 4.4), r.heading, atan2(left - right, 2.8));
-  for (const w of wheels) w.rotation.x = g.wheel;
-  arm.rotation.y = g.s.inRover && g.mining ? sin(g.s.time * 40) * 0.03 : 0;
+  if (now) for (const w of wheels) w.rotation.x = g.wheel;
+  arm.rotation.y = now && g.s.inRover && g.mining ? sin(g.s.time * 40) * 0.03 : 0;
 }
 
 /** Sparks and dust that go on while something is happening. */

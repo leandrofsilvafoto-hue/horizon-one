@@ -1,16 +1,22 @@
 // Smelting, crafting, growing and cooking: every building works through its own list, one job at a time.
-import { ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
-import { canAfford, pay, type Game } from './game.ts';
+import type { Level } from './levels.ts';
+import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
+import { canAfford, pay, rovers, type Game } from './game.ts';
 import { buildingById, gridOf, whyOff } from './power.ts';
-import type { Building, Job, MakeId } from './state.ts';
+import { levelOf, type Building, type Job, type MakeId } from './state.ts';
 
 /** One thing that can be made, whether it is a batch of goods or a piece of equipment. */
-export type Making = { at: BuildingKind; name: string; text: string; takes: Cost; gives: Cost; time: number; once: boolean; needs?: UpgradeId };
+export type Making = { at: BuildingKind; name: string; text: string; takes: Cost; gives: Cost; time: number; once: boolean; needs?: UpgradeId; level?: Level };
 export const isUpgrade = (id: MakeId): id is UpgradeId => Object.hasOwn(UPG, id);
-export function making(id: MakeId): Making {
-  if (!isUpgrade(id)) { const r = RECIPES[id]; return { ...r, once: !!r.once }; }
-  const u = UPG[id];
-  return { at: u.at, name: u.name, text: u.text, takes: u.cost, gives: {}, time: u.time, once: true, needs: u.needs };
+/** level: of the building it is made in. Batches get bigger; things made one at a time get faster. */
+export function making(id: MakeId, level: Level = 1): Making {
+  const more = GAIN.output[level - 1];
+  if (isUpgrade(id)) { const u = UPG[id]; return { at: u.at, name: u.name, text: u.text, takes: u.cost, gives: {}, time: u.time / more, once: true, needs: u.needs, level: u.level }; }
+  const r = RECIPES[id], batch = Object.values(r.gives).some(n => n > 1);
+  return {
+    ...r, once: !!r.once, needs: id === 'spare' ? 'rover' : undefined, time: batch || id === 'signal' ? r.time : r.time / more,
+    gives: batch ? Object.fromEntries(Object.entries(r.gives).map(([k, n]) => [k, Math.floor(n * more)])) : r.gives,
+  };
 }
 /** Everything a kind of building can make, in the order of data.ts. */
 export const makesAt = (kind: BuildingKind): MakeId[] => [...Object.keys(RECIPES) as RecipeId[], ...Object.keys(UPG) as UpgradeId[]].filter(id => making(id).at === kind);
@@ -18,16 +24,20 @@ export const makesAt = (kind: BuildingKind): MakeId[] => [...Object.keys(RECIPES
 export const recipeFor = (item: ItemKind): RecipeId | null => (Object.keys(RECIPES) as RecipeId[]).find(id => RECIPES[id].gives[item]) ?? null;
 
 const has = (g: Game, id: MakeId) => isUpgrade(id) ? !!g.s.upgrades[id] : id === 'signal' && g.s.called;
+/** Rovers the depots have room for. */
+export const bays = (g: Game) => g.s.buildings.reduce((n, b) => n + (b.kind === 'depot' && b.built >= 1 ? GAIN.bays[levelOf(b) - 1] : 0), 0);
 const queued = (g: Game, id: MakeId) => g.s.buildings.some(b => b.jobs.some(j => j.make === id));
 
 /** Why this cannot be started here, in words for the player, or '' when it can. */
 export function whyNot(g: Game, b: Building, id: MakeId): string {
-  const m = making(id);
+  const m = making(id, levelOf(b));
   if (b.kind !== m.at) return 'Not made here';
   if (b.built < 1) return 'Still being built';
   if (has(g, id)) return isUpgrade(id) ? 'You have this' : 'Already done';
   if (m.once && queued(g, id)) return 'Already on the list';
   if (m.needs && !g.s.upgrades[m.needs]) return `Needs the ${UPG[m.needs].name.toLowerCase()}`;
+  if (m.level && levelOf(b) < m.level) return `Needs a level ${m.level} depot`;
+  if (id === 'spare' && rovers(g.s).length >= bays(g)) return 'Every bay is taken. Improve a depot';
   if (b.jobs.length >= TUNE.queue) return 'The list is full';
   if (!canAfford(g, m.takes)) return 'Not enough materials';
   return '';
@@ -37,7 +47,7 @@ export function whyNot(g: Game, b: Building, id: MakeId): string {
 export function startJob(g: Game, buildingId: number, id: MakeId, again = false): string {
   const b = buildingById(g.s, buildingId), problem = b ? whyNot(g, b, id) : 'Not made here';
   if (problem || !b) return problem;
-  const m = making(id);
+  const m = making(id, levelOf(b));
   pay(g, m.takes);
   b.jobs.push({ make: id, left: m.time, paid: true, again: again && !m.once });
   g.events.push({ type: 'sound', name: 'craft' }, { type: 'save' });
@@ -60,8 +70,8 @@ export function repeatJob(g: Game, buildingId: number, index: number, again: boo
 export const activeJob = (b: Building): Job | null => b.built >= 1 ? b.jobs.find(j => j.paid) ?? null : null;
 /** What a building is up to, for a menu. share: 0 to 1. problem: why nothing moves, or ''. */
 export function workOf(g: Game, b: Building): { job: Job | null; making: Making | null; left: number; share: number; problem: string } {
-  const job = activeJob(b), m = job && making(job.make);
-  return { job, making: m, left: job?.left ?? 0, share: job && m ? 1 - job.left / m.time : 0, problem: whyOff(g, b) || (!job && b.jobs.length ? 'Waiting for materials' : '') };
+  const job = activeJob(b), m = job && making(job.make, levelOf(b));
+  return { job, making: m, left: job?.left ?? 0, share: job && m ? Math.max(0, 1 - job.left / m.time) : 0, problem: whyOff(g, b) || (!job && b.jobs.length ? 'Waiting for materials' : '') };
 }
 
 /** Pay for repeating jobs as soon as the materials are there. */
@@ -77,7 +87,7 @@ export function runJobs(g: Game, d: number, done: (b: Building, id: MakeId) => v
   for (const b of g.s.buildings) {
     const job = activeJob(b);
     if (!job || gridOf(g, b.id).level > 0 || (job.left -= d) > 0) continue;
-    const m = making(job.make);
+    const m = making(job.make, levelOf(b));
     b.jobs.splice(b.jobs.indexOf(job), 1);
     for (const k of ITEMS) { const n = m.gives[k] ?? 0; g.s.stores[k] += n; g.s.made[k] += n; }
     if (job.again) b.jobs.push({ make: job.make, left: m.time, paid: false, again: true });

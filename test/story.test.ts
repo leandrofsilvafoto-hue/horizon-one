@@ -31,6 +31,10 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.produce('meals', 1);
     bot.produce('meals', 1);
     bot.reload();
+    assert.equal(at(), 'command');
+    bot.build('command');
+    bot.improve('command');
+    assert.equal(at(), 'depot');
     bot.build('depot');
     bot.make('rover');
     bot.make('arm');
