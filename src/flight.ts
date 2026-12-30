@@ -3,8 +3,8 @@ import { clamp, lerp, smooth } from './maths.ts';
 import type { Building } from './state.ts';
 import { BLD } from './data.ts';
 
-/** Seconds from the start of the arrival. */
-export const FILM = { alongside: 8.5, entry: 16.5, sky: 24.5, touchdown: 35.5, end: 41 };
+/** Seconds from the start of the arrival. It opens on Mars. From patience to leave we see the mothership: along its side, into its hangar, and whole. */
+export const FILM = { belt: 7.5, patience: 15, hangar: 22.5, depart: 29.5, leave: 37, alongside: 44.5, entry: 52.5, sky: 60.5, touchdown: 71.5, end: 77.5 };
 /** The crew ship skips space: it starts this long before touchdown, and the scene ends a little after. */
 export const CREW_FILM = { touchdown: 9, end: 12 };
 export const WALK_FROM = 2.7; // seconds after touchdown when the commander steps out

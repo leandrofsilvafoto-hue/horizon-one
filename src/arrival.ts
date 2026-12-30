@@ -9,8 +9,9 @@ import { clamp, lerp, smooth } from './maths.ts';
 import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
-import { groundScan } from './surfaces.ts';
+import { groundScan, kitMaterial, cragMaterial } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
+import { endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
 import { NOISE, centreSky, farGiant, filmLamp, nebulaMap, scene } from './world.ts';
 
 const { sin, cos } = Math;
@@ -51,10 +52,11 @@ function paintPlanet(): void {
 const colour = (c: string) => ({ value: new T.Color(c) }), sunWay = { value: new T.Vector3(-0.5, 0.45, 0.5).normalize() };
 const planetView = `varying vec3 d, w; varying mat3 spin; void main() { d = normalize(position); spin = mat3(modelMatrix); vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`;
 
-function makePlanet(): T.Mesh {
+/** lights: how strongly towns and refineries shine on its night side. */
+function makePlanet(ground: string, sky: string, lights = 0): T.Mesh {
   const planet = new T.Mesh(new T.SphereGeometry(SIZE, 160, 100), new T.ShaderMaterial({
-    uniforms: { map: { value: planetMap.texture }, scan: groundScan, sunWay, tint: colour(F.ground), air: colour(F.air) }, vertexShader: planetView,
-    fragmentShader: `uniform samplerCube map; uniform sampler2D scan; uniform vec3 sunWay, tint, air; varying vec3 d, w; varying mat3 spin;
+    uniforms: { map: { value: planetMap.texture }, scan: groundScan, sunWay, tint: colour(ground), air: colour(sky), lights: { value: lights } }, vertexShader: planetView,
+    fragmentShader: `uniform samplerCube map; uniform sampler2D scan; uniform vec3 sunWay, tint, air; uniform float lights; varying vec3 d, w; varying mat3 spin;\n${NOISE.replace('i < 6', 'i < 4')}
       vec4 at(vec3 v) { return textureCube(map, vec3(-v.x, v.yz)); }
       void main() {
         vec3 n = normalize(d), side = normalize(cross(n, vec3(.13, .97, .2))), up = cross(side, n), toEye = cameraPosition - w;
@@ -69,12 +71,19 @@ function makePlanet(): T.Mesh {
         vec3 face = normalize(spin * normalize(n - (side * slope.x + up * slope.y) * 1.25)), out3 = normalize(spin * n), see = normalize(toEye);
         float sun = dot(face, sunWay), high = dot(out3, sunWay), lit = max(sun, 0.) * smoothstep(-.06, .12, high);
         vec3 c = tint * here.g * mix(1., .55 + .9 * fine.b, .4 + .5 * close) * mix(1., .5 + finer.b, close) * (lit * 2.3 + .014);
+        if (lights > 0.) {
+          // Refinery towns: bright cores, streets on a grid, and single lamps out in the dark.
+          float town = smoothstep(.52, .7, cloud(n * 9. + 3.)), dark = 1. - smoothstep(.02, .5, high);
+          vec3 q = n * 300., k = abs(fract(q) - .5); vec2 grid = b.x > .5 ? k.yz : b.y > .5 ? k.xz : k.xy;
+          float street = max(smoothstep(.43, .5, grid.x), smoothstep(.43, .5, grid.y)) * smoothstep(.35, .75, soft(n * 90.)), lamp = step(.45, hash(floor(n * 1300.))) * smoothstep(.5, .12, length(fract(n * 1300.) - .5)) * smoothstep(.35, .6, soft(n * 160. + 9.));
+          c += vec3(1., .5, .18) * lights * dark * (town * (street * .45 + lamp * 3.4) + lamp * .25 * smoothstep(.4, .6, cloud(n * 20.)));
+        }
         float edge = pow(1. - max(dot(out3, see), 0.), 3.);
         gl_FragColor = vec4(mix(c, air * (smoothstep(-.2, .5, high) * .8 + .01), edge * .6), 1.);
       }`,
   }));
   const shell = new T.Mesh(new T.SphereGeometry(SIZE * 1.022, 120, 80), new T.ShaderMaterial({
-    side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { sunWay, air: colour(F.air) }, vertexShader: planetView,
+    side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { sunWay, air: colour(sky) }, vertexShader: planetView,
     fragmentShader: `uniform vec3 sunWay, air; varying vec3 d, w; varying mat3 spin;
       void main() { vec3 o = normalize(spin * d); float thin = max(-dot(o, normalize(cameraPosition - w)), 0.); gl_FragColor = vec4(air * pow(thin * 4.6, 2.4) * smoothstep(-.25, .45, dot(o, sunWay)) * .9, 1.); }`,
   }));
@@ -115,12 +124,13 @@ function makeFire(): T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
 
 const farLight = new T.Vector3(); // sunlight as the giant sees it
 
-type Space = { room: T.Scene; planet: T.Mesh; giant: T.Object3D; fire: ReturnType<typeof makeFire>; motes: T.Points; sun: T.DirectionalLight; rim: T.DirectionalLight; sky: T.Group; ship: T.Group };
+type Space = { room: T.Scene; planet: T.Mesh; giant: T.Object3D; fire: ReturnType<typeof makeFire>; motes: T.Points; sun: T.DirectionalLight; rim: T.DirectionalLight; sky: T.Group; ship: T.Group; before: Prologue };
 let space: Space | null = null;
 
 function makeSpace(): Space {
   paintPlanet();
   const room = new T.Scene(), sky = new T.Group(), ship = new T.Group();
+  room.fog = new T.Fog('#000', 1e6, 2e6); // there is none in space, but the rock surface asks how far away it is
   room.environment = scene.environment;
   room.environmentIntensity = 0.42;
   const dome = new T.Mesh(new T.SphereGeometry(20000, 24, 16), new T.ShaderMaterial({
@@ -154,7 +164,7 @@ function makeSpace(): Space {
   specks.setAttribute('position', new T.Float32BufferAttribute(Array.from({ length: 900 }, () => (Math.random() - 0.5) * 160), 3));
   const motes = new T.Points(specks, new T.PointsMaterial({ color: '#9fb4c8', size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
   motes.frustumCulled = false;
-  const sun = new T.DirectionalLight(LOOK.light.sunDay, F.sun), rim = new T.DirectionalLight(F.rim, 3), fire = makeFire(), planet = makePlanet();
+  const sun = new T.DirectionalLight(LOOK.light.sunDay, F.sun), rim = new T.DirectionalLight(F.rim, 3), fire = makeFire(), planet = makePlanet(F.ground, F.air);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 80 });
@@ -162,7 +172,7 @@ function makeSpace(): Space {
   ship.rotation.order = 'YXZ';
   ship.add(fire);
   room.add(sky, planet, motes, ship, sun, sun.target, rim, rim.target, new T.HemisphereLight(F.fill[0], F.fill[1], 0.4));
-  return { room, planet, giant, fire, motes, sun, rim, sky, ship };
+  return { room, planet, giant, fire, motes, sun, rim, sky, ship, before: makePrologue(room, makePlanet(F.mars[0], F.mars[1], 1), landerShip()) };
 }
 
 /* ---------- Shots ---------- */
@@ -188,27 +198,33 @@ function inSpace(t: number): T.Scene {
   if (body.group.parent !== s.ship) { s.ship.add(body.group); body.group.position.set(0, 0, 0); body.group.rotation.set(0, 0, 0); }
   camera.near = 0.5;
   camera.far = 42000;
-  let heat = 0, drift = 60, lens = 42;
+  let heat = 0, drift = 60, lens = 42, far = 13, lit: T.Vector3 | undefined; // far: how wide the shadows reach, much wider for the big ship
   s.ship.position.set(0, -3.75, 0);
-  if (t < FILM.alongside) {
+  if (t >= FILM.leave) endPrologue(s.before, s);
+  if (t < FILM.leave) {
+    const take = playPrologue(s.before, { planet: s.planet, giant: s.giant, ship: s.ship, sun: sunWay.value, eye, aim, power }, t);
+    ({ lens, reach: far } = take);
+    lit = take.middle;
+    drift = t < FILM.patience ? 30 : 6;
+  } else if (t < FILM.alongside) {
     // The ship comes over our shoulder and heads for the planet.
-    const k = t - 1.6;
+    const u = t - FILM.leave + 0.8, k = u - 1.6;
     s.ship.position.set(4.5 + k * 1.1, 2.4 - k * 0.45, -34 + k * 21 + Math.max(0, k - 3) ** 2 * 5);
-    s.ship.rotation.set(0.05, 0.05, glide(t, 1, 8, 0.12, -0.16));
+    s.ship.rotation.set(0.05, 0.05, glide(u, 1, 8, 0.12, -0.16));
     s.planet.position.set(1250, -420, 5300);
-    s.planet.rotation.set(0.35, 1.2 + t * 0.002, 0.1);
+    s.planet.rotation.set(0.35, 1.2 + u * 0.002, 0.1);
     s.giant.position.set(-5200, 3300, 15000);
     sunWay.value.set(-0.86, 0.42, 0.1).normalize();
-    eye.set(-1.2 + t * 0.08, 0, 0);
-    aim.set(glide(t, 0, 8, 7, 14), glide(t, 0, 8, 6, 1), 100);
-    shake(t, 0.05 * smooth(2.4, 3.2, t) * (1 - smooth(3.6, 5.5, t)));
+    eye.set(-1.2 + u * 0.08, 0, 0);
+    aim.set(glide(u, 0, 8, 7, 14), glide(u, 0, 8, 6, 1), 100);
+    shake(t, 0.05 * smooth(2.4, 3.2, u) * (1 - smooth(3.6, 5.5, u)));
     lens = 46;
   } else if (t < FILM.entry) {
     // Alongside, with the planet turning below.
     const k = between(t, FILM.alongside, FILM.entry), a = lerp(-1.95, -0.72, k), far = lerp(29, 25, smooth(0, 1, k));
     s.ship.rotation.set(0.03 + sin(t * 0.5) * 0.02, 0, glide(k, 0, 1, -0.3, 0.22));
     s.planet.position.set(1500, -2060, 700);
-    s.planet.rotation.set(0.7 - t * 0.006, 0.4, 0.2);
+    s.planet.rotation.set(0.65 - (t - FILM.alongside) * 0.012, 0.4, 0.2);
     s.giant.position.set(15000, 5600, -5200);
     sunWay.value.set(-0.62, 0.5, 0.6).normalize();
     eye.set(sin(a) * far, glide(k, 0, 1, 1.5, 9), cos(a) * far);
@@ -223,7 +239,7 @@ function inSpace(t: number): T.Scene {
     power.lift = 0.8 * (1 - smooth(0.02, 0.2, k));
     s.ship.rotation.set(-0.42 + sin(t * 1.3) * 0.02, 0, sin(t * 0.9) * 0.06);
     s.planet.position.set(0, -SIZE - lerp(240, 80, smooth(0, 1, k)), 0);
-    s.planet.rotation.set(1.9 + k * 0.42, 0.3, 0);
+    s.planet.rotation.set(2.45 - k * 0.55, 0.3, 0); // the ground slides back under the ship, never forwards
     s.giant.position.set(-5200, 5200, -15500);
     sunWay.value.set(-0.72, 0.34, 0.5).normalize();
     const a = lerp(-0.95, -0.42, k), far = lerp(30, 24, k);
@@ -232,14 +248,21 @@ function inSpace(t: number): T.Scene {
     shake(t, 0.32 * heat);
     lens = 44;
   }
+  if (t >= FILM.alongside) {
+    // Mirrored, so the ship crosses the picture from right to left here too, as it does in the sky and at the landing.
+    for (const v of [s.planet.position, s.giant.position, sunWay.value, eye, aim]) v.x *= -1;
+    for (const o of [s.ship, s.planet]) o.rotation.set(o.rotation.x, -o.rotation.y, -o.rotation.z);
+  }
   // The sun lies along sunWay, and shadows follow the ship.
-  middle.copy(s.ship.position).y += 3.75;
-  s.sun.position.copy(middle).addScaledVector(sunWay.value, 40);
+  if (lit) middle.copy(lit); else middle.copy(s.ship.position).y += 3.75;
+  if (s.sun.shadow.camera.right !== far) { Object.assign(s.sun.shadow.camera, { left: -far, right: far, top: far, bottom: -far, far: far * 5 }); s.sun.shadow.normalBias = far * 0.003; s.sun.shadow.camera.updateProjectionMatrix(); }
+  s.sun.position.copy(middle).addScaledVector(sunWay.value, far * 2.5);
   s.sun.target.position.copy(middle);
   // A cool light from behind, on the far side from the sun, draws a bright line along every curve.
   s.rim.position.copy(middle).add(jolt.copy(middle).sub(eye).setY(0).normalize().multiplyScalar(30)).addScaledVector(sunWay.value, -14).setY(middle.y + 16);
   s.rim.target.position.copy(middle);
   s.sun.intensity = F.sun * (1 - 0.45 * heat);
+  s.rim.intensity = lit ? 1.1 : 3;
   body.pose(power);
   s.giant.updateMatrixWorld();
   farLight.copy(sunWay.value).applyQuaternion(s.giant.getWorldQuaternion(new T.Quaternion()).invert());
@@ -253,7 +276,7 @@ function inSpace(t: number): T.Scene {
   spots.needsUpdate = true;
   shoot(lens);
   s.sky.position.copy(camera.position);
-  engineSound(t < FILM.alongside ? 0.25 + 0.75 * Math.exp(-((t - 3.2) ** 2) / 1.6) : t < FILM.entry ? 0.45 : 0.3 + 0.7 * heat, t < FILM.entry ? 0.35 : 0.35 + 0.6 * heat);
+  engineSound(t < FILM.leave ? 0.16 : t < FILM.alongside ? 0.25 + 0.75 * Math.exp(-((t - FILM.leave - 2.4) ** 2) / 1.6) : t < FILM.entry ? 0.45 : 0.3 + 0.7 * heat, t < FILM.entry ? 0.35 : 0.35 + 0.6 * heat);
   return s.room;
 }
 
@@ -315,11 +338,17 @@ function onGround(g: Game, t: number): void {
 
 /* ---------- Words on the screen ---------- */
 
+const L = FILM.leave, A = FILM.alongside, D = FILM.touchdown;
 const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
-  [0.9, 6.6, 'HELIX', 'Mission 01. Horizon One.'],
-  [9.6, 15.6, 'Veyra', 'First world beyond the solar system'],
-  [17.4, 22.4, 'Atmosphere entry', 'Hull 1,640 °C'],
-  [24.9, 27.8, 'Landing site 01', 'No one has stood here before'],
+  [0.9, FILM.belt - 0.7, 'HELIX', 'The company that carried people into space. Mars was its first refinery.'],
+  [FILM.belt + 0.5, FILM.patience - 0.7, 'The belt is mined out', 'Earth lives on metal from space, and there is little left here.'],
+  [FILM.patience + 0.7, FILM.hangar - 0.7, 'Long Patience', 'So HELIX built a ship that could go further. Your crew is asleep on board.'],
+  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Hangar one', 'They will wake when there is somewhere safe to land.'],
+  [L + 0.6, A - 0.9, 'Horizon One', 'You go down first, and you go alone.'],
+  [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Rich in metal, with ice under the rock. The first world beyond the solar system.'],
+  [FILM.entry + 0.9, FILM.sky - 2.1, 'Atmosphere entry', 'Hull 1,640 °C'],
+  [FILM.sky + 0.4, FILM.sky + 3.4, 'Landing site 01', 'No one has stood here before'],
+  [D + 0.7, FILM.end - 0.5, 'Your orders', 'Make air and power. Build a home. Then bring your crew down.'],
 ];
 let shown = -1;
 function write(t: number): void {
@@ -330,7 +359,7 @@ function write(t: number): void {
     box.classList.toggle('on', i >= 0);
   }
   // Dark at the start and between places, white-hot at the end of the fall.
-  const dark = Math.max(1 - smooth(0.2, 1.8, t), 1 - Math.abs(t - FILM.alongside) / 0.35, 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
+  const dark = Math.max(1 - smooth(0.2, 1.8, t), ...[FILM.belt, FILM.patience, FILM.hangar, FILM.depart, L, A].map(cut => 1 - Math.abs(t - cut) / 0.45), 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
   const veil = el('veil').style;
   veil.background = blaze > 0 ? F.blaze : 'var(--shade)';
   veil.opacity = String(clamp(Math.max(dark, blaze), 0, 1));
@@ -365,7 +394,9 @@ function endFilm(): void {
   camera.fov = gameLens();
   camera.updateProjectionMatrix();
   if (space) { // the space scene is only seen once a game, so give its memory back
-    space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); (o.material as T.Material).dispose(); } });
+    space.before.carrier.discard();
+    space.before.fleet.forEach(f => f.removeFromParent()); // they share their shapes with the real ship
+    space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); if (o.material !== kitMaterial && o.material !== cragMaterial) (o.material as T.Material).dispose(); } });
     space.sun.shadow.dispose();
     planetMap.dispose();
     space = null;

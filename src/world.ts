@@ -438,7 +438,9 @@ export const mist = { colour: new T.Color(), thick: 0, shade: 0, centre: new T.V
 let indoors = 0;
 export const dimOutside = (much: number): void => { indoors = much; };
 
-const sunWay = new T.Vector3(), sunSide = new T.Vector3(), sunUp = new T.Vector3(), shadowAt = new T.Vector3();
+/** Which way the sun is, for things that work out their own light. */
+export const sunDirection = new T.Vector3();
+const sunWay = sunDirection, sunSide = new T.Vector3(), sunUp = new T.Vector3(), shadowAt = new T.Vector3();
 /** Shadows cover what the camera can see. They move in whole dots of the shadow map, so their edges do not crawl as the camera glides. */
 function aimSun(centre: T.Vector3, across: number): void {
   const half = clamp(Math.ceil(across * 1.15 / 8) * 8, 24, 112), c = sun.shadow.camera, dot = half * 2 / L.shadowMap;
