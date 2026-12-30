@@ -59,7 +59,8 @@ for (let i = 0; i < 700; i++) {
   rocks.push({ x, z, size, flat: 0.6 + random() * 0.7, rx, ry, rz });
 }
 
-export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number };
+/** bare: there is nothing here after all, the entry only keeps its number. mine: it lies inside this mine. */
+export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number; bare?: true; mine?: number };
 export const depositSpots: DepositSpot[] = [];
 const add = (kind: DepositKind, x: number, z: number, full: number) => {
   if (hypot(x, z) > 335 || hypot(x - ZERO.x, z - ZERO.z) < 20) return;
@@ -89,6 +90,19 @@ const addLater = (kind: DepositKind, x: number, z: number, full: number) => {
 for (let c = 0; c < 24; c++) {
   const a = later() * 6.28, d = 60 + later() * 255, kind = c % 5 < 3 ? 'copper' : 'lithium';
   for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
+}
+
+// Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
+const KEEP: Record<DepositKind, number> = { iron: 2, silica: 2, ice: 3, titan: 2, copper: 2, lithium: 2 }; // one cluster in this many
+for (const kind of Object.keys(KEEP) as DepositKind[]) {
+  const clusters: DepositSpot[][] = [];
+  for (const d of depositSpots) {
+    if (d.kind !== kind) continue;
+    const last = clusters.at(-1);
+    if (last && d.id - last.at(-1)!.id < 2 && hypot(d.x - last[0].x, d.z - last[0].z) < 25) last.push(d); else clusters.push([d]);
+  }
+  clusters.sort((a, b) => hypot(a[0].x, a[0].z) - hypot(b[0].x, b[0].z));
+  clusters.forEach((c, i) => c.forEach((d, k) => { if (i % KEEP[kind] || k > (kind === 'iron' ? 2 : 1)) d.bare = true; }));
 }
 
 /** Steepest change in ground height around a circle. */

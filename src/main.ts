@@ -26,6 +26,7 @@ import { isChest } from './chests.ts';
 import { openStorage } from './storage.ts';
 import { el, show } from './page.ts';
 import { resetRoads, showRoads } from './paths.ts';
+import { scan } from './finding.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
@@ -54,7 +55,8 @@ function startGame(into: number, s: State): void {
   game = makeGame(structuredClone(s));
   dress();
   before = remember(game);
-  showDeposits(game.deposits);
+  const real = new Map(game.deposits.map(d => [d.id, d]));
+  showDeposits(depositSpots.map(d => real.get(d.id) ?? { ...d, amount: 0 }));
   showBuildings(game.s.buildings);
   resetHud();
   begin(game);
@@ -139,6 +141,7 @@ const controls: Controls = {
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
+  scan: act(g => { if (!g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
   gear: act(g => { letGo(); openCommander(g); }),
   drawing: () => !!game?.paving,
   draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
@@ -232,7 +235,7 @@ async function boot(): Promise<void> {
   setTabs(openTab);
   setUpRoading(() => game, act(pressSecond));
   el('skip').onclick = () => { if (game) skipArrival(game); };
-  showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
+  showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));
   setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);
   await showTitle();
   focus.set(0, 3, 0);

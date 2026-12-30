@@ -90,6 +90,13 @@ async function newGame() {
   await page.waitForTimeout(1500);
   assert.equal((await state(page)).pack.iron, rest, 'letting go stops mining');
 
+  // Scanning puts more deposits on the map, and then has to rest.
+  const known = await page.evaluate(() => window.horizon.game.found.size);
+  await page.tap('#scan');
+  await page.waitForFunction(n => window.horizon.game.found.size > n, known, { timeout: 15000 });
+  assert.match(await page.textContent('#toast'), /Found|Nothing new/);
+  await page.waitForFunction(() => document.querySelector('#scan').disabled, null, { timeout: 15000 });
+
   // Pausing stops time. Quit saves.
   await page.tap('#menu');
   const paused = (await state(page)).time;

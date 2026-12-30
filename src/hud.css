@@ -95,6 +95,7 @@
 #actions button::before { display: block; width: 27px; height: 27px; margin: 0 auto 4px; }
 #actions button::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px dashed var(--hair); pointer-events: none; }
 #actions button:active { background: var(--line); }
+#actions #scan:disabled { opacity: .45; }
 #actions #action { width: 124px; height: 124px; font: 400 14px/1.2 var(--display); border: 0; color: var(--action-text); background: radial-gradient(circle closest-side, var(--action) 78%, transparent 79%); }
 #actions #action::before { width: 40px; height: 40px; }
 #actions #action::after { inset: 0; border: 0; background: conic-gradient(var(--action) calc(var(--share, 1) * 360deg), var(--hair) 0); -webkit-mask: radial-gradient(circle closest-side, transparent 93%, var(--text) 94%); mask: radial-gradient(circle closest-side, transparent 93%, var(--text) 94%); }
