@@ -106,7 +106,7 @@ for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind,
 }
 
 // Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
-const KEEP: Record<DepositKind, number> = { iron: 2, silica: 2, ice: 3, titan: 2, copper: 2, lithium: 2, uranium: 1, iridium: 1 }; // one cluster in this many
+const KEEP: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 3, copper: 3, lithium: 3, uranium: 1, iridium: 1 }; // one cluster in this many
 for (const kind of Object.keys(KEEP) as DepositKind[]) {
   const clusters: DepositSpot[][] = [];
   for (const d of depositSpots) {

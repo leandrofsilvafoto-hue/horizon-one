@@ -9,10 +9,11 @@ import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
-import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
-import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState } from './state.ts';
+import { atRig, emptyBin, isFree, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
+import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
+import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
-  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, digProblem, skillOf, findBuilding, hasOre, landingSite,
+  LANDER, bag, bagFull, bagSize, canAfford, canBreathe, canCharge, canMine, canUnload, digProblem, skillOf, findBuilding, hasOre, landingSite,
   me, pay, others, radiusOf, roverRange, rovers, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
@@ -31,7 +32,7 @@ export function begin(g: Game): void {
   if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
   else if (g.s.step === 'crew' && !g.s.crew) crewDown(g);
   else radio(g, RADIO.back(currentStep(g.s).title));
-  runPower(g, 0, sunOf(g), working);
+  runPower(g, 0, sunOf(g), working(g));
 }
 
 export function tick(g: Game): void {
@@ -48,6 +49,7 @@ export function tick(g: Game): void {
   lookAround(g);
   mine(g, TICK);
   unload(g);
+  load(g);
   runBase(g, TICK);
   if (g.placing) movePlacing(g);
   if (g.cabling) moveCable(g);
@@ -234,6 +236,17 @@ function unload(g: Game): void {
   if (n) { toast(g, `${n} units unloaded`); sound(g, 'unload'); }
 }
 
+/** Beside a rig, its ore goes into your pack or the rover. In handfuls, so it does not chatter while you wait there. */
+function load(g: Game): void {
+  const b = atRig(g, me(g)), room = bagSize(g) - total(bag(g));
+  if (!b || room <= 0 || (b.ore ?? 0) < Math.min(5, room)) return;
+  const got = emptyBin(b, room);
+  if (!got) return;
+  bag(g)[got.kind] += got.count;
+  toast(g, `${got.count} ${RES[got.kind].name.toLowerCase()} from the rig${bagFull(g) ? '. Cargo full' : ''}`);
+  sound(g, 'unload');
+}
+
 function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
   g.regrowTimer = 0;
@@ -244,7 +257,7 @@ function regrow(g: Game, d: number): void {
 /* ---------- The base ---------- */
 
 const sunOf = (g: Game) => clamp(sunHeight(g.s) * 2.2, 0, 1);
-const working = (b: Building) => !!activeJob(b);
+const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b);
 
 function runBase(g: Game, d: number): void {
   const s = g.s, was = gridOf(g, SHIP).level;
@@ -252,13 +265,14 @@ function runBase(g: Game, d: number): void {
     b.built = min(1, b.built + d / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
-    toast(g, `${BLD[b.kind].name} finished${BLD[b.kind].power && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
+    toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || b.kind === 'rig') && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
     save(g);
   }
   readyJobs(g);
-  runPower(g, d, sunOf(g), working);
+  runPower(g, d, sunOf(g), working(g));
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
   runJobs(g, d, (b, id) => finishJob(g, b, id));
+  runRigs(g, d);
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   if (s.crew) runCrew(g, d);
   regrow(g, d);
@@ -298,7 +312,10 @@ function runCrew(g: Game, d: number): void {
   const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).reduce((n, b) => n + levelOf(b), 0);
   if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
   g.crewTimer = 0;
-  s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
+  // The crew haul from the fullest rig. Without one they scratch about by hand.
+  const rig = s.buildings.filter(b => b.kind === 'rig' && (b.ore ?? 0) >= 5).sort((a, b) => b.ore! - a.ore!)[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
+  if (got) s.stores[got.kind] += got.count;
+  else s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
 }
 
 /* ---------- Things the player does ---------- */
@@ -341,6 +358,7 @@ export function pressSecond(g: Game): void {
 export function buildProblem(g: Game, kind: BuildingKind): string {
   const { one, needs } = BLD[kind], c = center(g);
   if (one && findBuilding(g, kind)) return 'You have one';
+  if (kind === 'rig' && !seams.some(o => isFree(g, o))) return g.s.upgrades.scanner ? 'Find an underground deposit first' : 'Make a ground scanner first';
   return needs && (!c || levelOf(c) < needs) ? `Needs a level ${needs} command center` : '';
 }
 export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !buildProblem(g, kind);
@@ -350,16 +368,17 @@ export function startPlacing(g: Game, kind: BuildingKind): void {
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
-  toast(g, g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
+  toast(g, kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
 }
 
 export function rotatePlacing(g: Game): void {
-  if (!g.placing) return;
+  if (!g.placing || g.placing.kind === 'rig') return;
   g.placing.turn = g.placing.turn ? 0 : 1; // the other side of the road
   sound(g, 'rotate');
 }
 
 function movePlacing(g: Game): void {
+  if (g.placing!.kind === 'rig') return moveRig(g);
   // It stands beside the nearest road and faces it. You choose where along the road, and which side.
   const p = g.placing!, { x, z, heading } = g.s, ahead = { x: x + sin(heading) * 5, z: z + cos(heading) * 5 }, site = siteNear(g.s.roads, p.kind, ahead, !!p.turn);
   if (!site) {
@@ -369,6 +388,14 @@ function movePlacing(g: Game): void {
   }
   Object.assign(p, site);
   p.problem = placingProblem(g, p.kind, p, p.angle);
+}
+
+/** A rig needs no road. It goes right on top of a deposit you have found, and faces the ship. */
+function moveRig(g: Game): void {
+  const p = g.placing!, { x, z, heading } = g.s, seam = nearestSeam(g, g.s, 16);
+  if (!seam) { Object.assign(p, { x: x + sin(heading) * 8, z: z + cos(heading) * 8, angle: heading + Math.PI, problem: 'Needs an underground deposit' }); return; }
+  Object.assign(p, { x: seam.x, z: seam.z, angle: atan2(-seam.x, -seam.z) });
+  p.problem = placingProblem(g, 'rig', p, p.angle);
 }
 
 export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: number): string {
@@ -393,9 +420,10 @@ function place(g: Game): void {
   if (p.problem) { toast(g, p.problem); sound(g, 'refuse'); return; }
   pay(g, cost);
   const b = newBuilding(g.s.nextId++, p.kind, p.x, p.z, p.angle);
+  if (p.kind === 'rig') { b.seam = nearestSeam(g, p, 1)!.id; b.ore = 0; }
   g.s.buildings.push(b);
   g.placing = null;
-  if (BLD[p.kind].power || p.kind === 'battery') startCable(g, b.id); // the wiring can be done while it goes up
+  if (BLD[p.kind].power || p.kind === 'battery' || p.kind === 'rig') startCable(g, b.id); // the wiring can be done while it goes up
   g.input.mine = false;
   sound(g, 'place');
   save(g);
@@ -470,6 +498,8 @@ export function startCable(g: Game, from: number | null = null): void {
   toast(g, from === null ? 'Walk to a building and tap Connect.' : 'Walk to the ship or another building and tap Connect.', 5);
 }
 
+const longest = (s: State, ...ends: (number | null)[]) => ends.some(id => id !== null && buildingById(s, id)?.kind === 'rig') ? TUNE.rigCable : TUNE.cableLongest;
+
 function moveCable(g: Game): void {
   const c = g.cabling!, s = g.s;
   if (c.from !== null && !placeOf(s, c.from)) { g.cabling = null; return; }
@@ -484,7 +514,7 @@ function moveCable(g: Game): void {
   const from = c.from === null ? null : placeOf(s, c.from)!;
   const metres = !from ? 0 : c.to !== null ? cableLength(s, c.from!, c.to) : max(1, distance(from, s) - from.radius);
   c.pieces = from ? cablePieces(metres) : 0;
-  c.problem = c.joined ? '' : metres > TUNE.cableLongest ? 'Too far for one cable' : c.pieces > s.stores.cable ? `Needs ${c.pieces} cable, you have ${s.stores.cable}` : c.to === null ? 'Walk to the ship or a building' : '';
+  c.problem = c.joined ? '' : metres > longest(s, c.from, c.to) ? 'Too far for one cable' : c.pieces > s.stores.cable ? `Needs ${c.pieces} cable, you have ${s.stores.cable}` : c.to === null ? 'Walk to the ship or a building' : '';
 }
 
 function connect(g: Game): void {

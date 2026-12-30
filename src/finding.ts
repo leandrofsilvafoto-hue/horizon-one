@@ -3,6 +3,7 @@ import { MINERALS, RES, TUNE, type DepositKind } from './data.ts';
 import { hasOre, me, type Deposit, type Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
 import { lookingFor } from './story.ts';
+import { seams } from './underground.ts';
 
 /** Mines share the list with the deposits, as negative numbers. */
 const mineKey = (id: number) => -1 - id;
@@ -31,6 +32,16 @@ export function trace(g: Game, kind: DepositKind | null): Deposit | null {
   return g.deposits.filter(d => !g.found.has(d.id) && hasOre(d) && (!kind || d.kind === kind) && distance(d, p) < 1000).sort((a, b) => distance(a, p) - distance(b, p))[0] ?? null;
 }
 
+/** What the ground scanner picks up. */
+function lookBelow(g: Game, p: Point): { found: string; trace: string } {
+  const reach = g.s.inRover ? TUNE.deepScan.rover : TUNE.deepScan.foot, hidden = seams.filter(o => !g.found.has(o.id) && distance(o, p) < 1000).sort((a, b) => distance(a, p) - distance(b, p)), fresh = hidden.filter(o => distance(o, p) < reach), next = hidden[fresh.length];
+  for (const o of fresh) g.found.add(o.id);
+  return {
+    found: fresh.length ? `Deep down: a large deposit of ${fresh.map(o => RES[o.kind].name.toLowerCase()).join(' and ')}.` : '',
+    trace: !fresh.length && next ? `Something large under the ground to the ${wayTo(p, next)}, about ${Math.max(50, Math.round(distance(next, p) / 25) * 25)} m.` : '',
+  };
+}
+
 /** Send out a pulse. It shows what is near on the map, and which way the closest thing further out lies. Returns the new deposits. */
 export function scan(g: Game): Deposit[] {
   if (g.pulse && g.pulse.t < TUNE.scan.rest) return [];
@@ -39,7 +50,8 @@ export function scan(g: Game): Deposit[] {
   const kinds = MINERALS.filter(k => fresh.some(d => d.kind === k)).map(k => RES[k].name.toLowerCase());
   const next = !fresh.length || (want && !fresh.some(d => d.kind === want)) ? trace(g, want) ?? trace(g, null) : null;
   const far = next && Math.max(50, Math.round(distance(next, p) / 50) * 50);
-  const words = [fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : ''];
+  const deep = g.s.upgrades.scanner ? lookBelow(g, p) : { found: '', trace: '' };
+  const words = [deep.found, fresh.length ? `Found ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' : ''}${kinds.at(-1)}.` : deep.found ? '' : `Nothing new within ${reach} m.`, next ? `Faint trace of ${RES[next.kind].name.toLowerCase()} to the ${wayTo(p, next)}, about ${far} m.` : '', deep.trace];
   g.events.push({ type: 'sound', name: 'scan' }, { type: 'toast', text: words.filter(Boolean).join(' '), time: 6 }, { type: 'save' });
   return fresh;
 }

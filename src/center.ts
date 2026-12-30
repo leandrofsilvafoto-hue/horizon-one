@@ -3,7 +3,7 @@ import { BLD, ITEMS, RECIPES, RES, type ItemKind } from './data.ts';
 import type { Game } from './game.ts';
 import { clock } from './hud.ts';
 import { recipeFor } from './jobs.ts';
-import { feed, feedAll, gainsOf, reachOf, topLevel, upgradeOf, type Upgrade } from './levels.ts';
+import { feed, feedAll, gainsOf, inReach, reachOf, topLevel, upgradeOf, type Upgrade } from './levels.ts';
 import { LOOK } from './look.ts';
 import { distance } from './maths.ts';
 import { buildingById } from './power.ts';
@@ -28,7 +28,7 @@ function note(g: Game, b: Building): string {
 
 export function openCenter(g: Game, c: Building, seen = c.id): void {
   const all = g.s.buildings.filter(b => b === c || topLevel(b.kind) > 1 && b.built >= 1).sort((a, b) => distance(a, c) - distance(b, c)), b = buildingById(g.s, seen) ?? c;
-  const near = all.filter(o => distance(o, c) <= reachOf(c)), far = all.filter(o => !near.includes(o));
+  const near = all.filter(o => inReach(c, o)), far = all.filter(o => !near.includes(o));
   const show = (id: number) => openCenter(g, c, id);
   setStage(b.kind, { level: upgradeOf(g, b)?.level ?? levelOf(b) }); // how it will look
   // Number the buildings of one kind, in the order they were built, so two of them can be told apart.

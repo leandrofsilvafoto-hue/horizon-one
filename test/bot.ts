@@ -10,6 +10,7 @@ import { fromPlan, planOf } from '../src/plans.ts';
 import { roadSpots, siteAt } from '../src/roads.ts';
 import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
+import { nearestSeam, seams, seamsKnown } from '../src/underground.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 export class Bot {
@@ -165,7 +166,7 @@ export class Bot {
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
     this.gather(BLD[kind].cost);
     this.goHome();
-    const spot = this.findSite(kind);
+    const seam = kind === 'rig' ? nearestSeam(g, g.s)! : null, spot = seam ? { site: { ...seam, angle: 0 }, from: { x: seam.x * (1 - 7 / Math.hypot(seam.x, seam.z)), z: seam.z * (1 - 7 / Math.hypot(seam.x, seam.z)) } } : this.findSite(kind);
     if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error('Could not walk to the place for ' + kind);
     startPlacing(g, kind);
     for (let i = 0; g.placing; i++) {
@@ -198,6 +199,19 @@ export class Bot {
     for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 400) throw new Error(kind + ' never got power'); }
   }
 
+  /** Scan until something turns up under the ground, always from full air. */
+  findSeam(): void {
+    const g = this.g;
+    for (let i = 0; !seamsKnown(g).length; i++) {
+      if (i > 20) throw new Error('Never found anything underground');
+      this.goHome();
+      this.breathe();
+      const next = [...seams].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0], p = { ...me(g) };
+      this.goTo(next, () => distanceTo(me(g), p) > 20 * (i + 1), 30);
+      this.wait(TUNE.scan.rest);
+      scan(g);
+    }
+  }
   /** A free place beside a road, close to the ship. Lays more road when there is none. */
   findSite(kind: BuildingKind): { site: Point & { angle: number }; from: Point } {
     const g = this.g;

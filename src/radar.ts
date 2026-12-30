@@ -5,6 +5,7 @@ import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { SIZE, groundAt } from './planet.ts';
 import { currentStep } from './story.ts';
+import { isFree, seamsKnown } from './underground.ts';
 import { look } from './view.ts';
 
 const { hypot, PI, sin, cos } = Math;
@@ -91,6 +92,12 @@ export function drawRadar(g: Game): void {
     c.globalAlpha = 1; c.lineWidth = 2; c.strokeStyle = R.ring;
   }
   for (const n of g.deposits) if (hasOre(n) && g.found.has(n.id)) dot(n, 5 * small, LOOK.mineral[n.kind]);
+  for (const o of seamsKnown(g)) if (isFree(g, o)) { // underground: a ring around a dot
+    dot(o, 3 * small, LOOK.mineral[o.kind]);
+    c.strokeStyle = LOOK.mineral[o.kind]; c.lineWidth = 3;
+    c.beginPath(); c.arc((o.x - p.x) * scale, (o.z - p.z) * scale, 9 * small, 0, 7); c.stroke();
+  }
+  c.strokeStyle = R.ring; c.lineWidth = 2;
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);

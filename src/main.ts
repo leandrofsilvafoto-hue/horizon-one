@@ -18,6 +18,7 @@ import { drawFrame } from './frame.ts';
 import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { showGuides } from './guides.ts';
+import { showStakes } from './stakes.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
@@ -93,6 +94,7 @@ async function quit(): Promise<void> {
   showPlacing(null);
   moveRoading(null, { x: 0, y: 0 }, 0);
   showGuides(null, null);
+  showStakes(null);
   resetHud();
   show(el('hud'), false);
   await showTitle();
@@ -204,6 +206,7 @@ function frame(now: number): void {
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());
+    showStakes(g);
     showCables(g, playing ? d : 0, here);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);

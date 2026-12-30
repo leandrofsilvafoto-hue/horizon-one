@@ -10,6 +10,8 @@ export type Level = 1 | 2 | 3;
 export const topLevel = (kind: BuildingKind): Level => LEVELS[kind] ? 3 : 1;
 export const center = (g: Game): Building | null => g.s.buildings.find(b => b.kind === 'command') ?? null;
 export const reachOf = (c: Building) => TUNE.commandReach[levelOf(c) - 1];
+/** Rigs stand wherever the ore is, so they are improved from any distance. */
+export const inReach = (c: Building, b: Building) => b.kind === 'rig' || distance(b, c) <= reachOf(c);
 
 /** What one building needs for its next level. left: seconds, or null while it is not being worked on. problem: why not, in words, or ''. */
 export type Upgrade = { level: Level; cost: Cost; fed: Readonly<Cost>; time: number; left: number | null; problem: string };
@@ -25,7 +27,7 @@ function blocked(g: Game, b: Building): string {
   if (c.built < 1) return 'The command center is still being built';
   if (b.built < 1) return 'Still being built';
   if (b === c) return '';
-  if (distance(b, c) > reachOf(c)) return 'Too far from the command center';
+  if (!inReach(c, b)) return 'Too far from the command center';
   if (levelOf(b) >= levelOf(c)) return 'Improve the command center first';
   return b.improving === undefined ? roomToGrow(g, b) : '';
 }
@@ -78,6 +80,7 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'workshop': return [speed];
     case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];
+    case 'rig': return [pair('Units a minute', i => Math.round(60 / GAIN.dig[i])), pair('Ore bin', i => GAIN.bin[i]), pair('Reaches', i => ['Iron to lithium', 'Titanium', 'Uranium and iridium'][i])];
     case 'command': return [pair('Reach', i => `${TUNE.commandReach[i]} m`), pair('Highest level for other buildings', i => i + 1)];
     default: return batches;
   }

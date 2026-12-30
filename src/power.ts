@@ -3,6 +3,7 @@ import { BLD, GAIN, TUNE } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { SHIP, levelOf, type Building, type Cable, type State } from './state.ts';
 import type { Game } from './game.ts';
+import { rigBusy } from './underground.ts';
 
 /**
  * Everything joined by cables, directly or through each other.
@@ -89,7 +90,7 @@ export function powerList(g: Game, id: number, sun: number): { name: string; cou
   if (grid.ids.includes(SHIP)) add('Ship', TUNE.shipMakes);
   for (const b of g.s.buildings) {
     if (b.built < 1 || b.kind === 'battery' || !grid.ids.includes(b.id)) continue;
-    add(BLD[b.kind].name, BLD[b.kind].power > 0 ? makes(b, sun) : grid.level === 2 ? 0 : -uses(b, grid.level === 0 && b.jobs.some(j => j.paid)));
+    add(BLD[b.kind].name, BLD[b.kind].power > 0 ? makes(b, sun) : grid.level === 2 ? 0 : -uses(b, grid.level === 0 && (b.jobs.some(j => j.paid) || rigBusy(g, b))));
   }
   return [...list.values()].sort((a, b) => Math.sign(b.amount) - Math.sign(a.amount) || Math.abs(b.amount) - Math.abs(a.amount));
 }
@@ -105,6 +106,6 @@ export function whyOff(g: Game, b: Building): string {
   const grid = gridOf(g, b.id), linked = cablesOf(g.s, b.id).length > 0;
   if (!linked && (grid.level > 0 || b.kind === 'solar' || b.kind === 'battery')) return 'No cable connected';
   if (grid.level === 2) return 'No power left on this line';
-  if (grid.level === 1 && b.jobs.length) return 'Too little power to work';
+  if (grid.level === 1 && (b.jobs.length || b.kind === 'rig')) return 'Too little power to work';
   return '';
 }

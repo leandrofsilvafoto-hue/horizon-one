@@ -47,6 +47,7 @@ export type Game = {
   paving: Paving | null;
   found: Set<number>; // deposits the map knows, by id
   sightTimer: number;
+  rigTimers: Map<number, number>; // seconds each rig has been at its next unit
   pulse: { t: number; x: number; z: number; reach: number } | null; // the last scan. t: seconds ago
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
@@ -70,7 +71,7 @@ const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.d
 
 export function makeGame(s: State): Game {
   return {
-    s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, pulse: null,
+    s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
     target: null, use: null, canBoard: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,

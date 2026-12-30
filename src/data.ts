@@ -7,8 +7,8 @@ export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'rack' | 'cell';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig';
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare';
 
 /** Every item. raw: it comes out of the ground. */
@@ -65,6 +65,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
   command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -1, height: 9, one: true },
   reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels. Runs on uranium.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4, uranium: 8 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
+  rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 12, copper: 6, circuit: 2, powerCell: 1 }, time: 75, radius: 5, power: 0, work: 3, height: 11 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
@@ -81,10 +82,13 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   depot: [{ cost: { ironBar: 16, glass: 6, circuit: 3, powerCell: 2 }, time: 75 }, { cost: { titanBar: 12, circuit: 6, powerCell: 4, iridium: 6 }, time: 150 }],
   comms: [{ cost: { ironBar: 6, circuit: 6, powerCell: 2 }, time: 60 }, { cost: { titanBar: 8, circuit: 10, powerCell: 4, iridium: 5 }, time: 120 }],
   reactor: [{ cost: { titanBar: 10, circuit: 8, water: 20, uranium: 10 }, time: 120 }, { cost: { titanBar: 20, circuit: 14, powerCell: 6, water: 30, iridium: 8, uranium: 16 }, time: 200 }],
+  rig: [{ cost: { ironBar: 12, circuit: 4, powerCell: 3 }, time: 70 }, { cost: { titanBar: 10, circuit: 6, powerCell: 2, iridium: 4 }, time: 140 }],
   command: [{ cost: { ironBar: 20, glass: 10, circuit: 6, powerCell: 2 }, time: 90 }, { cost: { titanBar: 16, circuit: 12, powerCell: 6, iridium: 8 }, time: 180 }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
 export const GAIN = {
+  dig: [4, 2.6, 1.6], // seconds a rig takes for one easy unit
+  bin: [60, 120, 200], // units a rig's bin holds
   output: [1, 1.5, 2],
   upkeep: [1, 1.25, 1.5],
   solar: [1, 1.6, 2.4],
@@ -116,6 +120,7 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
   drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mines twice as fast by hand, and cuts lithium.', cost: { ironBar: 4, copper: 4 }, time: 25 },
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { ironBar: 5 }, time: 20 },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 4, glass: 2 }, time: 25 },
+  scanner: { at: 'workshop', name: 'Ground scanner', text: 'Your scan also looks under the ground, for large deposits that only a mining rig can reach.', cost: { ironBar: 4, glass: 2, circuit: 2 }, time: 30 },
   rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 10, glass: 4, powerCell: 1 }, time: 60 },
   arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time. Lithium too.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 6, circuit: 4, powerCell: 4 }, time: 60, needs: 'arm', level: 2 },
@@ -168,6 +173,10 @@ export const TUNE = {
   queue: 5, // jobs one building can have waiting
   cablePiece: 4, // metres one piece of cable reaches
   cableLongest: 60, // metres
+  rigCable: 120, // metres, when one end is a mining rig: its mast is tall
+  rigReach: 9, // metres from the middle of a rig to load ore from its bin
+  deepScan: { foot: 50, rover: 90 }, // metres the ground scanner looks around you
+  crewLoad: 10, // units each home's crew brings from the rigs in one round
   startCable: 16, // pieces the ship brings
   chestSize: 60, // items one chest or locker holds
   commandReach: [40, 60, 90], // metres a command center can improve buildings within, by its level

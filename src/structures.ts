@@ -223,6 +223,13 @@ const SHAPES: Record<BuildingKind, Maker> = {
     if (level > 1) p.push(...[-1, 1].flatMap(s => cooler(s * 4.3, 0.36, 2.2, 1.3, 1.5)));
     return model(p, [bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], PI / 2), bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], -PI / 2), decal('HELIX', 1.2, 0.3, [0, 2.1, 5.46], 0, 0, C.dark)], 0.9);
   },
+  // A stand-in: a drill mast on a deck with an ore bin.
+  rig(accent, level) {
+    const top = 10 + level * 0.4;
+    return model([turned([[0, 0], [4.4, 0], [4.4, 0.3], [4.2, 0.5], [0, 0.5]], 8, C.dark), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => strut([x * 1.9, 0.4, z * 1.9], [x * 0.45, top, z * 0.45], 0.12, C.hull, 6)),
+      ...[2.6, 4.8, 7, 9].flatMap(y => { const r = lerp(1.9, 0.45, y / top); return [box(r * 2, 0.1, 0.1, C.band, 0, y, r), box(r * 2, 0.1, 0.1, C.band, 0, y, -r), box(0.1, 0.1, r * 2, C.band, r, y, 0), box(0.1, 0.1, r * 2, C.band, -r, y, 0)]; }),
+      tube(0.16, 0.16, top - 0.8, 10, C.metal, 0, top / 2, 0), housing(1.2, 0.8, 1.2, 0.08, accent, 0, top, 0), housing(1.8, 1.6, 2.4, 0.08, C.hull, 3, 1.2, 0), lit(box(0.05, 0.3, 1.8, C.airGlow, 3.92, 1.5, 0), 1.6), ...Array.from({ length: level }, (_, i) => housing(1.3, 1.2, 1.3, 0.08, C.hull, -3, 1.05, -1.6 + i * 1.6))]);
+  },
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];
