@@ -8,6 +8,7 @@ import { groundAt } from './planet.ts';
 import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections } from './surfaces.ts';
+import { levelFor, showLevel } from './far.ts';
 import { light, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
@@ -57,6 +58,7 @@ export function aimTitleCamera(): void {
   const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
   showDetail(true, 0);
+  showLevel(scene, 0);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
 
@@ -81,7 +83,8 @@ export function aimGameCamera(g: Game, d: number): void {
   // How far away the ground at the top of the picture is. Low down the camera sees to the horizon.
   const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
   showDetail(far < 30, smooth(20, 34, far));
-  light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach);
+  showLevel(scene, g.cutscene ? 0 : levelFor(far));
+  light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
 }
 
 /** other: a scene to show in place of the planet's surface. */
@@ -90,7 +93,7 @@ export const draw = (other: T.Scene | null = null) => drawPicture(renderer, othe
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.
 const QUALITY = [{ sharp: 1, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: false }, { sharp: 0.85, glow: false, contact: false }, { sharp: 0.7, glow: false, contact: false }, { sharp: 0.6, glow: false, contact: false }];
-let quality = 0, frames = 0, spent = 0, slowBefore = 0, settled = false;
+let quality = 0, frames = 0, spent = 0, slowBefore = 0, zoomThen = 0, waitUntil = 0, easy = 0, firmUntil = 0;
 export let fps = 0;
 
 export function fitScreen(): void {
@@ -106,15 +109,25 @@ function lens(cover: boolean): void {
   if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); }
 }
 
+const change = (by: 1 | -1) => { quality += by; fitScreen(); easy = 0; };
 export function watchFrameRate(d: number): void {
   if (d > 0.2) { frames = spent = 0; return; } // came back from the background
   frames++;
   spent += d;
-  if (spent < 2) return;
-  const average = spent / frames;
+  if (spent < 1.5) return;
+  const average = spent / frames, now = performance.now();
   fps = Math.round(1 / average);
   frames = spent = 0;
-  if (settled) return;
-  if (slowBefore && average > slowBefore * 0.97) { quality--; settled = true; fitScreen(); return; } // it did not help, so put it back
-  if (average > 1 / 54 && quality < QUALITY.length - 1) { slowBefore = average; quality++; fitScreen(); } else slowBefore = 0;
+  const moved = Math.abs(zoomNow / zoomThen - 1) > 0.15; // the picture itself got easier or harder, so old results say nothing
+  zoomThen = zoomNow;
+  if (moved) { slowBefore = waitUntil = 0; return; }
+  if (slowBefore && average > slowBefore * 0.97) { change(-1); slowBefore = 0; waitUntil = now + 30000; return; } // it did not help, so put it back and leave it for a while
+  slowBefore = 0;
+  if (average > 1 / 54) {
+    if (now < waitUntil || quality === QUALITY.length - 1) return;
+    if (easy < 0) firmUntil = now + 90000; // the sharper picture was too much after all
+    slowBefore = average;
+    change(1);
+  } else if (quality && average < 1 / 58 && now > firmUntil && ++easy > 6) { change(-1); easy = -3; } // smooth for ten seconds, so try a sharper picture
+  else if (easy < 0) easy++;
 }
