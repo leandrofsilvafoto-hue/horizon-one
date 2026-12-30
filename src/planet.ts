@@ -3,6 +3,7 @@
 // so changing the ORDER of the random calls below would break every existing save.
 import { ZERO, type DepositKind } from './data.ts';
 import { clamp, lerp, smooth } from './maths.ts';
+import { floorBelow, mines, veinSpots } from './mines.ts';
 
 const { sin, cos, max, hypot, floor } = Math;
 
@@ -36,11 +37,21 @@ for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) heights[j * (C
 
 /** Height of the drawn ground at a point. */
 export const groundAt = (x: number, z: number) => {
+  if (x > 700) return floorBelow(x, z); // down in a mine
   const gx = clamp((x + SIZE / 2) / CELL, 0, CELLS - 0.001), gz = clamp((z + SIZE / 2) / CELL, 0, CELLS - 0.001);
   const i = floor(gx), j = floor(gz), u = gx - i, v = gz - j, q = j * (CELLS + 1) + i;
   const a = heights[q], d = heights[q + 1], b = heights[q + CELLS + 1], c = heights[q + CELLS + 2];
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 };
+
+// Level ground in front of every mine, cut a little into the hill behind it.
+for (const m of mines) {
+  const level = groundAt(m.x, m.z);
+  for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) {
+    const dx = i * CELL - SIZE / 2 - m.x, dz = j * CELL - SIZE / 2 - m.z, out = dx * sin(m.angle) + dz * cos(m.angle), side = Math.abs(dx * cos(m.angle) - dz * sin(m.angle)), q = j * (CELLS + 1) + i;
+    if (out > -10 && out < 11 && side < 8) heights[q] = lerp(level, heights[q], smooth(5, 11, out));
+  }
+}
 
 /** Star directions on a unit half-sphere: x, y, z, x, y, z ... */
 export const stars: number[] = [];
@@ -59,7 +70,8 @@ for (let i = 0; i < 700; i++) {
   rocks.push({ x, z, size, flat: 0.6 + random() * 0.7, rx, ry, rz });
 }
 
-export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number };
+/** bare: there is nothing here after all, the entry only keeps its number. mine: it lies inside this mine. */
+export type DepositSpot = { id: number; kind: DepositKind; x: number; z: number; full: number; size: number; angle: number; bare?: true; mine?: number };
 export const depositSpots: DepositSpot[] = [];
 const add = (kind: DepositKind, x: number, z: number, full: number) => {
   if (hypot(x, z) > 335 || hypot(x - ZERO.x, z - ZERO.z) < 20) return;
@@ -90,6 +102,35 @@ for (let c = 0; c < 24; c++) {
   const a = later() * 6.28, d = 60 + later() * 255, kind = c % 5 < 3 ? 'copper' : 'lithium';
   for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
 }
+
+// The two rarest came last: a few pairs of rocks, far out.
+let rareSeed = 4421;
+const rare = () => { rareSeed = (rareSeed * 16807) % 2147483647; return rareSeed / 2147483647; };
+for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind, number][]) for (let c = 0; c < 4; c++) {
+  const a = turn + c * 1.57 + (rare() - 0.5) * 0.5, d = 215 + c * 22 + rare() * 15;
+  for (let k = 0, left = 2; k < 12 && left; k++) {
+    const x = cos(a) * d + (rare() - 0.5) * 18, z = sin(a) * d + (rare() - 0.5) * 18;
+    if (hypot(x - ZERO.x, z - ZERO.z) < 24 || depositSpots.some(o => hypot(o.x - x, o.z - z) < 5)) continue;
+    depositSpots.push({ id: depositSpots.length, kind, x, z, full: 10 + floor(rare() * 5), size: 0.9 + rare() * 0.4, angle: rare() * 6 });
+    left--;
+  }
+}
+
+// Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
+const KEEP: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 3, copper: 3, lithium: 3, uranium: 1, iridium: 1 }; // one cluster in this many
+for (const kind of Object.keys(KEEP) as DepositKind[]) {
+  const clusters: DepositSpot[][] = [];
+  for (const d of depositSpots) {
+    if (d.kind !== kind) continue;
+    const last = clusters.at(-1);
+    if (last && d.id - last.at(-1)!.id < 2 && hypot(d.x - last[0].x, d.z - last[0].z) < 25) last.push(d); else clusters.push([d]);
+  }
+  clusters.sort((a, b) => hypot(a[0].x, a[0].z) - hypot(b[0].x, b[0].z));
+  clusters.forEach((c, i) => c.forEach((d, k) => { if (i % KEEP[kind] || k > (kind === 'iron' ? 2 : 1)) d.bare = true; }));
+}
+
+// Veins in the mines have numbers of their own.
+depositSpots.push(...veinSpots);
 
 /** Steepest change in ground height around a circle. */
 export const roughness = (x: number, z: number, radius: number) =>

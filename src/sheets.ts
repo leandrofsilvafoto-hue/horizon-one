@@ -101,14 +101,14 @@ const tool = (id: string, icon: string, name: string, note: string) => `<button 
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
 export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
-const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'hydro', 'command', 'depot', 'spaceport', 'comms'];
+const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'depot', 'spaceport', 'comms'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = g.s.stores.cable;
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (can ? 'Ready to build' : buildProblem(g, k) || 'Needs materials') + (n ? `, ${n} online` : ''), k === seen, can); });
   setStage(seen);
   openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
     + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + costList(g, b.cost) + (g.s.roads.length ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
+    + costList(g, b.cost) + (g.s.roads.length || seen === 'rig' ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
     if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else choose(id as BuildingKind);
@@ -117,8 +117,8 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
 
 const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
-  ['Keyboard', 'WASD moves, E acts, F drives, B builds, R rotates, C opens your gear.'],
-  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, View opens your gear.'],
+  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
+  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
   ['Air', 'The ship, an oxygen plant and the rover cabin all keep you breathing. Progress saves by itself.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;

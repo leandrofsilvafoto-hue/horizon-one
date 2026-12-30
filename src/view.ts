@@ -4,16 +4,18 @@ import { BLD } from './data.ts';
 import { inside, type Game } from './game.ts';
 import { clamp, lerp, smooth, turn, type Point } from './maths.ts';
 import { el } from './page.ts';
+import { mineAt, type Mine } from './mines.ts';
 import { groundAt } from './planet.ts';
+import { lampHere, showTunnels } from './tunnels.ts';
 import type { Building } from './state.ts';
 import { HILL, focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
-import { reflections } from './surfaces.ts';
+import { reflections, seeThrough } from './surfaces.ts';
 import { levelFor, showLevel } from './far.ts';
 import { showRubble } from './rubble.ts';
 import { showTracks } from './tracks.ts';
 import { air, showAir } from './air.ts';
-import { dimOutside, light, mist, paintNebula, scene } from './world.ts';
+import { dimOutside, goBelow, light, mist, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
@@ -64,12 +66,16 @@ export function groundUnder(x: number, y: number): Point | null {
 
 const centre = new T.Vector3(0, 3, 0);
 const indoors = new T.Vector3();
+let below: Mine | null = null, zoomAbove = START.zoom;
 let dimNow = 0, roomNow: Building | null = null, zoomOut = START.zoom;
 let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = START.pitch;
 /** Coming closer also brings the camera down, towards eye level. */
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
+/** In or out of a mine: turn along with the way ahead, and be there at once. */
+export function passThrough(turned: number): void { look.yaw += turned; jumped = true; }
+let jumped = false, pitchAbove = START.pitch;
 /** Start a game with the camera already in place. */
-export function resetCamera(): void { over = null; Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
+export function resetCamera(): void { over = null; below = null; Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
 
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
@@ -105,6 +111,15 @@ export function aimGameCamera(g: Game, d: number): void {
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   // Indoors it comes close and looks down into the room, and goes back out afterwards.
   const here = over ? null : inside(g);
+  // Down in a mine it comes close behind the commander and low, and goes back out afterwards.
+  const mine = over || watching ? null : mineAt(focus);
+  if (mine !== below) {
+    if (mine && !below) { zoomAbove = look.zoom; pitchAbove = look.pitch; look.zoom = 13; look.pitch = 0.44; }
+    if (!mine && below) { look.zoom = zoomAbove; look.pitch = pitchAbove; }
+    below = mine;
+    jumped = true;
+  }
+  showTunnels(mine);
   if (here !== roomNow) {
     if (here && !roomNow) { zoomOut = look.zoom; look.zoom = min(look.zoom, g.s.inRover ? 27 : 20); }
     if (!here && roomNow) look.zoom = max(look.zoom, zoomOut);
@@ -114,14 +129,15 @@ export function aimGameCamera(g: Game, d: number): void {
   if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(over ?? focus);
   // The camera glides: it zooms, tilts and follows with a little give.
   zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));
-  pitchNow = lerp(pitchNow, here ? max(0.72, look.pitch) : wantedPitch(), min(1, d * (here ? 4 : 9)));
-  const far = watching ? 60 : here ? distanceNow = zoomNow : clearDistance(g, zoomNow);
+  pitchNow = lerp(pitchNow, here ? max(0.72, look.pitch) : below ? clamp(look.pitch, 0.3, 1.2) : wantedPitch(), min(1, d * (here ? 4 : 9)));
+  if (jumped) { zoomNow = look.zoom; pitchNow = below ? look.pitch : wantedPitch(); centre.copy(focus); jumped = false; }
+  const far = watching ? 60 : here || below ? distanceNow = zoomNow : clearDistance(g, zoomNow);
   centre.lerp(watching ? focus : indoors, watching ? 1 : min(1, d * lerp(10, 5, smooth(15, 45, zoomNow))));
   const flat = cos(pitchNow) * far;
   camera.position.set(centre.x + sin(look.yaw) * flat, centre.y + sin(pitchNow) * far, centre.z + cos(look.yaw) * flat);
   // Rise over any hill between the camera and the commander.
   let rise = 0;
-  for (let t = 2; t < flat; t += 1.5) rise = max(rise, (groundAt(centre.x + sin(look.yaw) * t, centre.z + cos(look.yaw) * t) + 0.9 - centre.y) / t * flat - sin(pitchNow) * far);
+  if (!below) for (let t = 2; t < flat; t += 1.5) rise = max(rise, (groundAt(centre.x + sin(look.yaw) * t, centre.z + cos(look.yaw) * t) + 0.9 - centre.y) / t * flat - sin(pitchNow) * far);
   riseNow = watching ? 0 : lerp(riseNow, rise, min(1, d * 6));
   camera.position.y = max(camera.position.y + riseNow, groundAt(camera.position.x, camera.position.z) + 1.2);
   // Look a little above the commander when the camera is low, to keep the horizon and sky in the picture.
@@ -132,8 +148,10 @@ export function aimGameCamera(g: Game, d: number): void {
   showRubble(centre, g.cutscene ? 40 : far, g.s.buildings, g.s.roads);
   showTracks(far);
   showLevel(scene, g.cutscene ? 0 : levelFor(far));
+  goBelow(below ? lampHere(focus) : null);
+  if (below) seeThrough.value.set(camera.position.distanceTo(focus), focus.y - 1.2);
   light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
-  showAir(centre, far, mist.day, mist.colour, 1 - dimNow, g.s.buildings);
+  showAir(centre, far, mist.day, mist.colour, below ? 0 : 1 - dimNow, g.s.buildings);
 }
 
 /** other: a scene to show in place of the planet's surface. */

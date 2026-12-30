@@ -4,6 +4,7 @@ import { crags } from './crags.ts';
 import { ZERO } from './data.ts';
 import { LOOK } from './look.ts';
 import { lerp, type Point } from './maths.ts';
+import { nearMouth } from './mines.ts';
 import { depositSpots, groundAt, roughness } from './planet.ts';
 import { pebbleShapes } from './stones.ts';
 import { cragMaterial } from './surfaces.ts';
@@ -51,7 +52,7 @@ export const vents: (Point & { size: number })[] = [];
 for (let i = 0; vents.length < 11 && i < 600; i++) {
   const a = chance(i, 5) * 2 * PI, d = 62 + chance(i, 6) ** 0.8 * 210, x = sin(a) * d, z = cos(a) * d;
   if (hypot(x - ZERO.x, z - ZERO.z) < 34 || hypot(x - 62, z - 120) < 34 || roughness(x, z, 4) > 2 || vents.some(v => hypot(v.x - x, v.z - z) < 48)) continue;
-  if (depositSpots.some(o => hypot(o.x - x, o.z - z) < 7) || crags.some(c => hypot(c.x - x, c.z - z) < c.reach + 5)) continue;
+  if (depositSpots.some(o => hypot(o.x - x, o.z - z) < 7) || crags.some(c => hypot(c.x - x, c.z - z) < c.reach + 5) || nearMouth({ x, z }, 8)) continue;
   vents.push({ x, z, size: 0.8 + chance(i, 7) * 0.7 });
 }
 const PUFFS = 14, puffs = new T.InstancedBufferGeometry();

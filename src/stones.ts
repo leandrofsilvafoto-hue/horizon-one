@@ -89,6 +89,8 @@ function plate(r: number, thick: number, roll: () => number): T.BufferGeometry {
   return sheet(places, index, 0.15);
 }
 
+const cube = (r: number): [number[], number[]] => [[-r, -r, -r, r, -r, -r, r, r, -r, -r, r, -r, -r, -r, r, r, -r, r, r, r, r, -r, r, r].map(n => n * 0.6), [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5]];
+
 export function depositShape(kind: DepositKind): T.BufferGeometry {
   const [ore, pale] = LOOK.deposit[kind], nugget = pebbleShapes()[1], roll = dice(kind.length * 977 + kind.charCodeAt(0) * 31), boulders = boulderShapes(), lumps: Lump[] = [];
   const stone = (which: number, size: number, tall: number, much: number, ...at: At) => lumps.push({ shape: put(boulders[which].clone().scale(size, size * tall, size), at), colour: ore, finish: [0.9, much, 0] });
@@ -121,6 +123,14 @@ export function depositShape(kind: DepositKind): T.BufferGeometry {
       stone(1, 0.7, 0.8, 0.7, 1.15, 0.05, 0.6, 0, 1); stone(2, 0.5, 0.8, 0.7, -1.1, 0.05, 0.75);
       break;
     }
+    case 'uranium': // short yellow-green needles crusting a dark boulder
+      stone(1, 1, 1, 0.5, 0, 0.3, 0, 0, 2.2); stone(2, 0.6, 1, 0.4, -0.95, 0.1, 0.4, 0, 1);
+      spray(9, 0.1, 0.55, 0.1, 0.13, 0.75, 1.1); spray(7, -0.75, 0.35, 0.35, 0.1, 0.5, 1.1); spray(6, 0.7, 0.2, -0.5, 0.1, 0.55, 0.9);
+      break;
+    case 'iridium': // blocks of bright, cold metal in dull rock
+      stone(3, 1.1, 0.85, 0.2, 0, 0.1, 0, 0, 1.4); stone(0, 0.7, 0.8, 0.2, 0.9, 0, -0.4, 0, 3);
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.15 + i * 0.1, k = 0.5 - i * 0.03; lumps.push({ shape: put(sheet(...cube(k), 0.1), [sin(a) * d, 0.75 - i * 0.055, cos(a) * d, roll() * 0.7, a, roll() * 0.7]), colour: i % 3 ? pale : ore, finish: [0.22, 0.9, 0.35] }); }
+      break;
     case 'lithium': // stacked leaves, like the pages of a book
       stone(0, 1.05, 1.1, 0.35, 0, 0.1, 0, 0, 0.3); stone(3, 0.65, 1, 0.35, 0.95, 0, 0.35);
       for (let b = 0; b < 4; b++) { const a = b * 1.75 + 0.4; for (let i = 0; i < 4; i++) { const p = plate(0.52 - b * 0.05, 0.035, roll); p.rotateZ(PI / 2).translate(i * 0.115, 0.35 - i * 0.05, 0); lumps.push({ shape: put(p, [sin(a) * 0.5, 0.35, cos(a) * 0.5, cos(a) * 0.35, a, -sin(a) * 0.35]), colour: i % 2 ? pale : ore, finish: [0.3, 0, 0.75] }); } }

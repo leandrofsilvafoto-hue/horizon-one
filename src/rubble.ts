@@ -1,6 +1,7 @@
 // Loose stones on the ground around the camera. They always lie in the same places, but only those close by exist.
 import * as T from 'three';
 import type { Point } from './maths.ts';
+import { isBelow, nearMouth } from './mines.ts';
 import { groundAt, noise } from './planet.ts';
 import { ROAD, roadSpots, toFoot, type Road } from './roads.ts';
 import type { Building } from './state.ts';
@@ -24,7 +25,7 @@ const helper = new T.Object3D(), last = { x: Infinity, z: Infinity, key: '' };
 
 /** at: the middle of the picture. distance: how far away the camera is. */
 export function showRubble(at: Point, distance: number, buildings: Building[], roads: Road[]): void {
-  const shown = distance < 72, key = buildings.length + ':' + roads.length;
+  const shown = distance < 72 && !isBelow(at), key = buildings.length + ':' + roads.length;
   for (const h of heaps) { h.visible = shown; h.castShadow = distance < 45; }
   if (!shown || (hypot(at.x - last.x, at.z - last.z) < 4 && key === last.key)) return;
   Object.assign(last, { x: at.x, z: at.z, key });
@@ -38,7 +39,7 @@ export function showRubble(at: Point, distance: number, buildings: Building[], r
     const many = min(8, floor(heap * 14 + chance(i, j, 0)));
     for (let k = 1; k <= many; k++) {
       const x = (i + chance(i, j, k * 5)) * CELL, z = (j + chance(i, j, k * 5 + 1)) * CELL, s = 0.05 + chance(i, j, k * 5 + 2) ** 5 * 0.36, w = (i * 7 + j * 3 + k & 0x7fffffff) % SHAPES;
-      if (count[w] >= ROOM || hypot(x, z) < 9 || paved.some(p => hypot(p.x - x, p.z - z) < ROAD.half + 0.8) || near.some(b => toFoot(b, { x, z }) < 0.4)) continue;
+      if (count[w] >= ROOM || nearMouth({ x, z }, -3) || hypot(x, z) < 9 || paved.some(p => hypot(p.x - x, p.z - z) < ROAD.half + 0.8) || near.some(b => toFoot(b, { x, z }) < 0.4)) continue;
       helper.position.set(x, groundAt(x, z) + s * 0.25, z);
       helper.rotation.set(sin(k * 9 + i) * 0.4, chance(i, j, k * 5 + 3) * 2 * PI, sin(k * 5 + j) * 0.4);
       helper.scale.setScalar(s);

@@ -121,13 +121,15 @@ export const cutMaterial = rockMaterial.clone();
 cutMaterial.onBeforeCompile = rockMaterial.onBeforeCompile;
 cutMaterial.defines = { ...cutMaterial.defines, CUT: '' };
 
+/** How strongly minerals shine by themselves. More of it down in the dark of a mine. */
+export const oreShine = { value: 1 };
 /** Bare rock: boulders, cliffs, pillars, pebbles. The scan is laid on from three sides in world size, so big and small stones have the same grain. Dust settles on top.
     With ORE it is a mineral outcrop: finish holds roughness, how much ore runs through the stone, and how much it is crystal; the vertex colour is the ore. */
 function cragLike(ore: boolean): T.MeshStandardMaterial {
   const m = new T.MeshStandardMaterial({ color: LOOK.crag, roughness: 0.92, metalness: 0, vertexColors: ore, side: ore ? T.FrontSide : T.DoubleSide }); // scanned cliffs are open at the back
   if (ore) m.defines = { ...m.defines, ORE: '' };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { crag, settled: { value: new T.Color(LOOK.ground.mid) } });
+    Object.assign(s.uniforms, { crag, oreShine, settled: { value: new T.Color(LOOK.ground.mid) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace, vUp, vOwn;
         #ifdef ORE
         attribute vec4 finish; varying vec4 vFinish;
@@ -142,7 +144,7 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
         #ifdef ORE
         vFinish = finish;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D crag; uniform vec3 settled; varying vec3 vPlace, vUp, vOwn;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D crag; uniform vec3 settled; uniform float oreShine; varying vec3 vPlace, vUp, vOwn;
         #ifdef ORE
         varying vec4 vFinish;
         #endif`)
@@ -179,11 +181,46 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
     if (ore) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // Light caught inside: a little at the rim of crystals, less in the veins, so a deposit can still be found at night.
         float edgeOn = 1. - abs(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z));`);
+        totalEmissiveRadiance += oreShine * vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z) + (oreShine - 1.) * .022 * (.3 + grain));`);
   };
   return m;
 }
 export const cragMaterial = cragLike(false), oreMaterial = cragLike(true);
+/** Rock down in the mines. The lamps there never move, so their light is worked out once and kept with the rock:
+    glow is its colour and, last, how dark the rock itself is; from is the way it comes from; seam is the mineral that shows in the wall. */
+export const tunnelMaterial = new T.MeshStandardMaterial({ color: LOOK.crag, roughness: 0.85, metalness: 0 });
+/** Rock between the camera and the commander is left out. x: metres to the commander. y: how high they stand. */
+export const seeThrough = { value: new T.Vector2() };
+tunnelMaterial.onBeforeCompile = s => {
+  Object.assign(s.uniforms, { crag, rockMap: rock, groundSlabs, seeThrough });
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 glow, seam; attribute vec3 from; attribute vec2 open; varying float vTurned; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.)).xyz; vUp = normal; vGlow = glow; vSeam = seam; vFrom = from; vTurned = abs(open.x) + abs(open.y) > .1 ? dot(open, normalize(cameraPosition.xz - vPlace.xz)) : 1.;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D crag, rockMap, groundSlabs; uniform vec2 seeThrough; varying float vTurned; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
+    .replace('#include <color_fragment>', `
+      if (vTurned < .17) discard; // the wall between you and the tunnel, seen from behind
+      if (vPlace.y > seeThrough.y + .5 && vFogDepth < seeThrough.x - 2.2) {
+        float middle = length(vViewPosition.xy * vec2(1., .8)) / (2.6 + vFogDepth * .3);
+        if (middle < .9 + .2 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;
+      }
+      vec3 way = normalize(vUp), side = pow(abs(way), vec3(5.)); side /= side.x + side.y + side.z;
+      vec3 fromX = texture2D(crag, vPlace.zy * .19).rgb, fromY = mix(texture2D(crag, vPlace.xz * .21).rgb, texture2D(groundSlabs, vPlace.xz * .16).rgb, .55), fromZ = texture2D(crag, vPlace.xy * .19).rgb;
+      float grain = dot(side, vec3(fromX.b, fromY.b, fromZ.b)), big = texture2D(crag, (vPlace.xz + vPlace.y * vec2(.7, .4)) * .043).b;
+      vec3 lean = side.x * vec3(0., fromX.g - .5, fromX.r - .5) + side.y * vec3(fromY.r - .5, 0., fromY.g - .5) + side.z * vec3(fromZ.rg - .5, 0.);
+      diffuseColor.rgb *= (.2 + 1.6 * grain) * (.5 + 1. * big) * vGlow.a;
+      // The seam runs down the wall in streaks.
+      float across = side.x > side.z ? vPlace.z : vPlace.x;
+      float streak = texture2D(rockMap, vec2(across * .23, vPlace.y * .012 + .3)).b * .6 + texture2D(rockMap, vec2(across * .9, vPlace.y * .03)).b * .4;
+      streak = smoothstep(.42, .72, streak + (grain - .5) * .35) * (1. - side.y) + side.y * .25 * smoothstep(.45, .7, grain);
+      float ore = clamp(vSeam.a * 1.3, 0., 1.) * streak;`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness - .3 * grain * big - .35 * ore, .3, 1.);')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * lean * 2.6);')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float facing = max(dot(normal, mat3(viewMatrix) * normalize(vFrom + vec3(0., 1e-4, 0.))), 0.);
+      totalEmissiveRadiance += diffuseColor.rgb * vGlow.rgb * (facing * .92 + .08) + vSeam.rgb * vSeam.a * vSeam.a * (.06 + 1.5 * streak * (.35 + grain)) * vGlow.a;`);
+};
+
 /** Everything built. The finish attribute holds metal, roughness, plating, and how strongly it shines by itself.
     Plating: 0 to 1 is how much panelling shows, 2 to 3 is the same with small panels, 4 is bare stone, below 0 is crystal. */
 export const kitMaterial = new T.MeshStandardMaterial({ vertexColors: true });

@@ -1,22 +1,24 @@
 // What a saved game contains, and how older saves are brought up to date.
+import { seams } from './underground.ts';
+import { mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
 import { BLD, CORPS, DAY, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
 export type Job = { make: MakeId; left: number; paid: boolean; again: boolean };
 /** built: 0 to 1. fed: materials given towards the next level. improving: seconds until it is reached. charge: power stored, for battery banks. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
-export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number };
+export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number; seam?: number; ore?: number };
 /** A building that was never improved is level 1. */
 export const levelOf = (b: { level?: number }): 1 | 2 | 3 => (b.level ?? 1) as 1 | 2 | 3;
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'battery', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
 export type State = {
@@ -37,6 +39,8 @@ export type State = {
   rover: RoverState | null; // the one driven last
   others?: RoverState[]; // parked elsewhere
   deposits: Record<string, number>; // only the ones that are not full
+  seams?: Record<string, number>; // units dug from the underground deposits
+  found?: number[]; // deposits and mines on the map. Older saves have none
   step: StepId;
   called: boolean; // the communications hub has reached the crew
   mealTimer: number; // seconds until the crew eats
@@ -52,7 +56,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
+  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -90,7 +94,14 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
   // Version 5: every road leads to the ship. The first bases with roads got loose pieces between their buildings, and older ones have none, so those are laid out again.
   4: old => {
     const s = { ...old, version: 5 };
-    if (!isTown(s)) replan(s, depositSpots.filter(d => (s.deposits[d.id] ?? d.full) >= 1));
+    if (!isTown(s)) replan(s, depositSpots.filter(d => (s.deposits[d.id] ?? d.full) >= 1).concat(mouthSpots as typeof depositSpots));
+    return s;
+  },
+  // Version 6 adds uranium and iridium, so every pile of goods needs a place for them.
+  5: old => {
+    const s = { ...old, version: 6 }, more = (m: any) => m && Object.assign(m, { uranium: 0, iridium: 0 });
+    [s.stores, s.pack, s.mined, s.made, s.rover?.cargo, ...(s.others ?? []).map((r: any) => r.cargo)].forEach(more);
+    for (const b of s.buildings) { more(b.fed); Object.values(b.chests ?? {}).forEach(more); }
     return s;
   },
 };
@@ -141,6 +152,8 @@ function check(s: State): void {
     for (const j of b.jobs) { need((Object.hasOwn(RECIPES, j.make) || Object.hasOwn(UPG, j.make)) && typeof j.paid === 'boolean' && typeof j.again === 'boolean'); number(j.left); }
     need([1, 2, 3].includes(b.level ?? 1));
     if (b.improving !== undefined) number(b.improving);
+    if (b.ore !== undefined) number(b.ore);
+    need(b.kind !== 'rig' || seams.some(o => o.id === b.seam));
     if (b.fed) items(b.fed);
     if (b.chests) Object.values(b.chests).forEach(items);
   }
@@ -153,5 +166,6 @@ function check(s: State): void {
   need(Object.keys(s.upgrades).every(k => Object.hasOwn(UPG, k)));
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
-  number(...Object.values(s.deposits));
+  number(...Object.values(s.deposits), ...Object.values(s.seams ?? {}));
+  if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

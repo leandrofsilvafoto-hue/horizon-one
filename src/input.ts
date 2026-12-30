@@ -10,6 +10,7 @@ export type Controls = {
   second: () => void; // drive, exit, cancel
   third: () => void; // build, rotate
   menu: () => void; // open or close the menu
+  scan: () => void; // look for deposits
   gear: () => void; // open the commander menu
   drawing: () => boolean; // one finger draws on the ground, two move the picture
   draw: (stage: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => void;
@@ -112,6 +113,7 @@ export function listen(c: Controls): void {
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(t, () => { held = false; });
   el('second').onclick = c.second;
   el('third').onclick = c.third;
+  el('scan').onclick = c.scan;
   el('menu').onclick = c.menu;
   el('commander').onclick = c.gear;
 
@@ -123,6 +125,7 @@ export function listen(c: Controls): void {
     keys.add(e.code);
     if (e.code === 'KeyE') { held = true; c.action(); }
     if (e.code === 'KeyF') c.second();
+    if (e.code === 'KeyQ') c.scan();
     if (e.code === 'KeyC') c.gear();
     if (e.code === 'KeyB' || e.code === 'KeyR') c.third();
   });
@@ -147,6 +150,7 @@ export function readController(c: Controls, d: number): void {
     if (pressed(0)) { padHeld = true; c.action(); }
     if (pressed(1) || pressed(2)) c.second();
     if (pressed(3)) c.third();
+    if (pressed(12)) c.scan();
     if (pressed(8)) c.gear();
     if (pressed(9)) c.menu();
   } else {

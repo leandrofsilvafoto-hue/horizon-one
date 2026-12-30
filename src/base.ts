@@ -12,6 +12,7 @@ import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, ph
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
+import { binShare, binSize, leftIn, rigBusy, rigProblem, rigTime, seamOf } from './underground.ts';
 import { SHIP, levelOf, type Building, type MakeId } from './state.ts';
 import { thumbs } from './thumbs.ts';
 
@@ -52,6 +53,10 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))}, day and night`, 1) + flow(g, l),
+  rig: (g, mine) => mine.map((b, i) => {
+    const seam = seamOf(b)!, name = mine.length > 1 ? `Rig ${i + 1}, ${RES[seam.kind].name.toLowerCase()}` : `${RES[seam.kind].name} in the bin`;
+    return meter(name, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Left in the ground', `${leftIn(g.s, seam)} of ${seam.full}`], ['Digs', rigProblem(g, b) || `${(60 / rigTime(b)).toFixed(0)} units a minute`]);
+  }).join('') + `<p class="hint">Walk or drive up to load ore. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
   command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
@@ -95,7 +100,7 @@ export function openBase(g: Game, seen?: Page, again = false): void {
 
 function kindPage(g: Game, kind: BuildingKind): string {
   const b = BLD[kind], mine = g.s.buildings.filter(o => o.kind === kind).sort((p, q) => distance(p, g.s) - distance(q, g.s)), crafts = makesAt(kind).length > 0, done = mine.filter(o => o.built >= 1);
-  const now: [string, string][] = b.power < 0 && done.length ? [['Power used', sum(done, o => uses(o, o.jobs.some(j => j.paid))).toFixed(1)]] : [];
+  const now: [string, string][] = (b.power < 0 || b.work) && done.length ? [['Power used', sum(done, o => uses(o, o.jobs.some(j => j.paid) || rigBusy(g, o))).toFixed(1)]] : [];
   return `<h3>${b.name}</h3><p>${b.text}</p>` + facts(...now, ['Nearest', `${round(distance(mine[0], g.s))} m away`])
     + (done.length ? PAGES[kind](g, done, gridOf(g, done[0].id)) : '')
     + mine.filter(o => crafts || o.built < 1 || whyOff(g, o)).map((o, i) => workLine(g, o, (mine.length > 1 ? `${b.name} ${i + 1}` : 'Now') + (levelOf(o) > 1 ? `, level ${levelOf(o)}` : ''))).join('')
