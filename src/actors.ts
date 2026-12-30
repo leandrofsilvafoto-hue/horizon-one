@@ -7,7 +7,7 @@ import { clamp, distance, lerp, turn } from './maths.ts';
 import { discard, makeMan, makeRover, meshes, shipModel, wreckModel, type ManMesh, type RoverMesh } from './models.ts';
 import { groundAt } from './planet.ts';
 import type { CorpId } from './data.ts';
-import { puff, scene } from './world.ts';
+import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, abs, atan2 } = Math;
 let ship: T.Group, man: ManMesh, rover: RoverMesh | null = null, crewShip: T.Group | null = null, accent = '';
@@ -46,6 +46,8 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   showMan(g, m);
   if (s.rover) showRover(g, between(before.rover, s.rover, t));
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5; else focus.copy(man.group.position).y += 2;
+  const lead = s.inRover ? rover!.group : man.group;
+  aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying);
 
   ship.position.y = groundAt(0, 0);
   const pad = findBuilding(g, 'pad');
@@ -63,7 +65,7 @@ function comeDown(o: T.Group, u: number, d: number): void {
   focus.copy(o.position).y = Math.min(o.position.y, ground + 40) + 2;
   if (!d) return;
   for (let i = 0; i < 2; i++) puff(x + near(), o.position.y + 1, z + near(), LOOK.flame[Math.random() < 0.5 ? 0 : 1], 1, 2, 3);
-  if (height < 16) puff(x, ground + 0.5, z, LOOK.buildDust, 2, 16, 3.4);
+  if (height < 16) kickDust(x, ground + 0.5, z, 2, 16, 3.4);
 }
 
 function showMan(g: Game, m: Pose): void {
@@ -95,5 +97,5 @@ function showRover(g: Game, r: Pose): void {
 export function actorDust(g: Game): void {
   const r = g.s.rover, t = g.target;
   if (g.mining && t && hasOre(t) && Math.random() < 0.35) puff(t.x, groundAt(t.x, t.z) + 1, t.z, LOOK.mineral[t.kind], 1, 4, 0.8);
-  if (g.s.inRover && r && g.speed > TUNE.roverSpeed * 0.37 && Math.random() < 0.5) puff(r.x - sin(r.heading) * 2.6, groundAt(r.x, r.z) + 0.35, r.z - cos(r.heading) * 2.6, LOOK.dust, 1, 2.4, 2);
+  if (g.s.inRover && r && g.speed > TUNE.roverSpeed * 0.37 && Math.random() < 0.5) kickDust(r.x - sin(r.heading) * 2.6, groundAt(r.x, r.z) + 0.35, r.z - cos(r.heading) * 2.6, 1, 2.4, 2);
 }

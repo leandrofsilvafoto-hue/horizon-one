@@ -4,16 +4,19 @@ import { BLD, BUILDINGS, type BuildingKind } from './data.ts';
 import type { Placing } from './game.ts';
 import { LOOK } from './look.ts';
 import { smooth } from './maths.ts';
-import { buildingModel, decalMaterial, glowMaterial, solidMaterial } from './models.ts';
+import { buildingModel, decalMaterial } from './models.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
-import { puff, scene } from './world.ts';
+import { kitMaterial } from './surfaces.ts';
+import { kickDust, scene, showPools } from './world.ts';
 
 type Batch = { meshes: T.InstancedMesh[]; room: number };
 const helper = new T.Object3D();
 let batches = new Map<BuildingKind, Batch>();
 let accent = '';
 let shown = '';
+/** The colour each building's lights throw on the ground at night. */
+const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
 
 function makeBatch(kind: BuildingKind, room: number): Batch {
   const m = buildingModel[kind](accent), meshes: T.InstancedMesh[] = [];
@@ -24,8 +27,7 @@ function makeBatch(kind: BuildingKind, room: number): Batch {
     meshes.push(mesh);
     scene.add(mesh);
   };
-  if (m.solid) add(m.solid, solidMaterial, true);
-  if (m.glow) add(m.glow, glowMaterial, false);
+  add(m.solid, kitMaterial, true);
   for (const d of m.decals) add(d.shape, decalMaterial(d), false);
   return { meshes, room };
 }
@@ -43,6 +45,7 @@ export function showBuildings(all: Building[]): void {
   const key = all.length + ':' + all.reduce((n, b) => n + b.built, 0);
   if (key === shown) return;
   shown = key;
+  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })));
   for (const kind of BUILDINGS) {
     const list = all.filter(b => b.kind === kind);
     let batch = batches.get(kind);
@@ -65,12 +68,12 @@ export function showBuildings(all: Building[]): void {
 export function buildingDust(all: Building[]): void {
   for (const b of all) if (b.built < 1 && Math.random() < 0.4) {
     const spread = BLD[b.kind].radius * 2;
-    puff(b.x + (Math.random() - 0.5) * spread, groundAt(b.x, b.z) + 0.4, b.z + (Math.random() - 0.5) * spread, LOOK.buildDust, 1, 3, 1.5);
+    kickDust(b.x + (Math.random() - 0.5) * spread, groundAt(b.x, b.z) + 0.4, b.z + (Math.random() - 0.5) * spread, 1, 3, 1.5);
   }
 }
 
 /* ---------- The outline while placing ---------- */
-const ghostMaterial = new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 });
+const ghostMaterial = new T.MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false });
 const ringMaterial = new T.MeshBasicMaterial({ transparent: true, opacity: 0.9, side: T.DoubleSide, depthTest: false });
 const ring = new T.Mesh(new T.RingGeometry(0.94, 1, 40).rotateX(-Math.PI / 2), ringMaterial);
 const ghost = new T.Group();
@@ -86,7 +89,7 @@ export function showPlacing(p: Placing | null): void {
     ghost.children.forEach(c => (c as T.Mesh).geometry.dispose());
     ghost.clear();
     const m = buildingModel[p.kind](accent);
-    for (const shape of [m.solid, m.glow]) if (shape) { shape.deleteAttribute('color'); ghost.add(new T.Mesh(shape, ghostMaterial)); }
+    ghost.add(new T.Mesh(m.solid, ghostMaterial));
   }
   const y = groundAt(p.x, p.z), colour = p.problem ? LOOK.placing.bad : LOOK.placing.ok;
   ghost.position.set(p.x, y, p.z);

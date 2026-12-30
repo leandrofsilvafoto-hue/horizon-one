@@ -6,15 +6,19 @@ import { clamp, lerp, turn } from './maths.ts';
 import { el } from './page.ts';
 import { groundAt } from './planet.ts';
 import { focus } from './actors.ts';
-import { light, scene } from './world.ts';
+import { drawPicture } from './picture.ts';
+import { reflections } from './surfaces.ts';
+import { light, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
-export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
+export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
+scene.environment = reflections(renderer);
+paintNebula(renderer);
 export const camera = new T.PerspectiveCamera(52, 1, 0.3, 1600);
 
-export const look = { yaw: PI * 0.12, pitch: 0.42, zoom: 13, draggedAt: 0 };
+export const look = { yaw: PI * 0.12, pitch: 0.24, zoom: 13, draggedAt: 0 };
 export function turnCamera(dx: number, dy: number): void {
   look.yaw -= dx;
   look.pitch = clamp(look.pitch + dy, 0.12, 1.25);
@@ -23,9 +27,9 @@ export function turnCamera(dx: number, dy: number): void {
 export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 6, 34); };
 
 const centre = new T.Vector3(0, 3, 0);
-let distanceNow = 13;
+let distanceNow = 13, riseNow = 0;
 /** Start a game with the camera already in place. */
-export function resetCamera(): void { Object.assign(look, { yaw: PI * 0.12, pitch: 0.42, zoom: 13 }); centre.copy(focus); }
+export function resetCamera(): void { Object.assign(look, { yaw: PI * 0.12, pitch: 0.24, zoom: 13 }); centre.copy(focus); }
 
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
@@ -39,10 +43,10 @@ function clearDistance(g: Game, wanted: number): number {
 }
 
 export function aimTitleCamera(): void {
-  const t = performance.now() / 1000 * 0.05 + 0.5, tall = innerWidth < innerHeight, far = tall ? 34 : 25, side = tall ? 0 : -8;
+  const t = 0.42 + sin(performance.now() / 1000 * 0.06) * 0.2, tall = innerWidth < innerHeight, far = tall ? 34 : 25, side = tall ? 0 : -8;
   camera.position.set(sin(t) * far, 6 + groundAt(sin(t) * far, cos(t) * far), cos(t) * far);
   camera.lookAt(cos(t) * side, tall ? 7 : 7.5, -sin(t) * side);
-  light(1.1 / (2 * PI) * 420, centre.set(0, 0, 0), camera.position);
+  light(0.2 / (2 * PI) * 420, centre.set(0, 0, 0), camera.position, renderer.getPixelRatio());
 }
 
 export function aimGameCamera(g: Game, d: number): void {
@@ -52,20 +56,26 @@ export function aimGameCamera(g: Game, d: number): void {
   centre.lerp(focus, watching ? 1 : min(1, d * 12));
   const flat = cos(look.pitch) * far;
   camera.position.set(centre.x + sin(look.yaw) * flat, centre.y + sin(look.pitch) * far, centre.z + cos(look.yaw) * flat);
-  camera.position.y = max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 1.2);
-  camera.lookAt(centre);
-  light(g.s.time, centre, camera.position);
+  // Rise over any hill between the camera and the commander.
+  let rise = 0;
+  for (let t = 2; t < flat; t += 1.5) rise = max(rise, (groundAt(centre.x + sin(look.yaw) * t, centre.z + cos(look.yaw) * t) + 0.9 - centre.y) / t * flat - sin(look.pitch) * far);
+  riseNow = watching ? 0 : lerp(riseNow, rise, min(1, d * 6));
+  camera.position.y = max(camera.position.y + riseNow, groundAt(camera.position.x, camera.position.z) + 1.2);
+  // Look a little above the commander, more so when the camera is low, to keep the horizon and sky in the picture.
+  camera.lookAt(centre.x, centre.y + (watching ? 0 : far * 0.16 * clamp(1.2 - look.pitch, 0, 1)), centre.z);
+  light(g.s.time, centre, camera.position, renderer.getPixelRatio());
 }
 
-export const draw = () => renderer.render(scene, camera);
+export const draw = () => drawPicture(renderer, scene, camera, QUALITY[quality].glow);
 
 /* ---------- Sharpness ---------- */
-// Start sharp. If the device cannot keep up, drop the resolution a little rather than the frame rate.
-let sharpness = 1, frames = 0, spent = 0, slowBefore = 0, settled = false;
+// Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.
+const QUALITY = [{ sharp: 1, glow: true }, { sharp: 0.85, glow: true }, { sharp: 0.85, glow: false }, { sharp: 0.7, glow: false }, { sharp: 0.6, glow: false }];
+let quality = 0, frames = 0, spent = 0, slowBefore = 0, settled = false;
 export let fps = 0;
 
 export function fitScreen(): void {
-  renderer.setPixelRatio(min(devicePixelRatio || 1, 1.75) * sharpness);
+  renderer.setPixelRatio(min(devicePixelRatio || 1, 1.75) * QUALITY[quality].sharp);
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = innerWidth < innerHeight ? 62 : 52;
@@ -81,6 +91,6 @@ export function watchFrameRate(d: number): void {
   fps = Math.round(1 / average);
   frames = spent = 0;
   if (settled) return;
-  if (slowBefore && average > slowBefore * 0.92) { sharpness /= 0.85; settled = true; fitScreen(); return; } // it did not help, so put it back
-  if (average > 1 / 54 && sharpness > 0.6) { slowBefore = average; sharpness *= 0.85; fitScreen(); } else slowBefore = 0;
+  if (slowBefore && average > slowBefore * 0.97) { quality--; settled = true; fitScreen(); return; } // it did not help, so put it back
+  if (average > 1 / 54 && quality < QUALITY.length - 1) { slowBefore = average; quality++; fitScreen(); } else slowBefore = 0;
 }

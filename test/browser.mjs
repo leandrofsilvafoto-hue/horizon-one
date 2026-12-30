@@ -1,5 +1,6 @@
 // Plays the built game in a real browser at iPad size, then cuts the connection and kills the app.
 // Run after a build: npm run build && node test/browser.mjs [folder for screenshots] [parts, such as newGame,updating]
+// Without a graphics card the full picture draws very slowly, so this runs at 0.4 sharpness. For clear screenshots: SHARP=1 node test/browser.mjs
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -26,7 +27,7 @@ async function device() {
   const errors = [], outside = [];
   async function open() {
     const context = await chromium.launchPersistentContext(profile, {
-      channel: 'chrome', viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true,
+      channel: 'chrome', viewport: { width: 1180, height: 820 }, deviceScaleFactor: +(process.env.SHARP ?? 0.4), hasTouch: true, acceptDownloads: true,
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
     const page = context.pages()[0] ?? await context.newPage();

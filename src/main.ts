@@ -15,7 +15,7 @@ import { direction, holdingAction, letGo, listen, readController, type Controls 
 import { LOOK, applyPageColours } from './look.ts';
 import { setUpOffline } from './offline.ts';
 import { el, show } from './page.ts';
-import { groundAt } from './planet.ts';
+import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { closeSheet, openBuild, openLog, openMenu, openUpgrades, sheetOpen } from './sheets.ts';
 import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from './simulation.ts';
@@ -23,7 +23,7 @@ import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
-import { aimGameCamera, aimTitleCamera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
+import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
 import { movePuffs, puff, showDeposits } from './world.ts';
 
 let game: Game | null = null;
@@ -162,7 +162,7 @@ function frame(now: number): void {
     if (running) showHud(g, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
-  movePuffs(d);
+  movePuffs(d, camera.quaternion);
   draw();
 }
 
@@ -184,6 +184,7 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   addEventListener('pagehide', leave);
   listen(controls);
+  showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
   setUpTitle(startGame, corp => { if (!game) dress(corp); });
   await showTitle();
   focus.set(0, 3, 0);

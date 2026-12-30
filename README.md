@@ -18,6 +18,8 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | --- | --- |
 | Colours, light, sky | `src/look.ts` |
 | Shapes of ships, buildings, rover | `src/models.ts` |
+| What rock, hull and crystal look like up close | `src/surfaces.ts` |
+| Glow, contrast, grain | `src/look.ts` (`picture`), drawn by `src/picture.ts` |
 | Page layout and type sizes | `src/style.css` |
 | Costs, speeds, names, descriptions | `src/data.ts` |
 | Story steps and radio lines | `src/story.ts` |

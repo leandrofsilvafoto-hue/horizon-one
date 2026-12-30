@@ -4,16 +4,20 @@ import { BLD, BUILDINGS, type BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
 import { buildingModel, discard, makeRover, meshes } from './models.ts';
 import { renderer } from './view.ts';
+import { scene as world } from './world.ts';
 
 export const thumbs = {} as Record<BuildingKind | 'rover', string>;
 
 export function drawThumbs(): void {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1.6, 0.1, 200), sun = new T.DirectionalLight('#fff', 3), accent = LOOK.accent.kestrel;
   sun.position.set(5, 9, 7);
-  scene.add(sun, new T.HemisphereLight('#fff', LOOK.thumb.ground, 2));
+  scene.add(sun, new T.HemisphereLight('#c9dcee', LOOK.thumb.ground, 1.2));
   scene.background = new T.Color(LOOK.thumb.back);
+  scene.environment = world.environment;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
   renderer.setPixelRatio(1);
-  renderer.setSize(320, 200, false);
+  renderer.setSize(640, 400, false);
   for (const kind of [...BUILDINGS, 'rover'] as const) {
     let group: T.Group;
     if (kind === 'rover') { const r = makeRover(accent); r.arm.visible = r.rack.visible = false; group = r.group; } else group = meshes(buildingModel[kind](accent));
@@ -25,4 +29,5 @@ export function drawThumbs(): void {
     thumbs[kind] = renderer.domElement.toDataURL('image/jpeg', 0.85);
     discard(group);
   }
+  renderer.toneMapping = T.NoToneMapping;
 }

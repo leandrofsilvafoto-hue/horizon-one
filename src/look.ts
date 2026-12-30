@@ -1,83 +1,92 @@
 // Every colour, light and sky setting in the game lives here.
-// To restyle the game, change this file (shapes are in models.ts, page layout in style.css).
+// To restyle the game, change this file (shapes are in models.ts, surface detail in surfaces.ts, page layout in style.css).
 import type { DepositKind } from './data.ts';
 
 export const LOOK = {
-  // Interface. These become the CSS variables --ground, --ink and so on.
+  // Interface. These become the CSS variables --panel, --text and so on.
   ui: {
-    ground: '#b9d0b8',
-    groundDark: '#a3bfa5',
-    ink: '#1b1f1e',
+    page: '#05070a',
+    panel: '#0b0f13',
+    raised: '#151b21',
+    line: '#2f3a43',
+    text: '#e8eef1',
+    muted: '#9babb5',
     action: '#ff5630',
-    actionText: '#1b0d08',
-    pale: '#eef3e8',
-    page: '#9fbaa3',
-    barFill: '#4d6b5a',
-    warnText: '#b02a0c',
-    shade: '#101514',
+    actionText: '#140603',
+    barFill: '#34566b',
+    warnText: '#ff8a6b',
+    shade: '#020305',
   },
 
   // Your own machines, by corporation.
-  accent: { kestrel: '#ff5630', vanta: '#f2b632', solace: '#3aa6b9' },
-  crewShip: '#3aa6b9',
+  accent: { kestrel: '#ff4a22', vanta: '#f2a81d', solace: '#1fa9c4' },
+  crewShip: '#1fa9c4',
 
-  mineral: { iron: '#ff5630', silica: '#f0d890', ice: '#7fd6e6', titan: '#9a8cff' } as Record<DepositKind, string>,
+  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff' } as Record<DepositKind, string>,
 
   model: {
-    hull: '#eef0e6',
-    dark: '#232827',
-    frame: '#59635f',
-    metal: '#8d9892',
-    window: '#ffd58a',
-    signal: '#ff5630',
-    statusOk: '#a8ffb8',
-    airGlow: '#a9f0ff',
-    lamp: '#fff2c8',
-    cutter: '#ffb199',
-    visor: '#20302f',
-    tyre: '#333a38',
-    drill: '#ffd24a',
-    panelA: '#2d5f73',
-    panelB: '#366f86',
-    wreck: '#6d7671',
-    wreckDark: '#4a524e',
-    ice: '#7fd6e6',
+    hull: '#7f8a92',
+    dark: '#191e23',
+    frame: '#48525b',
+    metal: '#6d7880',
+    window: '#ffc470',
+    signal: '#ff4a22',
+    statusOk: '#6dffa4',
+    airGlow: '#7de9ff',
+    lamp: '#fff0cf',
+    cutter: '#ff8a5c',
+    visor: '#c98a3a',
+    suit: '#2b3239',
+    tyre: '#121518',
+    drill: '#d7a23a',
+    solarCell: '#10233f',
+    wreck: '#4d5357',
+    wreckDark: '#23282b',
+    ice: '#5fc3dc',
+    paint: '#eef3f5',
   },
 
-  ground: { low: '#86a68f', mid: '#a5c0a6', high: '#c9d8c0', cliff: '#39433f' },
-  rock: ['#46514c', '#39433f'],
+  ground: { low: '#1c2127', mid: '#32383f', high: '#5a626a', cliff: '#121519' },
+  rock: '#292e34',
+  // [stone, stone, crystal, bright crystal]
   deposit: {
-    iron: ['#2f3835', '#3c4743', '#ff5630', '#ff7a4d'],
-    silica: ['#f7e9b8', '#f0d890', '#fff6d6', '#e8cc7a'],
-    ice: ['#c9f1f7', '#7fd6e6', '#a9e8f2', '#e6fbff'],
-    titan: ['#2a2c3a', '#34364a', '#9a8cff', '#b9afff'],
+    iron: ['#1d1b1c', '#2b2322', '#c43a17', '#ff6a3d'],
+    silica: ['#2a2826', '#3d372c', '#b07a1e', '#ffc85c'],
+    ice: ['#2b444f', '#2f6679', '#2f9fc0', '#8fe6ff'],
+    titan: ['#1b1b28', '#2a2842', '#6a56e0', '#a493ff'],
   },
-  dust: '#d5e0cb',
-  buildDust: '#eef3e8',
+  dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],
 
-  // Sky colours are [top, horizon]. Fog takes the horizon colour.
-  sky: { day: ['#7fb3ac', '#cfdcc6'], dusk: ['#5d6f78', '#ff9a73'], night: ['#0b1318', '#1f3236'] },
-  fog: { near: 90, far: 430 },
-  stars: '#ffffff',
-  giant: { night: '#d9532f', day: '#f2a583', ring: '#ffd9c2', opacityNight: 1, opacityDay: 0.75, ringNight: 0.6, ringDay: 0.45 },
+  // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
+  sky: { day: ['#060b12', '#3f5364'], dusk: ['#070a12', '#6b4338'], night: ['#020306', '#0f1a26'] },
+  fogShade: 0.6, // distant ground is darker than the sky behind it, so ridges stand out
+  fog: { near: 60, far: 560 },
+  nebula: { cool: '#2a5d86', warm: '#8a3f3a', strengthNight: 1, strengthDay: 0.45 },
+  giant: { light: '#b4c3cd', dark: '#2c4254', storm: '#e6cfae', rim: '#8fd0f5', ring: '#b9bfc4' },
 
   light: {
-    sunDay: '#fff1d8',
-    sunDusk: '#ff8a5c',
-    moon: '#8fb6c9',
-    sunStrength: [0.55, 3.1], // night, day
-    skyFill: '#f2fbf0',
-    groundFill: '#6d8574',
-    fillStrength: [0.75, 1.7], // night, day
-    lamp: '#fff0cc',
-    lampStrength: 16,
+    sunDay: '#fff3e2',
+    sunDusk: '#ff8f5e',
+    moon: '#7fa9d6',
+    sunStrength: [1.1, 4.6], // night, day
+    skyFill: '#9fb9d0',
+    groundFill: '#2b2622',
+    fillStrength: [0.8, 1.0], // night, day
+    reflections: [0.35, 0.75], // night, day
+    lamp: '#ffe2b8',
+    lampStrength: 9,
+    torch: '#e9f2ff',
+    torchStrength: [260, 0], // night, day
+    pool: '#ffb765',
     shadowMap: 2048,
   },
+  // The finished picture. glow: how much lights bleed into the dark. grain also hides banding in the dark sky.
+  picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.022 },
 
-  placing: { ok: '#eef3e8', bad: '#ff5630' },
-  radar: { back: '#1b1f1eee', ring: '#b9d0b855', building: '#b9d0b8', home: '#ffffff' },
-  thumb: { back: '#a3bfa5', ground: '#7a9482' },
+  placing: { ok: '#bfe9ff', bad: '#ff5630' },
+  radar: { back: '#0b0f13e8', ring: '#3a4853', building: '#9babb5', home: '#ffffff' },
+  thumb: { back: '#1a2128', ground: '#20262c' },
 };
 
 /** Copy the interface colours into the page, so style.css never names a colour. */

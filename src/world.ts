@@ -4,10 +4,11 @@ import { DAY, MINERALS, type DepositKind } from './data.ts';
 import { hasOre, type Deposit } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
-import { depositShape, rockShape, solidMaterial } from './models.ts';
+import { depositShape, rockShape } from './models.ts';
 import { CELL, CELLS, SIZE, depositSpots, exactHeight, groundAt, heights, noise, rocks, stars as starSpots } from './planet.ts';
+import { kitMaterial, rockMaterial, softSpot } from './surfaces.ts';
 
-const { sin, cos, max, abs, hypot, PI } = Math;
+const { sin, cos, abs, hypot, PI } = Math;
 export const scene = new T.Scene();
 const fog = new T.Fog('#000', LOOK.fog.near, LOOK.fog.far);
 scene.fog = fog;
@@ -29,21 +30,23 @@ const helper = new T.Object3D();
   g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  const ground = new T.Mesh(g, solidMaterial);
+  const ground = new T.Mesh(g, rockMaterial);
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const field = new T.InstancedMesh(rockShape(), solidMaterial, rocks.length);
-  field.castShadow = field.receiveShadow = true;
-  field.frustumCulled = false;
-  rocks.forEach((r, i) => {
-    helper.position.set(r.x, groundAt(r.x, r.z) + r.size * 0.2, r.z);
-    helper.rotation.set(r.rx, r.ry, r.rz);
-    helper.scale.set(r.size, r.size * r.flat, r.size);
-    helper.updateMatrix();
-    field.setMatrixAt(i, helper.matrix);
-  });
-  scene.add(field);
+  for (const big of [true, false]) {
+    const some = rocks.filter(r => r.size > 0.9 === big), field = new T.InstancedMesh(rockShape(big), rockMaterial, some.length);
+    field.castShadow = field.receiveShadow = true;
+    field.frustumCulled = false;
+    some.forEach((r, i) => {
+      helper.position.set(r.x, groundAt(r.x, r.z) + r.size * 0.2, r.z);
+      helper.rotation.set(r.rx, r.ry, r.rz);
+      helper.scale.set(r.size, r.size * r.flat, r.size);
+      helper.updateMatrix();
+      field.setMatrixAt(i, helper.matrix);
+    });
+    scene.add(field);
+  }
 }
 
 /* ---------- Deposits ---------- */
@@ -51,7 +54,7 @@ const depositMeshes = {} as Record<DepositKind, T.InstancedMesh>;
 const depositSlot: number[] = [];
 const depositShown: number[] = [];
 for (const kind of MINERALS) {
-  const mine = depositSpots.filter(d => d.kind === kind), mesh = new T.InstancedMesh(depositShape(kind), solidMaterial, mine.length);
+  const mine = depositSpots.filter(d => d.kind === kind), mesh = new T.InstancedMesh(depositShape(kind), kitMaterial, mine.length);
   mine.forEach((d, i) => { depositSlot[d.id] = i; });
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -73,60 +76,194 @@ export function showDeposits(deposits: Deposit[]): void {
 }
 
 /* ---------- Dust and sparks ---------- */
-const PUFFS = 160;
-const puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
-const puffMesh = new T.InstancedMesh(new T.OctahedronGeometry(0.16), new T.MeshBasicMaterial(), PUFFS);
-puffMesh.frustumCulled = false;
-const puffColour = new T.Color('#fff');
-for (let i = 0; i < PUFFS; i++) puffMesh.setColorAt(i, puffColour);
-scene.add(puffMesh);
-let nextPuff = 0;
-export function puff(x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void {
-  for (let i = 0; i < count; i++) {
-    nextPuff = (nextPuff + 1) % PUFFS;
-    Object.assign(puffs[nextPuff], { x, y, z, vx: (Math.random() - 0.5) * spread, vy: Math.random() * spread * 0.8, vz: (Math.random() - 0.5) * spread, life: 1, size: size * (0.6 + Math.random()) });
-    puffMesh.setColorAt(nextPuff, puffColour.set(colour));
-  }
-  puffMesh.instanceColor!.needsUpdate = true;
+type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number };
+/** A pool of soft specks that always face the camera. */
+function specks(room: number, material: T.MeshBasicMaterial, size: number, fall: number, grow: number) {
+  const list: Puff[] = Array.from({ length: room }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(size, size), material, room), tint = new T.Color('#fff');
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  for (let i = 0; i < room; i++) mesh.setColorAt(i, tint);
+  scene.add(mesh);
+  let next = 0;
+  return {
+    add(x: number, y: number, z: number, colour: string, power: number, count: number, spread: number, scale: number): void {
+      for (let i = 0; i < count; i++) {
+        next = (next + 1) % room;
+        Object.assign(list[next], { x, y, z, vx: (Math.random() - 0.5) * spread, vy: Math.random() * spread * 0.8, vz: (Math.random() - 0.5) * spread, life: 1, size: scale * (0.6 + Math.random()) });
+        mesh.setColorAt(next, tint.set(colour).multiplyScalar(power));
+      }
+      mesh.instanceColor!.needsUpdate = true;
+    },
+    move(d: number, facing: T.Quaternion): void {
+      list.forEach((p, i) => {
+        if (p.life > 0) { p.life -= d * 1.1; p.vy -= d * fall; p.x += p.vx * d; p.y += p.vy * d; p.z += p.vz * d; }
+        helper.position.set(p.x, p.y, p.z);
+        helper.quaternion.copy(facing);
+        helper.scale.setScalar(p.life > 0 ? p.size * (grow ? sin(p.life * PI) * (1 + grow * (1 - p.life)) : p.life) : 0);
+        helper.updateMatrix();
+        mesh.setMatrixAt(i, helper.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
-export function movePuffs(d: number): void {
-  puffs.forEach((p, i) => {
-    if (p.life > 0) { p.life -= d * 1.1; p.vy -= d * 3; p.x += p.vx * d; p.y += p.vy * d; p.z += p.vz * d; }
-    helper.position.set(p.x, p.y, p.z);
-    helper.rotation.set(i, p.life * 5, 0);
-    helper.scale.setScalar(max(0.0001, p.life * p.size));
-    helper.updateMatrix();
-    puffMesh.setMatrixAt(i, helper.matrix);
-  });
-  puffMesh.instanceMatrix.needsUpdate = true;
+const dustMaterial = new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.3, depthWrite: false });
+const sparks = specks(140, new T.MeshBasicMaterial({ map: softSpot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), 0.42, 3, 0);
+const dust = specks(90, dustMaterial, 0.9, 0.6, 1.6);
+/** Glowing sparks. */
+export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
+export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size);
+export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); }
+
+/* ---------- Pools of light on the ground ---------- */
+export type Pool = { x: number; z: number; radius: number; colour: string };
+const poolMaterial = new T.MeshBasicMaterial({ map: softSpot, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const poolMesh = new T.Mesh(new T.BufferGeometry(), poolMaterial);
+poolMesh.renderOrder = 1;
+poolMesh.frustumCulled = false;
+scene.add(poolMesh);
+/** Lay soft light around each lit thing. Cheap: no real lamps, only a sheet that follows the ground. */
+export function showPools(pools: Pool[]): void {
+  const N = 14, places: number[] = [], uvs: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color();
+  for (const p of [{ x: 0, z: 0, radius: 11, colour: LOOK.light.pool }, ...pools]) {
+    const first = places.length / 3;
+    c.set(p.colour);
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const u = i / N, v = j / N, x = p.x + (u * 2 - 1) * p.radius, z = p.z + (v * 2 - 1) * p.radius, q = first + j * (N + 1) + i;
+      places.push(x, groundAt(x, z) + 0.06, z);
+      uvs.push(u, v);
+      colours.push(c.r, c.g, c.b);
+      if (i < N && j < N) index.push(q, q + N + 1, q + 1, q + N + 1, q + N + 2, q + 1);
+    }
+  }
+  poolMesh.geometry.dispose();
+  const g = poolMesh.geometry = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
+  g.setIndex(index);
 }
 
-/* ---------- Sky and light ---------- */
+/* ---------- Lights ---------- */
 const L = LOOK.light;
-const fill = new T.HemisphereLight(L.skyFill, L.groundFill, 2), sun = new T.DirectionalLight(L.sunDay, 3), lamp = new T.PointLight(L.lamp, 0, 26, 1.3);
+const fill = new T.HemisphereLight(L.skyFill, L.groundFill, 1), sun = new T.DirectionalLight(L.sunDay, 3), lamp = new T.PointLight(L.lamp, 0, 24, 1.4);
+const torch = new T.SpotLight(L.torch, 0, 70, 0.5, 0.75, 1.5);
 sun.castShadow = true;
+sun.shadow.autoUpdate = false;
+let oddFrame = false;
 sun.shadow.mapSize.set(L.shadowMap, L.shadowMap);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 320 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
-scene.add(fill, sun, sun.target, lamp);
+scene.add(fill, sun, sun.target, lamp, torch, torch.target);
+let torchOn = false, torchPower = 1;
+/** Point the helmet lamp, or the rover's headlights. */
+export function aimTorch(at: T.Vector3, heading: number, rover: boolean, on: boolean): void {
+  const x = sin(heading), z = cos(heading), ahead = rover ? 3.3 : 0.4, reach = rover ? 26 : 13;
+  torchOn = on;
+  torch.angle = rover ? 0.62 : 0.5;
+  torchPower = rover ? 3.5 : 1;
+  torch.position.set(at.x + x * ahead, at.y + (rover ? 3.2 : 2.2), at.z + z * ahead);
+  torch.target.position.set(at.x + x * reach, groundAt(at.x + x * reach, at.z + z * reach) + 0.3, at.z + z * reach);
+}
 
-const top = { value: new T.Color() }, horizon = { value: new T.Color() };
-const dome = new T.Mesh(new T.SphereGeometry(1200, 24, 16), new T.ShaderMaterial({
-  side: T.BackSide, depthWrite: false, fog: false, uniforms: { top, horizon },
-  vertexShader: 'varying vec3 p; void main() { p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: 'uniform vec3 top, horizon; varying vec3 p; void main() { gl_FragColor = vec4(mix(horizon, top, smoothstep(0., .55, p.y)), 1.);\n#include <colorspace_fragment>\n}',
+/* ---------- Sky ---------- */
+const NOISE = `
+  float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float soft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  float cloud(vec3 p) { float v = 0., a = .5; for (int i = 0; i < 6; i++) { v += a * soft(p); p = p * 2.03 + 7.1; a *= .5; } return v; }`;
+const DIRECTION = 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+const colour = (c: string) => ({ value: new T.Color(c) });
+
+/** The band of gas and faint stars. Too slow to work out every frame, so it is drawn once onto a cube. */
+const nebula = new T.WebGLCubeRenderTarget(1024, { type: T.HalfFloatType });
+export function paintNebula(renderer: T.WebGLRenderer): void {
+  const room = new T.Scene(), ball = new T.Mesh(new T.SphereGeometry(10, 32, 24), new T.ShaderMaterial({
+    side: T.BackSide, uniforms: { cool: colour(LOOK.nebula.cool), warm: colour(LOOK.nebula.warm) }, vertexShader: DIRECTION,
+    fragmentShader: `uniform vec3 cool, warm; varying vec3 p;\n${NOISE}
+      void main() {
+        vec3 d = normalize(p);
+        float across = dot(d, normalize(vec3(.42, .62, .66))) + (cloud(d * 2.2) - .5) * .5;
+        float band = exp(-across * across * 11.);
+        float gas = cloud(d * 3.4 + cloud(d * 5. + 3.) * 1.4), lanes = smoothstep(.42, .68, cloud(d * 6.5 + 11.));
+        vec3 c = mix(cool, warm, smoothstep(.38, .62, cloud(d * 1.9 + 20.))) * band * pow(gas, 2.2) * 2.6 * (1. - lanes * .85);
+        c += vec3(.75, .85, 1.) * pow(hash(floor(d * 600.)), 160.) * (.05 + band) * .35;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  }));
+  room.add(ball);
+  new T.CubeCamera(0.1, 20, nebula).update(renderer, room);
+}
+
+const top = { value: new T.Color() }, horizon = { value: new T.Color() }, sunAt = { value: new T.Vector3() }, sunColour = { value: new T.Color() }, gas = { value: 1 }, haze = { value: 1 };
+const dome = new T.Mesh(new T.SphereGeometry(1200, 32, 20), new T.ShaderMaterial({
+  side: T.BackSide, depthWrite: false, fog: false, uniforms: { top, horizon, sunAt, sunColour, gas, nebula: { value: nebula.texture } }, vertexShader: DIRECTION,
+  fragmentShader: `uniform vec3 top, horizon, sunAt, sunColour; uniform float gas; uniform samplerCube nebula; varying vec3 p;
+    void main() {
+      vec3 d = normalize(p);
+      float up = max(d.y, 0.), near = max(dot(d, sunAt), 0.);
+      vec3 c = mix(horizon, top, 1. - exp(-up * 5.5));
+      c += textureCube(nebula, vec3(-d.x, d.y, d.z)).rgb * gas * smoothstep(.02, .3, d.y);
+      c += sunColour * (smoothstep(.99955, .9998, near) * 14. + pow(near, 700.) * .9 + pow(near, 24.) * .09);
+      gl_FragColor = vec4(c, 1.);
+    }`,
 }));
 dome.renderOrder = -3;
-const starShape = new T.BufferGeometry();
+
+const starShape = new T.BufferGeometry(), starSizes = starSpots.filter((_, i) => i % 3 === 0).map((_, i) => 0.3 + ((i * 0.618) % 1) ** 9 * 2.6);
 starShape.setAttribute('position', new T.Float32BufferAttribute(starSpots.map(v => v * 1100), 3));
-const starMaterial = new T.PointsMaterial({ color: LOOK.stars, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-const starField = new T.Points(starShape, starMaterial);
+starShape.setAttribute('size', new T.Float32BufferAttribute(starSizes, 1));
+const starLight = { value: 1 }, starScale = { value: 1 };
+const starField = new T.Points(starShape, new T.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { starLight, starScale },
+  vertexShader: 'attribute float size; uniform float starScale; varying float power; varying vec3 tint; void main() { power = size; tint = mix(vec3(.65, .8, 1.), vec3(1., .82, .62), fract(position.x * 7.3)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = (1.6 + size * 1.5) * starScale; }',
+  fragmentShader: 'uniform float starLight; varying float power; varying vec3 tint; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(tint * power * starLight * pow(max(1. - r, 0.), 1.6) * 1.8, 1.); }',
+}));
 starField.renderOrder = -2;
-const giantMaterial = new T.MeshBasicMaterial({ fog: false, transparent: true }), ringMaterial = new T.MeshBasicMaterial({ color: LOOK.giant.ring, fog: false, transparent: true, side: T.DoubleSide });
-const giant = new T.Mesh(new T.SphereGeometry(120, 40, 28), giantMaterial), ring = new T.Mesh(new T.RingGeometry(160, 215, 72), ringMaterial);
-ring.rotation.set(1.25, 0.35, 0);
-giant.position.set(-520, 330, -820);
+
+/* The giant that hangs over the horizon, lit from one side, and its rings. */
+const G = LOOK.giant, GIANT = 235, giantLight = new T.Vector3(0.86, 0.32, 0.12).normalize(), tilt = new T.Euler(0.28, 0.2, -0.36);
+const lightOnGiant = { value: giantLight.clone().applyQuaternion(new T.Quaternion().setFromEuler(tilt).invert()) };
+const giant = new T.Mesh(new T.SphereGeometry(GIANT, 72, 48), new T.ShaderMaterial({
+  uniforms: { light: lightOnGiant, pale: colour(G.light), deep: colour(G.dark), storm: colour(G.storm), rim: colour(G.rim), horizon, haze, at: { value: new T.Vector3() } }, transparent: true,
+  vertexShader: 'varying vec3 n, away, see; uniform vec3 at; void main() { n = normalize(position); vec4 w = modelMatrix * vec4(position, 1.); away = normalize(w.xyz - cameraPosition); see = normalize((inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - position); gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform vec3 light, pale, deep, storm, rim, horizon; uniform float haze; varying vec3 n, away, see;\n${NOISE.replace('i < 6', 'i < 4')}
+    void main() {
+      vec3 d = normalize(n);
+      float stir = cloud(d * vec3(3., 9., 3.)) - .5, lat = d.y + stir * .09;
+      float bands = soft(vec3(lat * 13., 3., 1.)) * .65 + soft(vec3(lat * 34. + stir * 2., 9., 4.)) * .35;
+      vec3 c = mix(deep, pale, smoothstep(.22, .75, bands));
+      c = mix(c, storm, smoothstep(.62, .85, soft(vec3(lat * 21., 1., 8.)) + stir * .3) * .5);
+      float sun = dot(d, light), edge = 1. - max(dot(d, normalize(see)), 0.);
+      // The rings lay a thin shadow across the clouds.
+      float ringAt = length((d - light * (d.y / light.y)).xz);
+      float shade = 1. - .55 * smoothstep(1.32, 1.38, ringAt) * (1. - smoothstep(1.8, 1.9, ringAt)) * step(d.y * light.y, 0.);
+      c *= smoothstep(-.06, .55, sun) * 1.15 * shade * (1. - .35 * edge);
+      c += rim * pow(edge, 3.5) * smoothstep(-.25, .5, sun) * 1.3;
+      float low = exp(-max(away.y, 0.) * 11.) * haze;
+      gl_FragColor = vec4(mix(c, horizon, clamp(low, 0., 1.)), 1.);
+    }`,
+}));
+const ring = new T.Mesh(new T.RingGeometry(GIANT * 1.34, GIANT * 2.1, 128, 1).rotateX(-PI / 2), new T.ShaderMaterial({
+  uniforms: { light: lightOnGiant, tint: colour(G.ring), haze }, transparent: true, depthWrite: false, side: T.DoubleSide,
+  vertexShader: 'varying vec3 q, away; void main() { q = position; vec4 w = modelMatrix * vec4(position, 1.); away = normalize(w.xyz - cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform vec3 light, tint; uniform float haze; varying vec3 q, away;\n${NOISE}
+    void main() {
+      float r = length(q) / ${GIANT}., v = soft(vec3(r * 46., 1., 1.)) * .6 + soft(vec3(r * 150., 5., 1.)) * .4;
+      float a = (.25 + .75 * v) * smoothstep(1.34, 1.4, r) * (1. - smoothstep(2.02, 2.1, r)) * (1. - .85 * smoothstep(1.735, 1.75, r) * (1. - smoothstep(1.785, 1.8, r)));
+      // The giant's own shadow falls across the far side.
+      float along = dot(q, light); vec3 off = q - light * along;
+      float lit = along > 0. ? 1. : smoothstep(.97, 1.03, length(off) / ${GIANT}.);
+      gl_FragColor = vec4(tint * (.03 + .8 * lit), a * .75 * (1. - clamp(exp(-max(away.y, 0.) * 11.) * haze, 0., 1.)));
+    }`,
+}));
+giant.rotation.copy(tilt);
+giant.position.set(-470, 300, -830);
+giant.renderOrder = -1;
+ring.renderOrder = -1;
 giant.add(ring);
 const heaven = new T.Group();
 heaven.add(dome, starField, giant);
@@ -136,22 +273,30 @@ const mixed = new T.Color(), other = new T.Color();
 const skyColour = (i: 0 | 1, day: number, dusk: number) => mixed.set(LOOK.sky.night[i]).lerp(other.set(LOOK.sky.day[i]), day).lerp(other.set(LOOK.sky.dusk[i]), dusk);
 
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
-export function light(time: number, centre: T.Vector3, camera: T.Vector3): void {
-  const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04)), G = LOOK.giant;
+export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number): void {
+  const angle = time / DAY * 2 * PI, h = sin(angle), day = smooth(-0.08, 0.35, h), dusk = smooth(0.42, 0.05, abs(h - 0.04));
   top.value.copy(skyColour(0, day, dusk * 0.6));
-  horizon.value.copy(skyColour(1, day, dusk * 0.75));
-  fog.color.copy(horizon.value);
-  starMaterial.opacity = 1 - day;
-  giantMaterial.color.set(G.night).lerp(other.set(G.day), day);
-  giantMaterial.opacity = lerp(G.opacityNight, G.opacityDay, day);
-  ringMaterial.opacity = lerp(G.ringNight, G.ringDay, day);
+  horizon.value.copy(skyColour(1, day, dusk * 0.7));
+  fog.color.copy(horizon.value).multiplyScalar(LOOK.fogShade);
+  gas.value = lerp(LOOK.nebula.strengthNight, LOOK.nebula.strengthDay, day);
+  starLight.value = lerp(1, 0.4, day);
+  starScale.value = sharpness;
+  haze.value = lerp(0.9, 1, day);
   const night = h < 0, a = night ? 0.9 : clamp(angle % (2 * PI), 0.28, PI - 0.28);
   sun.position.set(centre.x + cos(a) * 120, centre.y + sin(a) * 110 + 18, centre.z + 55);
   sun.target.position.copy(centre);
   sun.intensity = lerp(L.sunStrength[0], L.sunStrength[1], day);
   sun.color.set(night ? L.moon : L.sunDay).lerp(other.set(L.sunDusk), dusk * 0.6);
+  // The sun itself sinks to the horizon even though its shadows stop getting longer.
+  sunAt.value.set(cos(angle) * 120, h * 110 + 4, 55).normalize();
+  sunColour.value.set(L.sunDay).lerp(other.set(L.sunDusk), dusk).multiplyScalar(smooth(-0.12, 0.02, h));
   fill.intensity = lerp(L.fillStrength[0], L.fillStrength[1], day);
+  scene.environmentIntensity = lerp(L.reflections[0], L.reflections[1], day);
   lamp.intensity = (1 - day) * L.lampStrength;
   lamp.position.set(centre.x, centre.y + 4, centre.z);
+  torch.intensity = torchOn ? lerp(L.torchStrength[0], L.torchStrength[1], day) * torchPower : 0;
+  poolMaterial.opacity = lerp(0.2, 0.02, day);
+  dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   heaven.position.copy(camera);
+  sun.shadow.needsUpdate = oddFrame = !oddFrame; // redrawing shadows every second frame halves their cost and cannot be seen
 }
