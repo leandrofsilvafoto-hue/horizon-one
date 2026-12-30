@@ -133,6 +133,8 @@ const controls: Controls = {
     build(g);
   }),
   gear: act(g => { letGo(); openCommander(g); }),
+  drawing: () => false,
+  draw: () => {},
   menu: () => {
     if (sheetOpen()) closeSheet();
     else if (game?.placing) act(pressSecond)();
