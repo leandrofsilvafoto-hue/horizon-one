@@ -9,7 +9,7 @@ import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, pl
 import { SHIP, newBuilding, stock, type Building, type MakeId } from './state.ts';
 import {
   LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, findBuilding, hasOre, landingSite,
-  me, pay, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
+  me, pay, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
@@ -165,12 +165,16 @@ function lookAround(g: Game): void {
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) { if (!s.upgrades.arm) g.target = null; return; }
-  let closest = 3.2;
-  for (const b of s.buildings) if (b.built >= 1 && distance(b, p) < radiusOf(b) + 3.2) {
-    // Some buildings have a place to stand at. The others you just walk up to.
-    const station = stationAt(b, p), m = distance(b, p) - radiusOf(b);
-    if (station) { closest = -Infinity; g.use = { kind: b.kind, building: b.id, station: station.id }; }
-    else if (!PLANS[b.kind] && makesAt(b.kind).length && m < closest) { closest = m; g.use = { kind: b.kind, building: b.id }; }
+  // Every finished building can be opened. Where you make things comes first; the others give way to a deposit that is closer.
+  let closest = Infinity;
+  for (const b of s.buildings) {
+    const m = distance(b, p) - radiusOf(b);
+    if (b.built < 1 || m > 3.2) continue;
+    // Some buildings have places to stand at, most of them inside. The others you just walk up to.
+    const station = stationAt(b, p), makes = makesAt(b.kind).length > 0, order = station ? -1000 : makes ? m - 100 : m;
+    if (order > closest || (!station && (PLANS[b.kind]?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
+    closest = order;
+    g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (s.rover && distance(s.rover, p) < 6) g.canBoard = true;
@@ -181,8 +185,8 @@ function mine(g: Game, d: number): void {
   g.mining = g.input.mine && !g.placing && !g.cabling && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) s.heading = turn(s.heading, atan2(t.x - s.x, t.z - s.z), min(1, d * 9));
-  g.mineTimer += d * CORPS[s.corp].mining;
-  if (g.mineTimer < (s.inRover ? TUNE.mineTime.rover : s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand)) return;
+  g.mineTimer += d;
+  if (g.mineTimer < unitTime(g)) return;
   g.mineTimer = 0;
   t.amount--;
   bag(g)[t.kind]++;

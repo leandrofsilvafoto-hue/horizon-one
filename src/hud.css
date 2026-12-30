@@ -23,7 +23,7 @@
 
 /* Top middle: what the base has */
 #stores { position: absolute; left: 50%; top: env(safe-area-inset-top); transform: translateX(-50%); display: flex; padding: 5px 6px 8px; }
-#stores div { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 8px; min-width: 96px; padding: 3px 10px; }
+#stores div { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; min-width: 82px; padding: 3px 8px; }
 #stores div + div { border-left: 1px solid var(--hair); }
 #stores i { width: 7px; height: 7px; background: var(--mineral); transform: rotate(45deg); }
 #stores b { font: 500 19px/1.1 var(--mono); }
@@ -110,6 +110,8 @@
 #callout > div { position: absolute; left: 41px; bottom: 52px; width: max-content; padding: 0 16px 7px 10px; border-bottom: 1px solid var(--text); transform: translateY(1px); background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 62%, transparent), transparent); }
 #callout b { display: block; font: 400 13px/1.5 var(--display); }
 #callout span { font-size: 13px; line-height: 1.35; color: color-mix(in srgb, var(--text) 85%, transparent); }
+#callout u { display: none; height: 6px; width: 190px; margin: 6px 0 3px; background: linear-gradient(var(--action), var(--action)) no-repeat; background-color: var(--hair); }
+#callout.busy u { display: block; }
 #callout.bad span { color: var(--warn-text); }
 
 /* Voices and short messages */

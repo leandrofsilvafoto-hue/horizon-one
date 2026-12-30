@@ -112,6 +112,10 @@ export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g))
 /** A room with power has air in it. */
 const airInside = (g: Game): boolean => { const b = inside(g); return !!b && isPowered(g, b); };
 export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || airInside(g) || powered(g, 'oxygen', 45) || powered(g, 'habitat', 10);
+/** Seconds of digging for one unit, with the tools in hand. */
+export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining;
+/** Units still to dig here before the deposit is empty or the cargo is full. */
+export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);
 export const canCharge = (g: Game) => {
   const r = g.s.rover;

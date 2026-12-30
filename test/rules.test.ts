@@ -197,3 +197,17 @@ test('nothing asks for goods that nobody makes', () => {
   for (const b of BUILDINGS) assert.ok(BLD[b].time > 0);
   for (const r of Object.values(RECIPES)) assert.ok(r.time > 0 && BLD[r.at]);
 });
+
+test('every building opens, but one gives way to a closer deposit', () => {
+  const d = depositSpots.find(d => d.kind === 'iron')!, base = { ...newState('helix'), savedAt: 1, z: d.z, nextId: 2 };
+  const solar = (x: number) => newBuilding(1, 'solar', x, d.z, 0, 1);
+  const near = makeGame({ ...base, x: d.x - 1.8, buildings: [solar(d.x - 7.8)] }); // 2.6 m from the array, beside the rock
+  tick(near);
+  assert.equal(near.use, null);
+  assert.equal(near.target?.id, d.id);
+  const by = makeGame({ ...base, x: d.x - 3.6, buildings: [solar(d.x - 7.2)] }); // right at the array
+  tick(by);
+  assert.equal(by.use?.kind, 'solar');
+  pressAction(by);
+  assert.ok(by.events.some(e => e.type === 'open' && e.at === 'solar'));
+});

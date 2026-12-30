@@ -54,5 +54,5 @@ export function viewRoom(here: Building | null, camera: T.Vector3): void {
   if (!here) return;
   const plan = PLANS[here.kind]!, mid = fromPlan(here, { x: lerp(x0, x1, 0.5), z: lerp(z0, z1, 0.5) });
   // Hung well above the missing roof, so nothing tall right under it burns out.
-  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + 7, mid.z), 150, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
+  filmLamp(lampAt.set(mid.x, groundAt(here.x, here.z) + plan.floor + 7, mid.z), here.kind === 'depot' ? 55 : 105, ROOM_LIGHT[here.kind] ?? '#ffe6c8');
 }
