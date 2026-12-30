@@ -1,12 +1,13 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
 import { BLD, ITEMS, MINERALS, RECIPES, UPG, ZERO, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
-import { begin, blocked, finishLog, pressAction, pressSecond, rotatePlacing, startCable, startPlacing, tick } from '../src/simulation.ts';
+import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, gridOf, isPowered, placeOf } from '../src/power.ts';
 import { feedAll, upgradeOf } from '../src/levels.ts';
 import { levelOf, readSave, type MakeId } from '../src/state.ts';
 import { PLANS, fromPlan } from '../src/plans.ts';
+import { roadSpots, siteAt } from '../src/roads.ts';
 import type { Building } from '../src/state.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
@@ -145,19 +146,16 @@ export class Bot {
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
     this.gather(BLD[kind].cost);
     this.goHome();
+    const spot = this.findSite(kind);
+    if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error('Could not walk to the place for ' + kind);
     startPlacing(g, kind);
-    rotatePlacing(g);
-    // Walk an outward spiral around the lander until the spot is free.
-    const why: Record<string, number> = {};
-    let last = { x: 0, z: 0 }, aside = 0;
     for (let i = 0; g.placing; i++) {
-      if (i % 60 === 0) { aside = distanceTo(last, g.s) < 1.5 ? aside + 1.1 : aside * 0.7; last = { x: g.s.x, z: g.s.z }; } // walked into something: go round it
-      if (i > 60 * 400) throw new Error('No room for ' + kind + JSON.stringify(why));
-      why[g.placing.problem] = (why[g.placing.problem] ?? 0) + 1;
-      if (g.placing.problem) { const p = g.s, a = Math.atan2(p.x, p.z) + 1.45 - Math.min(0.9, i / 60 / 60) - aside; g.input = { x: Math.sin(a), z: Math.cos(a), mine: false }; this.step(); }
-      else pressAction(g);
-      if (g.cutscene) throw new Error('Blacked out while placing');
+      if (i > 120) throw new Error(`No room for ${kind}: ${g.placing.problem}`);
+      g.input = { x: (spot.site.x - g.s.x) * 0.02, z: (spot.site.z - g.s.z) * 0.02, mine: false }; // look at it
+      this.step();
+      if (distanceTo(g.placing, spot.site) < 3 && !g.placing.problem) { pressAction(g); break; }
     }
+    if (g.placing) throw new Error('Could not place ' + kind);
     const b = g.s.buildings.at(-1)!;
     if (g.cabling) {
       // Try, and go and make more cable if there is too little.
@@ -190,6 +188,37 @@ export class Bot {
     if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`);
     this.goHome();
     for (let i = 0; levelOf(b) === was; i++) { this.wait(1); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
+  }
+
+  /** A free place beside a road, close to the ship. Lays more road when there is none. */
+  findSite(kind: BuildingKind): { site: Point & { angle: number }; from: Point } {
+    const g = this.g;
+    for (let more = 0; more < 25; more++) {
+      const free = g.s.roads.flatMap(r => roadSpots(r).flatMap(p => [1, -1].map(side => ({ site: siteAt(kind, p, side), from: { x: p.x, z: p.z } }))))
+        .sort((a, b) => distanceTo(a.from, { x: 0, z: 0 }) - distanceTo(b.from, { x: 0, z: 0 })).find(o => !placingProblem(g, kind, o.site, o.site.angle));
+      if (free) return free;
+      this.pave();
+    }
+    throw new Error('No room for ' + kind);
+  }
+  /** Lay one more piece, wherever it stays closest to the ship. */
+  pave(): void {
+    const g = this.g, starts: Point[] = [...Array.from({ length: 12 }, (_, i) => ({ x: Math.sin(i / 6 * Math.PI) * 11.5, z: Math.cos(i / 6 * Math.PI) * 11.5 })), ...g.s.roads.flatMap(r => [r.a, r.b, r.c])];
+    const tries = starts.flatMap(from => Array.from({ length: 12 }, (_, i) => ({ from, to: { x: from.x + Math.sin(i / 6 * Math.PI) * 20, z: from.z + Math.cos(i / 6 * Math.PI) * 20 } })))
+      .filter(t => g.s.roads.every(r => roadSpots(r).every(p => distanceTo(p, t.to) > 16))).sort((a, b) => Math.hypot(a.to.x, a.to.z) - Math.hypot(b.to.x, b.to.z));
+    startRoad(g);
+    for (const t of tries) {
+      g.paving!.from = null;
+      aimRoad(g, t.from);
+      if (!g.paving!.near) continue;
+      pressAction(g);
+      aimRoad(g, t.to);
+      if (g.paving!.problem) continue;
+      pressAction(g);
+      pressSecond(g);
+      return this.step();
+    }
+    throw new Error('Nowhere to lay a road');
   }
 
   make(id: UpgradeId): void { this.gather(UPG[id].cost); this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }

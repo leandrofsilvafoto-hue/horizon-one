@@ -34,6 +34,8 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Place"] { --icon: url("./icons/check.svg"); }
 [data-is="Exit"] { --icon: url("./icons/door-exit.svg"); }
 [data-is="Drive"] { --icon: url("./icons/steering-wheel.svg"); }
+[data-is="Confirm"] { --icon: url("./icons/check.svg"); }
+[data-is="Add"] { --icon: url("./icons/plus.svg"); }
 [data-is="Cancel"] { --icon: url("./icons/x.svg"); }
 [data-is="Build"] { --icon: url("./icons/crane.svg"); }
 [data-is="Turn"] { --icon: url("./icons/rotate-clockwise.svg"); }

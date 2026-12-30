@@ -1,68 +1,132 @@
-// Trodden paths that wind from building to building, with small lamps along them. Only for show.
+// Draws the roads: dark plates with white edges and orange marks, the way in to every building, and lamps along the verge.
 import * as T from 'three';
-import { BLD } from './data.ts';
+import type { Paving } from './game.ts';
 import { LOOK } from './look.ts';
-import { lerp } from './maths.ts';
-import { limbShape, lit, model, turned } from './models.ts';
+import { distance, type Point } from './maths.ts';
+import { housing, lit, model, box, turned } from './models.ts';
 import { groundAt } from './planet.ts';
+import { FOOT, PLANS } from './plans.ts';
+import { ROAD, nearestRoad, roadBefore, roadLength, roadPoint, roadSpots, toFoot, type Road } from './roads.ts';
 import type { Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { scene } from './world.ts';
 
-const { hypot, max, min, round } = Math;
-type Stop = { x: number; z: number; r: number };
-const floor = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-floor.receiveShadow = true;
-floor.frustumCulled = false;
-const post = model([turned([[0, 0], [0.13, 0], [0.09, 0.09], [0.05, 0.14], [0.05, 0.5], [0, 0.5]], 12, LOOK.model.dark), lit(limbShape(0.075, 0.09, LOOK.path.lamp, 0, 0.58, 0), 4)]).solid;
-let lamps: T.InstancedMesh | null = null;
-scene.add(floor);
+const { sin, cos, max, min, round, abs, random } = Math;
+const C = LOOK.road, PLATE = 4; // metres of road one picture covers
 
-/** Join every stop to the nearest one already joined, starting from the ship. */
-function links(stops: Stop[]): [Stop, Stop][] {
-  const joined = [stops[0]], rest = stops.slice(1), found: [Stop, Stop][] = [];
-  while (rest.length) {
-    let best = Infinity, a = joined[0], b = 0;
-    for (const j of joined) rest.forEach((s, i) => { const d = hypot(s.x - j.x, s.z - j.z) - s.r - j.r; if (d < best) { best = d; a = j; b = i; } });
-    const [next] = rest.splice(b, 1);
-    joined.push(next);
-    if (best < 45) found.push([a, next]);
+/** Two plates side by side, with seams, bolts and wheel marks. */
+function plates(): T.CanvasTexture {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!, S = c.width = c.height = 512;
+  x.fillStyle = C.slab; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${random() < 0.5 ? '0,0,0' : '190,200,210'},${random() * 0.05})`; x.fillRect(random() * S, random() * S, 1 + random() * 14, 1 + random() * 3); }
+  for (const u of [0.27, 0.73]) { const g = x.createLinearGradient((u - 0.1) * S, 0, (u + 0.1) * S, 0); g.addColorStop(0, C.worn + '00'); g.addColorStop(0.5, C.worn + 'cc'); g.addColorStop(1, C.worn + '00'); x.fillStyle = g; x.fillRect((u - 0.1) * S, 0, 0.2 * S, S); }
+  x.fillStyle = C.seam;
+  x.fillRect(0, 0, S, 7); x.fillRect(0, S / 2, S / 2, 5); x.fillRect(S / 2 - 3, 0, 6, S);
+  for (const [u, v] of [[0.04, 0.05], [0.46, 0.05], [0.04, 0.45], [0.46, 0.45], [0.54, 0.05], [0.96, 0.05], [0.54, 0.95], [0.96, 0.95], [0.04, 0.55], [0.46, 0.55]]) { x.beginPath(); x.arc(u * S, v * S, 5, 0, 7); x.fill(); }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+const flat = (o: T.MeshStandardMaterialParameters, lift: number) => new T.MeshStandardMaterial({ depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift, ...o });
+const bed = new T.Mesh(new T.BufferGeometry(), flat({ map: plates(), roughness: 0.62, metalness: 0.25 }, 2)), marks = new T.Mesh(new T.BufferGeometry(), flat({ vertexColors: true, roughness: 0.7 }, 4)), aim = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthTest: false }));
+bed.renderOrder = -2; marks.renderOrder = -1; aim.renderOrder = 3;
+for (const m of [bed, marks]) { m.receiveShadow = true; m.frustumCulled = false; }
+aim.frustumCulled = false; aim.visible = false;
+const start = new T.Mesh(new T.RingGeometry(1.9, 2.5, 40).rotateX(-Math.PI / 2), aim.material);
+start.renderOrder = 3; start.visible = false;
+scene.add(bed, marks, aim, start);
+const post = model([turned([[0, 0], [0.2, 0], [0.17, 0.1], [0, 0.1]], 8, LOOK.model.dark), housing(0.14, 0.95, 0.14, 0.02, LOOK.model.dark, 0, 0.5, 0), lit(box(0.16, 0.09, 0.16, C.lamp, 0, 0.95, 0), 4)]).solid;
+let lamps: T.InstancedMesh | null = null, shown: Road[] | null = null, drawn = '';
+
+/** A ribbon on the ground, drawn through places with a direction. */
+type Line = { x: number; z: number; dir: number }[];
+class Ribbon {
+  at: number[] = []; uv: number[] = []; paint: number[] = []; index: number[] = [];
+  /** across: where the ribbon's columns lie, in metres to the side. keep: leave out what is not wanted. */
+  add(line: Line, across: number[], high: number, colour?: T.Color, keep: (x: number, z: number) => boolean = () => true): this {
+    let long = 0;
+    line.forEach((p, i) => {
+      if (i) long += distance(p, line[i - 1]);
+      const first = this.at.length / 3, nx = cos(p.dir), nz = -sin(p.dir), n = across.length;
+      for (const w of across) {
+        const x = p.x + nx * w, z = p.z + nz * w;
+        this.at.push(x, groundAt(x, z) + high, z);
+        this.uv.push(w / (ROAD.half * 2) + 0.5, long / PLATE);
+        if (colour) this.paint.push(colour.r, colour.g, colour.b);
+      }
+      const next = line[i + 1];
+      if (!next) return;
+      const mx = (p.x + next.x) / 2 + nx * (across[0] + across[n - 1]) / 2, mz = (p.z + next.z) / 2 + nz * (across[0] + across[n - 1]) / 2;
+      if (keep(mx, mz)) for (let k = 0; k < n - 1; k++) this.index.push(first + k, first + n + k, first + k + 1, first + k + 1, first + n + k, first + n + k + 1);
+    });
+    return this;
   }
-  return found;
+  shape(): T.BufferGeometry {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(this.at, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
+    if (this.paint.length) g.setAttribute('color', new T.Float32BufferAttribute(this.paint, 3));
+    g.setIndex(this.index);
+    g.computeVertexNormals();
+    return g;
+  }
+}
+const H = ROAD.half, WIDE = [-H, -H / 2, 0, H / 2, H];
+const line = (r: Road, step: number): Line => { const n = max(2, round(roadLength(r) / step)); return Array.from({ length: n + 1 }, (_, i) => roadPoint(r, i / n)); };
+
+/** The way from a building's door to the road. */
+function wayIn(roads: Road[], b: Building): { line: Line; half: number } | null {
+  const way = roadBefore(roads, b), door = PLANS[b.kind]?.door;
+  if (!way) return null;
+  // It starts at the building itself, which may be smaller than the ground it takes up, and ends well inside the edge line.
+  const s = sin(b.angle), c = cos(b.angle), back = FOOT[b.kind].front - (door ? door.z + 0.9 : FOOT[b.kind].front - 0.3), from = { x: way.from.x - s * back, z: way.from.z - c * back }, to = { x: way.to.x, z: way.to.z }, n = max(2, round(distance(from, to) / 1.2));
+  return { half: PLANS[b.kind]?.bay ? 2.7 : 1.1, line: Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + (to.x - from.x) * i / n, z: from.z + (to.z - from.z) * i / n, dir: b.angle })) };
 }
 
-export function showPaths(all: Building[]): void {
-  const places: number[] = [], colours: number[] = [], index: number[] = [], posts: [number, number][] = [], pale = new T.Color(LOOK.path.floor), track = new T.Color(LOOK.path.track);
-  const stops = [{ x: 0, z: 0, r: 5 }, ...all.filter(b => b.built >= 1).map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius * 0.8 }))];
-  // Across the path: where, how solid, and whether a wheel has passed there.
-  const ACROSS: [number, number, number][] = [[-1.7, 0, 0], [-1.15, 0.5, 0], [-0.75, 0.62, 1], [-0.35, 0.6, 0], [0.35, 0.6, 0], [0.75, 0.62, 1], [1.15, 0.5, 0], [1.7, 0, 0]];
-  links(stops).forEach(([a, b], n) => {
-    const dx = b.x - a.x, dz = b.z - a.z, long = hypot(dx, dz), ux = dx / long, uz = dz / long, bend = (n % 2 ? 1 : -1) * min(5, long * 0.17), from = a.r / long, to = 1 - b.r / long;
-    if (to - from < 0.04) return;
-    const at = (t: number) => { const s = 4 * t * (1 - t) * bend; return [a.x + dx * t - uz * s, a.z + dz * t + ux * s]; };
-    const steps = max(4, round(long / 1.3));
-    for (let i = 0; i <= steps; i++) {
-      const t = lerp(from, to, i / steps), [x, z] = at(t), [x2, z2] = at(t + 0.01), l = hypot(x2 - x, z2 - z), nx = -(z2 - z) / l, nz = (x2 - x) / l, first = places.length / 3, end = min(1, min(i, steps - i) / 1.5 + 0.25);
-      ACROSS.forEach(([w, solid, worn], k) => {
-        const px = x + nx * w, pz = z + nz * w, c = worn ? track : pale;
-        places.push(px, groundAt(px, pz) + 0.03, pz);
-        colours.push(c.r, c.g, c.b, solid * end);
-        if (i < steps && k < ACROSS.length - 1) index.push(first + k, first + k + 1, first + k + ACROSS.length, first + k + 1, first + k + 1 + ACROSS.length, first + k + ACROSS.length);
-      });
-      if (i % 4 === 2 && i < steps - 1) { const s = i % 8 === 2 ? 1.75 : -1.75, px = x + nx * s, pz = z + nz * s; if (stops.every(o => hypot(o.x - px, o.z - pz) > o.r * 1.25 + 0.4)) posts.push([px, pz]); }
+export function showRoads(roads: Road[], buildings: Building[]): void {
+  const key = roads.length + ':' + buildings.map(b => b.built >= 1 ? 1 : 0).join('') + (roads.at(-1)?.id ?? '');
+  if (shown === roads && drawn === key) return;
+  shown = roads; drawn = key;
+  const floor = new Ribbon(), paint = new Ribbon(), white = new T.Color(C.line), orange = new T.Color(C.dash), posts: Point[] = [], ways = buildings.map(b => wayIn(roads, b)).filter(w => !!w);
+  for (const w of ways) floor.add(w.line, [-w.half, 0, w.half], 0.05);
+  for (const r of roads) floor.add(line(r, 1.5), WIDE, 0.05);
+  const others = (r: Road) => roads.filter(o => o !== r && min(distance(o.a, r.c), distance(o.b, r.c), distance(o.c, r.c)) < 90);
+  for (const r of roads) {
+    const near = others(r), fine = line(r, 0.75), open = (x: number, z: number) => !nearestRoad(near, { x, z }, H - 0.25) && !ways.some(w => w.line.some(p => distance(p, { x, z }) < w.half));
+    for (const k of [-1, 1]) paint.add(fine, [k * (H - 0.3) - 0.07, k * (H - 0.3) + 0.07], 0.07, white, open);
+    // Orange dashes down the middle, two metres on, three off.
+    const long = roadLength(r), dashes = max(1, round(long / 5));
+    for (let i = 0; i < dashes; i++) {
+      const mid = (i + 0.5) / dashes, half = min(1, long / 4) / long, part = [-1, 0, 1].map(k => roadPoint(r, mid + k * half));
+      if (part.every(p => !nearestRoad(near, p, H))) paint.add(part, [-0.08, 0.08], 0.07, orange);
     }
-  });
-  floor.geometry.dispose();
-  const g = floor.geometry = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colours, 4));
-  g.setIndex(index);
-  g.computeVertexNormals();
+    // A lamp every nine metres, on alternate sides.
+    const spots = roadSpots(r), every = max(2, round(9 / (long / (spots.length - 1))));
+    for (let i = round(every / 2), side = r.id % 2 ? 1 : -1; i < spots.length; i += every, side = -side) {
+      const s = spots[i], p = { x: s.x + cos(s.dir) * side * (H + 0.45), z: s.z - sin(s.dir) * side * (H + 0.45) };
+      if (!nearestRoad(near, p, H + 0.3) && buildings.every(b => abs(b.x - p.x) > 20 || toFoot(b, p) > 0.2) && !ways.some(w => w.line.some(q => distance(q, p) < w.half + 0.4))) posts.push(p);
+    }
+  }
+  for (const [m, r] of [[bed, floor], [marks, paint]] as const) { m.geometry.dispose(); m.geometry = r.shape(); m.visible = r.index.length > 0; }
   if (lamps) { scene.remove(lamps); lamps.dispose(); lamps = null; }
   if (!posts.length) return;
   lamps = new T.InstancedMesh(post, kitMaterial, posts.length);
   lamps.frustumCulled = false;
   const m = new T.Matrix4();
-  posts.forEach(([x, z], i) => lamps!.setMatrixAt(i, m.makeTranslation(x, groundAt(x, z), z)));
+  posts.forEach((p, i) => lamps!.setMatrixAt(i, m.makeTranslation(p.x, groundAt(p.x, p.z), p.z)));
   scene.add(lamps);
+}
+export function resetRoads(): void { shown = null; showRoads([], []); showRoadAim(null); }
+
+/** The piece being laid, and the place it starts from. */
+export function showRoadAim(v: Paving | null): void {
+  const from = v && (v.from ?? v.near);
+  aim.visible = !!v?.piece; start.visible = !!from;
+  if (from) start.position.set(from.at.x, groundAt(from.at.x, from.at.z) + 0.3, from.at.z);
+  if (!v) return;
+  aim.material.color.set(v.problem && v.piece ? LOOK.placing.bad : LOOK.placing.ok);
+  if (!v.piece || aim.userData.of === v.piece) return;
+  aim.userData.of = v.piece;
+  aim.geometry.dispose();
+  aim.geometry = new Ribbon().add(line(v.piece, 1), WIDE, 0.2).shape();
 }

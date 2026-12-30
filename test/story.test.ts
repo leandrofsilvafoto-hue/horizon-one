@@ -14,6 +14,7 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     const at = () => currentStep(bot.g.s).id;
     bot.gather({ iron: 4 });
     bot.goHome();
+    assert.equal(at(), 'road');
     bot.build('solar');
     bot.build('oxygen');
     bot.reload();

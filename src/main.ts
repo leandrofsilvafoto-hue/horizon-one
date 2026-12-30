@@ -25,6 +25,7 @@ import { setUpOffline } from './offline.ts';
 import { isChest } from './chests.ts';
 import { openStorage } from './storage.ts';
 import { el, show } from './page.ts';
+import { resetRoads, showRoadAim, showRoads } from './paths.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
@@ -69,6 +70,7 @@ function dress(): void {
   resetBuildings();
   resetInside();
   resetCables();
+  resetRoads();
 }
 
 async function saveGame(): Promise<void> {
@@ -189,6 +191,8 @@ function frame(now: number): void {
     moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }], d);
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
+    showRoads(g.s.roads, g.s.buildings);
+    showRoadAim(g.paving);
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());

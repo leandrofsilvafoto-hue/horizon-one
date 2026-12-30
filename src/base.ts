@@ -1,23 +1,23 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
 import { BLD, BUILDINGS, DAY, GAIN, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type ItemKind, type UpgradeId } from './data.ts';
-import { canBreathe, countOnline, sunHeight, type Game } from './game.ts';
+import { canBreathe, countOnline, rovers, sunHeight, type Game } from './game.ts';
 import { clock } from './hud.ts';
-import { cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
-import { upgradeOf } from './levels.ts';
+import { bays, cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
+import { openCenter } from './center.ts';
+import { topLevel } from './levels.ts';
 import { clamp, distance } from './maths.ts';
-import { bankSize, buildingById, cablesOf, gridOf, makes, powerList, whyOff, type Grid } from './power.ts';
-import { act, closeSheet, costList, deck, facts, gem, item, openSheet, photo, portrait, wire } from './sheets.ts';
+import { bankSize, buildingById, cablesOf, gridOf, makes, powerList, uses, whyOff, type Grid } from './power.ts';
+import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, wire } from './sheets.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
 import { SHIP, levelOf, type Building, type MakeId } from './state.ts';
 import { thumbs } from './thumbs.ts';
 
-const { round, abs, ceil } = Math;
+const { round, abs, ceil, max } = Math;
 const signed = (n: number) => (n < 0 ? '−' : '+') + abs(n).toFixed(1);
 const sunShare = (time: number) => clamp(sunHeight({ time } as Game['s']) * 2.2, 0, 1);
-const meter = (name: string, value: string, share: number) => `<div class="meter" style="--share:${clamp(share, 0, 1).toFixed(3)}"><span>${name}</span><b>${value}</b><i></i></div>`;
 const pair = (...two: [string, string][]) => `<div class="sum">${two.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
 /** Seconds until the batteries on a line are full or empty at the present rate. */
 const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / (abs(l.net) * TUNE.powerRate); };
@@ -30,31 +30,44 @@ function sunCurve(g: Game): string {
   return `<svg class="curve" viewBox="0 0 200 92" preserveAspectRatio="none" role="img" aria-label="Sunlight through one day"><path class="under" d="M${line}L200 92H0Z"/><path d="M${line}"/><path class="now" d="M${now} 0V92"/></svg><div class="times"><span>Sunrise</span><span>Sunset</span><span>Sunrise</span></div>`;
 }
 
-/** What the buildings of one kind make on a line. */
-const made = (g: Game, kind: BuildingKind, n: number, l: Grid, sun: number) => g.s.buildings.filter(b => b.kind === kind && b.built >= 1 && l.ids.includes(b.id)).slice(0, n).reduce((sum, b) => sum + makes(b, sun), 0);
-/** Where the power on a line comes from and where it goes. */
-const users = (g: Game, l: Grid) => '<h4>On this line now</h4>' + facts(...powerList(g, l.ids[0] ?? SHIP, sunShare(g.s.time)).map((u): [string, string] => [u.count > 1 ? `${u.name}, ${u.count} of them` : u.name, signed(u.amount)]));
+const sum = (list: Building[], of: (b: Building) => number) => list.reduce((n, b) => n + of(b), 0);
+const best = (list: Building[], values: readonly number[]) => max(...list.map(b => values[levelOf(b) - 1]));
+/** Where the power on a line comes from and where it goes: one bar each, measured against the largest. */
+function flow(g: Game, l: Grid): string {
+  const all = powerList(g, l.ids[0] ?? SHIP, sunShare(g.s.time)), most = max(1, ...all.map(u => abs(u.amount)));
+  const part = (title: string, list: typeof all, none: string) => `<div><h4>${title}</h4>` + (list.map(u => meter(u.count > 1 ? `${u.name}, ${u.count} of them` : u.name, abs(u.amount).toFixed(1), abs(u.amount) / most)).join('') || `<p class="hint">${none}</p>`) + '</div>';
+  return `<div class="flow">${part('Makes power', all.filter(u => u.amount > 0), 'Nothing on this line makes power now.')}${part('Uses power', all.filter(u => u.amount < 0), 'Nothing on this line uses power now.')}</div>`;
+}
 
-/** What each building has to say, for n of them on one power line. A new kind of building needs an entry here. */
-const PAGES: Record<BuildingKind, (g: Game, n: number, line: Grid) => string> = {
-  solar: (g, n, l) => { const full = made(g, 'solar', n, l, 1); return meter('Making now', `${(full * sunShare(g.s.time)).toFixed(1)} of ${full}`, sunShare(g.s.time)) + sunCurve(g) + users(g, l); },
-  battery: (g, n, l) => {
-    const time = batteryTime(l);
-    return meter('Stored on this line', `${round(l.stored)}/${l.size}`, l.stored / (l.size || 1))
-      + facts([l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty'], [n > 1 ? 'These hold' : 'This one holds', String(n > 1 ? l.ids.reduce((sum, id) => { const b = buildingById(g.s, id); return sum + (b?.kind === 'battery' && b.built >= 1 ? bankSize(b) : 0); }, 0) : TUNE.batteryPower)]) + users(g, l);
-  },
-  oxygen: g => facts(['Refills your suit within', `${GAIN.air[Math.max(1, ...g.s.buildings.filter(b => b.kind === 'oxygen').map(b => levelOf(b))) - 1]} m`], ['Your suit', `${round(g.s.oxygen * 100)}%${canBreathe(g) ? ', refilling here' : ''}`]),
+/** What each building has to say, for some finished ones of a kind that share a power line. A new kind of building needs an entry here. */
+const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => string> = {
+  solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s.time); return meter('Making now', `${(full * sun).toFixed(1)} of ${full}`, sun) + sunCurve(g) + flow(g, l); },
+  battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size}`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', String(sum(mine, bankSize))]) + flow(g, l),
+  oxygen: (g, mine) => facts(['Refills your suit within', `${best(mine, GAIN.air)} m`], ['Your suit', `${round(g.s.oxygen * 100)}%${canBreathe(g) ? ', refilling here' : ''}`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
-  habitat: (g, n) => facts(['Beds', String(4 * n)], ['Crew living here', String(g.s.crew)], ['Meals in the stores', String(g.s.stores.meals)], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
+  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew living here', String(g.s.crew)], ['Meals in the stores', String(g.s.stores.meals)], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
   workshop: g => fitted(g, 'workshop'),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
-  depot: g => (g.s.rover ? meter('Rover charge', round(g.s.rover.charge * 100) + '%', g.s.rover.charge) : '') + fitted(g, 'depot'),
+  depot: g => { const all = rovers(g.s); return facts(['Rovers', `${all.length} of ${bays(g)}`]) + all.map((r, i) => meter(all.length > 1 ? `Rover ${i + 1} charge` : 'Rover charge', round(r.charge * 100) + '%', r.charge)).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
-  reactor: (g, n, l) => { const full = made(g, 'reactor', n, l, 1); return meter('Making now', `${full}, day and night`, 1) + users(g, l); },
-  command: g => facts(['Buildings it can improve', String(g.s.buildings.filter(b => upgradeOf(g, b) && !upgradeOf(g, b)!.problem).length)]),
+  reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))}, day and night`, 1) + flow(g, l),
+  command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
+const timeLeft = (l: Grid): [string, string] => { const time = batteryTime(l); return [l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty']; };
+
+/** Every power line of the base: what is stored, who makes it and who uses it. */
+function power(g: Game): string {
+  const lines = [...new Map([SHIP, ...g.s.buildings.filter(b => b.built >= 1).map(b => b.id)].map(id => gridOf(g, id)).filter(l => l.ids.length).map(l => [l.ids.join(), l])).values()];
+  return '<h3>Power</h3>' + lines.map((l, i) => {
+    const short = l.net < 0 ? l.size ? 'Uses more than it makes. The batteries are running down.' : 'Uses more than it makes, with no battery.' : '';
+    return `<section><h4>${l.ids.includes(SHIP) ? 'Ship line' : `Separate line ${i}`}</h4><div class="lines"><div>`
+      + (l.size ? meter('Stored', `${round(l.stored)}/${l.size}`, l.stored / l.size) : '') + facts(['Balance now', signed(l.net)], ...(l.size ? [timeLeft(l)] : []))
+      + (l.level ? `<p class="stop">${l.level === 2 ? 'Out of power. Everything on this line has stopped.' : 'Low on power. Machines have stopped to keep the air on.'}</p>` : short ? `<p class="stop">${short}</p>` : '')
+      + `</div>${flow(g, l)}</div></section>`;
+  }).join('') + `<section><h4>Sunlight</h4>${sunCurve(g)}</section>`;
+}
 
 /** What one building is busy with, in one line. */
 function workLine(g: Game, b: Building, name: string): string {
@@ -63,27 +76,30 @@ function workLine(g: Game, b: Building, name: string): string {
   return meter(name, w.problem || (w.making ? `${w.making.name}, ${clock(ceil(w.left))}` : makesAt(b.kind).length ? 'Nothing to do' : 'Online'), w.share);
 }
 
-/** The Base tab. seen: a kind of building, or the stores. */
-export function openBase(g: Game, seen?: BuildingKind | 'stores', again = false): void {
+type Page = BuildingKind | 'stores' | 'power';
+/** The Base tab. seen: a kind of building, the stores, or the power lines. */
+export function openBase(g: Game, seen?: Page, again = false): void {
   const all = BUILDINGS.filter(k => g.s.buildings.some(b => b.kind === k)), now = seen ?? all[0] ?? 'stores', ship = gridOf(g, SHIP);
   const list = pair(['Power stored', `${round(ship.stored)}/${ship.size}`], ['Power balance', signed(ship.net)])
     + item('stores', gem('ironBar'), 'Stores', `${ITEMS.reduce((n, k) => n + g.s.stores[k], 0)} units`, now === 'stores', false)
+    + item('power', '<i class="gem" data-is="Power"></i>', 'Power', ship.level ? 'Too little power' : ship.net < 0 ? 'Running on batteries' : 'Enough for everything', now === 'power', false)
     + all.map(k => {
       const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), stopped = mine.filter(b => b.built >= 1 && whyOff(g, b)).length;
       return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
     }).join('');
-  if (!again && now !== 'stores') setStage(now);
-  openSheet('Base', now === 'stores' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${stores(g)}</div></div>` : deck(list, kindPage(g, now)),
-    id => openBase(g, id.slice(4) as BuildingKind | 'stores'), undefined, 'base', () => openBase(g, now, true));
+  const flat = now === 'stores' ? stores(g) : now === 'power' ? power(g) : '';
+  if (!again && now !== 'stores' && now !== 'power') setStage(now);
+  openSheet('Base', now === 'stores' || now === 'power' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${flat}</div></div>` : deck(list, kindPage(g, now)),
+    id => openBase(g, id.slice(4) as Page), undefined, 'base', () => openBase(g, now, true));
 }
 
 function kindPage(g: Game, kind: BuildingKind): string {
-  const b = BLD[kind], n = countOnline(g, kind), mine = g.s.buildings.filter(o => o.kind === kind).sort((p, q) => distance(p, g.s) - distance(q, g.s)), makes = makesAt(kind).length > 0;
-  const power: [string, string][] = b.power ? [[b.power > 0 ? 'Power made' : 'Power used', `${abs(b.power * n)}${b.power > 0 ? ' in full sun' : b.work ? `, and ${b.work} each while working` : ''}`]] : [];
-  return `<h3>${b.name}</h3><p>${b.text}</p>` + facts(...power, ['Nearest', `${round(distance(mine[0], g.s))} m away`])
-    + (n ? PAGES[kind](g, n, gridOf(g, mine[0].id)) : '')
-    + mine.filter(o => makes || o.built < 1 || whyOff(g, o)).map((o, i) => workLine(g, o, mine.length > 1 ? `${b.name} ${i + 1}` : 'Now')).join('')
-    + (makes ? '<p class="hint">Walk up to it and tap Open to make things.</p>' : '');
+  const b = BLD[kind], mine = g.s.buildings.filter(o => o.kind === kind).sort((p, q) => distance(p, g.s) - distance(q, g.s)), crafts = makesAt(kind).length > 0, done = mine.filter(o => o.built >= 1);
+  const now: [string, string][] = b.power < 0 && done.length ? [['Power used', sum(done, o => uses(o, o.jobs.some(j => j.paid))).toFixed(1)]] : [];
+  return `<h3>${b.name}</h3><p>${b.text}</p>` + facts(...now, ['Nearest', `${round(distance(mine[0], g.s))} m away`])
+    + (done.length ? PAGES[kind](g, done, gridOf(g, done[0].id)) : '')
+    + mine.filter(o => crafts || o.built < 1 || whyOff(g, o)).map((o, i) => workLine(g, o, (mine.length > 1 ? `${b.name} ${i + 1}` : 'Now') + (levelOf(o) > 1 ? `, level ${levelOf(o)}` : ''))).join('')
+    + (crafts ? '<p class="hint">Walk up to it and tap Open to make things.</p>' : '');
 }
 
 function stores(g: Game): string {
@@ -96,6 +112,7 @@ const GEAR = { drill: 'tool', pack: 'pack', tank: 'air' } as const;
 export function openBuilding(g: Game, id: number, seen?: MakeId, again = false): void {
   const b = buildingById(g.s, id);
   if (!b) return closeSheet();
+  if (b.kind === 'command' && b.built >= 1) return openCenter(g, b);
   const info = BLD[b.kind], makes = makesAt(b.kind), work = workOf(g, b), line = gridOf(g, id), up = g.s.upgrades;
   const now = seen ?? work.job?.make ?? makes.find(m => !whyNot(g, b, m)) ?? makes[0] as MakeId | undefined, gear = !!now && isUpgrade(now);
   const show = (next?: MakeId, live = false) => openBuilding(g, id, next, live);
@@ -110,11 +127,11 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     return at >= 0 ? 'On the list' : whyNot(g, b, m) || 'Ready to make';
   };
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
-  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], ['Power on this line', `${round(line.stored)}/${line.size}`])
+  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], ['Power on this line', `${round(line.stored)}/${line.size}`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
     + (work.problem ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
-  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, 1, line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
+  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
