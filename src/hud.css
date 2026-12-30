@@ -17,7 +17,8 @@
 #frame .hair { stroke: var(--hair); }
 #frame .marks { stroke: color-mix(in srgb, var(--text) 42%, transparent); }
 #frame .bright { stroke: var(--text); stroke-width: 1.5; }
-#frame .hand { fill: var(--text); }
+.hand { position: absolute; left: 24px; top: -4px; width: 7px; height: 8px; background: var(--text); clip-path: polygon(0 50%, 100% 0, 100% 100%); will-change: transform; }
+.hand + .hand { left: auto; right: 24px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
 #hud.danger #frame .bright { stroke: var(--action); }
 
 /* Top middle: what the base has */
@@ -66,7 +67,7 @@
 #air circle { fill: none; stroke: var(--hair); }
 #air .ticks { stroke-width: 4; stroke-dasharray: .5 1.5; stroke: color-mix(in srgb, var(--text) 45%, transparent); }
 #air .track { stroke-width: 4; fill: color-mix(in srgb, var(--panel) 55%, transparent); }
-#air .fill { stroke: var(--text); stroke-width: 4; stroke-dasharray: 100; transition: stroke-dashoffset .15s linear; }
+#air .fill { stroke: var(--text); stroke-width: 4; stroke-dasharray: 100; }
 #air b { font: 400 30px/1 var(--mono); position: relative; }
 #hud #air small { position: relative; margin-top: 4px; font-size: 11px; }
 #air span { position: relative; font-size: 12px; line-height: 1.35; color: color-mix(in srgb, var(--text) 72%, transparent); }

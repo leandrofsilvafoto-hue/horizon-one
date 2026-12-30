@@ -5,7 +5,8 @@ import { look } from './view.ts';
 
 const EDGE = 9, CORNER = 22, SLOPE = 20;
 const svg = el('frame');
-let rulers: SVGPathElement[] = [], from = 0, long = 0;
+const hands = [...document.querySelectorAll<HTMLElement>('#hud > .hand')]; // apart from the frame, so moving them never redraws it
+let from = 0, long = 0;
 
 /** Where a readout sits, or null when it is hidden on this screen. */
 function room(id: string): DOMRect | null { const r = el(id).getBoundingClientRect(); return r.width ? r : null; }
@@ -27,14 +28,13 @@ export function drawFrame(): void {
   const marks = Array.from({ length: 21 }, (_, i) => { const y = from + long * i / 20, n = i % 10 ? i % 5 ? 4 : 7 : 11; return `M${e} ${y.toFixed(1)}h${n}M${w - e} ${y.toFixed(1)}h${-n}`; }).join('');
   const bright = [top && !full ? `M${top.left} ${top.bottom}h26M${top.right} ${top.bottom}h-26` : '', low ? `M${low.left} ${low.top}h26M${low.right} ${low.top}h-26` : '',
     `M${e} ${h - e - c - 30}v30l${c} ${c}h30M${w - e} ${h - e - c - 30}v30l${-c} ${c}h-30`, full ? '' : `M${e} ${e + c + 30}v-30l${c} ${-c}h30M${w - e} ${e + c + 30}v-30l${-c} ${-c}h-30`].join('');
-  svg.innerHTML = `<path class="hull" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${inside}"/><path class="hair" d="${inside}"/><path class="marks" d="${marks}"/><path class="bright" d="${bright}"/><path class="hand" d="M${e + 15} 0l7 -4v8z"/><path class="hand" d="M${w - e - 15} 0l-7 -4v8z"/>`;
-  rulers = [...svg.querySelectorAll<SVGPathElement>('.hand')];
+  svg.innerHTML = `<path class="hull" fill-rule="evenodd" d="M0 0H${w}V${h}H0Z${inside}"/><path class="hair" d="${inside}"/><path class="marks" d="${marks}"/><path class="bright" d="${bright}"/>`;
 }
 
 /** The left scale shows the camera's tilt, the right one its distance. */
 export function moveHands(): void {
   const at = [clamp((1.35 - look.pitch) / 1.23, 0, 1), clamp(Math.log(look.zoom / 9) / Math.log(105 / 9), 0, 1)];
-  rulers.forEach((r, i) => r.setAttribute('transform', `translate(0 ${(from + long * at[i]).toFixed(1)})`));
+  hands.forEach((h, i) => { const to = `translateY(${Math.round(from + long * at[i])}px)`; if (h.style.transform !== to) h.style.transform = to; });
 }
 
 addEventListener('resize', drawFrame);
