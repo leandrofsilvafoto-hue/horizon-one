@@ -23,7 +23,7 @@ import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, setTabs, sheetOpen, type Tab } from './sheets.ts';
-import { moveStage } from './stage.ts';
+import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
   settings = await readSettings();
   applySettings();
   drawThumbs();
+  readyStage();
   fitScreen();
   addEventListener('resize', fitScreen);
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });

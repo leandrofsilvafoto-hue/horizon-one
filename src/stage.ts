@@ -89,7 +89,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     thing = man = null;
     subject = to;
     if (!to) { camera.clearViewOffset(); return; }
-    if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1); m.close(true); thing = m.group; clear = () => m.discard(); }
+    if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
     else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
@@ -111,7 +111,8 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */
 export function showGear(slot: SlotId | null): void { gear = slot; spun = 0; }
-export const stageOpen = () => !!subject;
+/** Work out the commander's fine body while the game starts, so the menu opens at once. */
+export const readyStage = () => makeMan(LOOK.accent, 1, true).discard();
 
 /** Move everything on and return the scene to draw, or null when no menu needs it. */
 export function moveStage(d: number): T.Scene | null {
