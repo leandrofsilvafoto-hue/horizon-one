@@ -317,7 +317,7 @@ const dome = new T.Mesh(new T.SphereGeometry(1200, 32, 20), new T.ShaderMaterial
     void main() {
       vec3 d = normalize(p);
       float up = max(d.y, 0.), near = max(dot(d, sunAt), 0.);
-      vec3 c = mix(horizon, top, 1. - exp(-up * 5.5));
+      vec3 c = mix(horizon, top, 1. - exp(-up * 4.6));
       c += textureCube(nebula, vec3(-d.x, d.y, d.z)).rgb * gas * smoothstep(.02, .3, d.y);
       c += sunColour * (smoothstep(.99955, .9998, near) * 14. + pow(near, 700.) * .9 + pow(near, 24.) * .09);
       gl_FragColor = vec4(c, 1.);
@@ -431,7 +431,7 @@ function lightCover(centre: T.Vector3): void {
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
 /** Low drifting mist, drawn by picture.ts. */
-export const mist = { colour: new T.Color(), thick: 0 };
+export const mist = { colour: new T.Color(), thick: 0, shade: 0, centre: new T.Vector3(), sunAt: sunAt.value, sun: new T.Color(), day: 0 };
 
 /** Indoors, the world outside goes dim, so the room stands out. 0 to 1. */
 let indoors = 0;
@@ -477,7 +477,11 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   lamp.position.set(centre.x, centre.y + 4, centre.z);
   torch.intensity = torchOn ? lerp(L.torchStrength[0], L.torchStrength[1], day) * torchPower : 0;
   mist.colour.set(LOOK.mist.night).lerp(other.set(LOOK.mist.day), day).lerp(other.set(LOOK.sky.dusk[1]).multiplyScalar(1.5), dusk * 0.6);
-  mist.thick = coverYaw !== null ? 0 : lerp(LOOK.mist.thick[0], LOOK.mist.thick[1], day) * (1 + dusk * 0.5) * (1 - indoors);
+  mist.thick = coverYaw !== null ? 0 : lerp(LOOK.mist.thick[0], LOOK.mist.thick[1], day) * (1 + dusk * 0.35) * (1 - indoors);
+  mist.shade = lerp(LOOK.mist.shade[0], LOOK.mist.shade[1], day) * (1 - indoors);
+  mist.day = day;
+  mist.centre.copy(centre);
+  mist.sun.copy(sunColour.value);
   poolMaterial.opacity = lerp(0.2, 0.02, day);
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   if (coverYaw !== coverNow) hangGiant(coverYaw);

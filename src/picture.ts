@@ -26,19 +26,21 @@ const down = pass(`void main() { ${four('1.')} gl_FragColor = vec4(c, 1.); }`, {
 const up = pass(`void main() { ${four('.9')} gl_FragColor = vec4(c, 1.); }`, { map, px }, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor });
 // Contact shadows: every dot looks around itself for things that close it in, so corners and feet go softly dark.
 const depthMap = { value: full.depthTexture }, lens = { value: new T.Vector4() };
-const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; uniform mat4 stand; uniform float thick, wind;
+const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; uniform mat4 stand; uniform float thick, wind, shade, near; uniform bool corners; uniform vec3 centre;
   float far(vec2 p) { return lens.w / (texture2D(depthMap, p).r * 2. - 1. + lens.z); }
   vec3 spot(vec2 p) { float z = far(p); return vec3((p * 2. - 1.) * lens.xy * z, -z); }
   // Mist that hugs the ground: four looks along the way to what you see, thicker near its height, in drifting wisps.
-  float mist(vec3 here) {
+  float mist(vec3 hit) {
     if (thick <= 0.) return 0.;
-    vec3 eye = stand[3].xyz, hit = (stand * vec4(here, 1.)).xyz, way = hit - eye; float span = length(way), low = clamp(11. / max(abs(way.y), 1.), 0., 1.), sum = 0.;
+    vec3 eye = stand[3].xyz, way = hit - eye; float span = length(way), low = clamp(11. / max(abs(way.y), 1.), 0., 1.), sum = 0.;
+    // Around what you look at it stays thin and lies on the ground, so roofs stand clear of it.
+    float away = smoothstep(14., 62., length(hit.xz - centre.xz)), base = min(hit.y, centre.y + away * 5.); // and hills rise out of it further off
     for (int i = 0; i < 4; i++) {
       vec3 p = hit - way * low * (float(i) + .5) * .25;
       float wisp = texture2D(noiseMap, p.xz * .0043 + vec2(wind, wind * .4), 1.5).b * .65 + texture2D(noiseMap, p.zx * .0131 - vec2(wind * 1.7, 0.), 2.).b * .35;
-      sum += exp(-max(p.y - hit.y, 0.) * .28) * smoothstep(.5, .78, wisp);
+      sum += exp(-max(p.y - base, 0.) * .24) * (.16 + smoothstep(.42, .74, wisp));
     }
-    return (1. - exp(-sum * low * span * .012 * thick)) * smoothstep(4., 26., span) * .8;
+    return (1. - exp(-sum * low * span * .016 * (1. + 1.8 * abs(way.y) / span) * thick * mix(near, 1., away))) * smoothstep(4., 26., span) * smoothstep(400., 200., span) * .8;
   }
   void main() {
     vec3 here = spot(at); float z = -here.z;
@@ -46,30 +48,35 @@ const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; u
     vec2 e = px * 2.; vec3 r = spot(at + vec2(e.x, 0.)) - here, l = here - spot(at - vec2(e.x, 0.)), u = spot(at + vec2(0., e.y)) - here, d = here - spot(at - vec2(0., e.y));
     vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
     float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), sum = 0., wide = clamp(1.7 / z / lens.y * .5, .004, .16);
-    for (int i = 0; i < 11; i++) {
+    if (corners) for (int i = 0; i < 11; i++) {
       float k = (float(i) + .5) / 11., a = turn + float(i) * 2.39996; vec3 v = spot(at + vec2(cos(a) * lens.y / lens.x, sin(a)) * wide * k) - here;
       sum += max(dot(v, n) - .012 - z * .0009, 0.) / (dot(v, v) + .06) * smoothstep(3.4, 1.2, length(v));
     }
-    gl_FragColor = vec4(clamp(1. - sum * .2, 0., 1.), z, mist(here), 1.);
-  }`, { map, px, depthMap, lens, noiseMap: rock, stand: { value: new T.Matrix4() }, thick: { value: 0 }, wind: { value: 0 } });
+    vec3 hit = (stand * vec4(here, 1.)).xyz;
+    float dark = shade * smoothstep(260., 110., z) * smoothstep(.44, .66, texture2D(noiseMap, hit.xz * .0016 - vec2(wind * .8, wind * .3), 3.).b);
+    gl_FragColor = vec4(clamp(1. - sum * .2, 0., 1.) * (1. - dark), z, mist(hit), 1.);
+  }`, { map, px, depthMap, lens, noiseMap: rock, stand: { value: new T.Matrix4() }, thick: { value: 0 }, wind: { value: 0 }, shade: { value: 0 }, corners: { value: true }, near: { value: LOOK.mist.near }, centre: { value: new T.Vector3() } });
 const soften = pass(`void main() { vec3 c = texture2D(map, at).rgb; float sum = 0., all = 0.;
   for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 s = texture2D(map, at + px * vec2(x, y)).rg; float w = max(1. - abs(s.g - c.g) / (.02 * c.g + .15), .001); sum += s.r * w; all += w; }
   gl_FragColor = vec4(sum / all, c.g, c.b, 1.); }`, { map, px });
-const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn; uniform vec3 mistColour; uniform float exposure, glow, vignette, grain, time;
+const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, lit; uniform vec4 lens; uniform mat4 stand; uniform vec3 mistColour, sunAt, sunColour; uniform float exposure, glow, vignette, grain, time;
   vec3 film(vec3 v) { v *= .6; return clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0., 1.); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
-    vec3 c = texture2D(map, at).rgb;
-    if (closeIn > 0.) { vec3 n = texture2D(nearMap, at).rgb; c *= mix(mix(1., n.r, closeIn), 1., smoothstep(.9, 2.6, max(c.r, max(c.g, c.b)))); c = mix(c, mistColour, n.b); }
-    c += texture2D(glowMap, at).rgb * glow;
+    vec3 c = texture2D(map, at).rgb; float thick = 0.;
+    if (closeIn > 0.) { vec3 n = texture2D(nearMap, at).rgb; c *= mix(mix(1., n.r, closeIn), 1., smoothstep(.9, 2.6, max(c.r, max(c.g, c.b)))); 
+      // Mist looks brighter towards the sun, and lamps light it up around them.
+      float sunny = pow(max(dot(normalize(mat3(stand) * vec3((at * 2. - 1.) * lens.xy, -1.)), sunAt), 0.), 5.);
+      thick = n.b; c = mix(c, mistColour + sunColour * sunny * .3, thick); }
+    c += texture2D(glowMap, at).rgb * glow * (1. + thick * lit);
     vec2 d = at - .5;
     c = film(c * exposure * (1. - vignette * smoothstep(.1, .62, dot(d, d) * 1.5)));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
     gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + time) - .5) * grain, 1.);
-  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, exposure: { value: P.exposure }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
+  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
 
 const size = new T.Vector2();
-export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number } | null = null): void {
+export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number; shade: number; centre: T.Vector3; sunAt: T.Vector3; sun: T.Color } | null = null): void {
   renderer.getDrawingBufferSize(size);
   if (full.width !== size.x || full.height !== size.y) {
     full.setSize(size.x, size.y);
@@ -85,18 +92,20 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.P
     renderer.setRenderTarget(to);
     renderer.render(stage, camera);
   };
-  if (touching) {
+  if (touching || mist?.thick) {
+    contact.uniforms.corners.value = touching;
     const e = view.projectionMatrix.elements;
     lens.value.set(1 / e[0], 1 / e[5], e[10], e[14]);
-    // depth on screen = (e10 * z + e14) / -z, so z = e14 / (depth + e10), with z counted forwards
-    lens.value.z = -e[10];
-    lens.value.w = -e[14];
+    // Depth on screen is (e10 * z + e14) / -z with z counting backwards, so the distance is e14 / (depth + e10).
     contact.uniforms.stand.value.copy(view.matrixWorld);
     contact.uniforms.thick.value = mist?.thick ?? 0;
-    contact.uniforms.wind.value = performance.now() / 1000 * 0.0022 % 100;
-    if (mist) last.uniforms.mistColour.value.copy(mist.colour);
-    run(contact, full, near[0]);
-    run(soften, near[0], near[1]);
+    contact.uniforms.wind.value = performance.now() / 1000 * 0.0034 % 100;
+    contact.uniforms.shade.value = mist?.shade ?? 0;
+    last.uniforms.stand.value.copy(view.matrixWorld);
+    if (mist) { contact.uniforms.centre.value.copy(mist.centre); last.uniforms.mistColour.value.copy(mist.colour); last.uniforms.sunAt.value.copy(mist.sunAt); last.uniforms.sunColour.value.copy(mist.sun); }
+    // Without contact shadows there is nothing to soften, so mist alone costs little and can always stay.
+    run(contact, full, near[touching ? 0 : 1]);
+    if (touching) run(soften, near[0], near[1]);
   }
   if (glowing) {
     run(bright, full, steps[0]);
@@ -107,7 +116,7 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.P
   }
   last.uniforms.glowMap.value = steps[0].texture;
   last.uniforms.glow.value = glowing ? P.glow : 0;
-  last.uniforms.closeIn.value = touching ? P.contact : 0;
+  last.uniforms.closeIn.value = touching ? P.contact : mist?.thick ? 1 : 0;
   last.uniforms.time.value = performance.now() % 1000;
   run(last, full, null);
 }

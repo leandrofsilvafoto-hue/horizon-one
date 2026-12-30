@@ -12,6 +12,7 @@ import { reflections } from './surfaces.ts';
 import { levelFor, showLevel } from './far.ts';
 import { showRubble } from './rubble.ts';
 import { showTracks } from './tracks.ts';
+import { air, showAir } from './air.ts';
 import { dimOutside, light, mist, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
@@ -20,6 +21,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 scene.environment = reflections(renderer);
 paintNebula(renderer);
+scene.add(air);
 export const camera = new T.PerspectiveCamera(34, 1, 0.5, 1600);
 
 /** The usual view: from above and well back, like a strategy game. Pinch to go anywhere from beside the commander to high over the base. */
@@ -92,6 +94,7 @@ export function aimTitleCamera(): void {
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
   showDetail(true, 0);
   showRubble(camera.position, 20, [], []);
+  air.visible = false; // the cover stays clear
   showLevel(scene, 0);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
@@ -130,6 +133,7 @@ export function aimGameCamera(g: Game, d: number): void {
   showTracks(far);
   showLevel(scene, g.cutscene ? 0 : levelFor(far));
   light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
+  showAir(centre, far, mist.day, mist.colour, 1 - dimNow, g.s.buildings);
 }
 
 /** other: a scene to show in place of the planet's surface. */

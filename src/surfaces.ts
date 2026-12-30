@@ -12,7 +12,7 @@ T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varyi
 T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogHigh = dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y;\n#endif';
 T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying float vFogHigh; uniform float fogNear; uniform float fogFar;\n#endif';
 T.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-  float far = smoothstep(fogNear, fogFar, vFogDepth);
+  float far = 1. - exp(-pow(max(vFogDepth - fogNear, 0.) / (fogFar - fogNear), 1.15) * 1.5) * (.88 - .22 * smoothstep(8., 80., vFogHigh)); // hills fade back one behind the other
   float mist = exp(-max(vFogHigh + 7., 0.) * .13) * (1. - exp(-max(vFogDepth - 14., 0.) * .012)) * .6;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, max(far, mist));
 #endif`;
