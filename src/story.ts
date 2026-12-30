@@ -1,10 +1,12 @@
 // The story, one step at a time. Radio lines are one to three sentences.
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import type { Point } from './maths.ts';
-import { LANDER, findBuilding, isOnline, landingSite, nearestDeposit, type Game } from './game.ts';
+import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, type Game } from './game.ts';
 import { center, upgradeOf, type Upgrade } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
+import { mineAt } from './mines.ts';
 import { gridOf, isPowered } from './power.ts';
+import { nearestSeam, seamsKnown } from './underground.ts';
 import { SHIP, levelOf, type MakeId, type State, type StepId } from './state.ts';
 
 export type Step = {
@@ -25,7 +27,7 @@ export const costProgress = (g: Game, cost: Cost) =>
 
 let missingKind: DepositKind | null = null;
 /** The nearest known deposit. When there is none, that is what you are looking for. */
-const deposit = (g: Game, kind: DepositKind) => { const d = nearestDeposit(g, kind); if (!d) missingKind = kind; return d; };
+const deposit = (g: Game, kind: DepositKind): Point | null => { const d = nearestDeposit(g, kind); if (!d) missingKind = kind; return d; };
 /** The mineral the current step needs and nobody has found yet, or null. */
 export function lookingFor(g: Game): DepositKind | null { missingKind = null; return currentStep(g.s).where(g) ? null : missingKind; }
 
@@ -72,6 +74,8 @@ const make = (id: StepId, what: MakeId, title: string, text: string, radio: stri
   };
 };
 
+const rigStep = build('rig', 'Build a mining rig', 'Place it on the deposit you found and connect it. A cable to a rig can be twice as long.', 'That’s a big one. No cutter will ever reach it, so stand a rig on top and let it do the digging. It needs steady power.');
+
 export const STEPS: Step[] = [
   { id: 'sample', title: 'Take a sample', text: 'Walk to the dark rocks with red veins and hold Mine.', radio: 'Commander, this is Control. You are the first human on Veyra. Your crew is asleep aboard the Long Patience, and they stay up there until you can keep them alive. Start with iron.', done: g => g.s.mined.iron >= 4, where: g => deposit(g, 'iron'), progress: g => `Iron ${Math.min(4, g.s.mined.iron)}/4` },
   { id: 'road', title: 'Lay a road', text: 'Open Build, choose Road and draw one from the ship. Buildings stand along roads.', radio: 'Good hands. Now think like a builder, Commander. Everything you put up needs a road at its door, so mark one out from the ship.', done: g => g.s.roads.length > 0, where: () => LANDER, progress: () => '' },
@@ -82,7 +86,11 @@ export const STEPS: Step[] = [
   make('bars', 'ironBar', 'Smelt iron bars', 'Open the foundry and melt iron. It keeps working while you mine.', 'Light it up. Iron takes a while to melt, so go and find copper while you wait. Look for the green stones, east of the ship.', g => g.s.made.ironBar >= 10, ['ironBar', 10]),
   build('habitat', 'Build living quarters', 'Four beds, one galley. Your suit is not a home.', 'Real iron, made on Veyra. Nobody has ever said that before. Next, somewhere to sleep.'),
   build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand cutter, build a workshop.'),
+  make('cutter', 'drill', 'Make a better cutter', 'Lithium is too hard for the hand cutter. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
   build('battery', 'Store some power', 'Make a power cell at the workshop, then build a battery bank and connect it.', 'Everything you run stops when the sun goes down. There is lithium west of you, in the pink stone. Make a cell and bank some daylight.'),
+  make('scanner', 'scanner', 'Make a ground scanner', 'The rocks up here will not last. Make a scanner at the workshop and look underneath.', 'You have picked the easy ground clean, Commander. Our orbital survey says most of Veyra’s wealth is deep down. Let’s find out where.', g => !!g.s.upgrades.scanner),
+  { id: 'seam', title: 'Look under the ground', text: 'Tap Scan. If it hears something, follow the direction and scan again.', radio: 'The scanner feels for anything heavy below you. It gives you a direction first. Get close and it will pin it down.', done: g => seamsKnown(g).length > 0, where: () => null, progress: () => '' },
+  { ...rigStep, where: g => findBuilding(g, 'rig') ?? source(g, BLD.rig.cost) ?? nearestSeam(g, g.s) },
   build('hydro', 'Build the hydroponics hall', 'The oxygen plant can melt ice into water.', 'Your crew will need to eat, and we are not sending groceries. Build somewhere to grow things.'),
   make('organics', 'organics', 'Grow the first harvest', 'Start the growing racks. This one takes time, so keep the power on.', 'Seeds are in the hold, vacuum packed. Give them water and light, and then leave them alone.', g => g.s.made.organics >= 6, ['organics', 6]),
   make('meals', 'meals', 'Cook for the crew', 'The galley in the living quarters turns organics into meals.', 'Something green on Veyra. Take a picture. Then put enough meals by for your crew’s first days.', g => g.s.made.meals >= 8, ['meals', 8]),
@@ -111,6 +119,8 @@ export const STEPS: Step[] = [
 ];
 export const stepNumber = (s: State) => STEPS.findIndex(o => o.id === s.step);
 export const currentStep = (s: State) => STEPS[stepNumber(s)];
+/** Where to go next, or null. Down in a mine that is the way out. */
+export const goalOf = (g: Game): Point | null => { const m = mineAt(me(g)); return m ? { x: m.middle, z: 1 } : currentStep(g.s).where(g); };
 /** Seconds left on the current step when there is nothing to do but wait, or null. */
 export const stepWait = (g: Game) => currentStep(g.s).wait?.(g) ?? null;
 

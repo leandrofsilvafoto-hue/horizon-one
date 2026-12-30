@@ -1,6 +1,7 @@
 // Roads: the pieces the player lays, what they may touch, and how buildings stand beside them. No drawing here.
 import { ITEMS, type BuildingKind, type Cost } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
+import { nearMouth } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { FOOT, planOf, toPlan } from './plans.ts';
 import { canAfford, hasOre, pay, type Game } from './game.ts';
@@ -123,6 +124,7 @@ export function roadProblem(g: Game, r: Road): string {
   if (spots.some(p => hypot(p.x, p.z) > 330)) return 'Too far out';
   if (g.s.buildings.some(b => distance(b, r.c) < ROAD.longest + 20 && spots.some(p => toFoot(b, p) < ROAD.half + 0.2))) return 'A building is in the way';
   if (g.deposits.some(d => hasOre(d) && spots.some(p => distance(p, d) < ROAD.half + 1))) return 'A mineral deposit is in the way';
+  if (spots.some(p => nearMouth(p, 0))) return 'Too close to a mine';
   if (spots.some((p, i) => i > 1 && abs(groundAt(p.x, p.z) - groundAt(spots[i - 2].x, spots[i - 2].z)) > ROAD.steepest * distance(p, spots[i - 2]))) return 'Too steep here';
   if (!canAfford(g, roadCost(r))) return 'Not enough materials';
   return '';

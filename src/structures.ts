@@ -8,6 +8,7 @@ import { lerp } from './maths.ts';
 import { arch, around, as, ball, bent, box, decal, hoop, housing, limbShape, lit, model, part, pipe, tube, turned, type Decal, type Door, type Finish, type Model, type Part, type Rest, type Spot } from './models.ts';
 import { garden } from './garden.ts';
 import { ADDED, aerial, cooler } from './improved.ts';
+import { rigParts } from './rig.ts';
 import { PLANS, planOf } from './plans.ts';
 
 const { sin, cos, PI } = Math;
@@ -223,6 +224,7 @@ const SHAPES: Record<BuildingKind, Maker> = {
     if (level > 1) p.push(...[-1, 1].flatMap(s => cooler(s * 4.3, 0.36, 2.2, 1.3, 1.5)));
     return model(p, [bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], PI / 2), bent('@HELIX', 2, 0.52, 2.915, [0, 2.3, 0.9], -PI / 2), decal('HELIX', 1.2, 0.3, [0, 2.1, 5.46], 0, 0, C.dark)], 0.9);
   },
+  rig(accent, level) { const r = rigParts(accent, level); return model(r.parts, r.decals, 0.7); },
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];

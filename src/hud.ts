@@ -1,7 +1,8 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
+import { binShare, binSize, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, DIG, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, digProblem, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
@@ -16,7 +17,8 @@ import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, currentStep, lookingFor, stepNumber } from './story.ts';
+import { STEPS, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
+import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
 const { hypot, round, floor, abs } = Math;
@@ -68,7 +70,7 @@ export function onScreen(at: Point, up: number): { x: number; y: number; ahead: 
 let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
 /** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
 function digging(g: Game, t: Deposit): { text: string; progress?: number } {
-  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm' }; }
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : digProblem(g, t.kind) }; }
   const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
   if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
   if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
@@ -91,9 +93,11 @@ function noteworthy(g: Game): Note | null {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
-    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : b.kind === 'rig' ? `Digging ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${b.ore ?? 0} of ${binSize(b)} in the bin` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : b.kind === 'rig' ? binShare(b) : undefined };
   }
-  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
+  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
+  const seam = nearestSeam(g, p, 9);
+  if (seam) return { at: seam, up: 3.4, name: `${RES[seam.kind].name}, deep down`, text: `${leftIn(s, seam)} units. ${rigLevelFor(seam.kind) > 1 ? `Needs a level ${rigLevelFor(seam.kind)} mining rig` : 'Build a mining rig here'}`, item: seam.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
@@ -109,7 +113,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -126,10 +130,14 @@ export function showHud(g: Game, d: number): void {
 
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
-  const room = inside(g);
+  const room = inside(g), below = mineAt(me(g));
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
-  MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
+  MINERALS.forEach((k, i) => {
+    const e = el('stores').children[i];
+    write(e.children[1], String(s.stores[k]));
+    if (DIG[k].tier === 4) show(e, s.mined[k] + s.stores[k] > 0); // the rare ones take up room only once you have some
+  });
 
   // The goal, with one thin bar for each thing it still needs.
   const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;
@@ -174,11 +182,12 @@ export function showHud(g: Game, d: number): void {
   before = { x: p.x, z: p.z, played: s.played };
   const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(clamp(sunHeight(s) * 2.2, 0, 1) * 100) + '%',
     `${pad(round(abs(p.z)), 3)} ${p.z > 0 ? 'S' : 'N'} ${pad(round(abs(p.x)), 3)} ${p.x < 0 ? 'W' : 'E'}`, round(distance(p, LANDER)) + ' m', speed.toFixed(1) + ' m/s'];
+  if (below) { values[3] = below.name; values[4] = round(-groundAt(p.x, p.z)) + ' m down'; }
   values.forEach((v, i) => write(el('place').children[i].children[1], v));
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
   write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
   const facing = bearing();
-  write(el('bearing').children[0], room ? BLD[room.kind].name : `${pad(facing, 3)}° ${wayName(facing)}`);
+  write(el('bearing').children[0], room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
   const free = !g.cutscene && !g.placing && !g.cabling && !g.paving && !room;
@@ -187,12 +196,12 @@ export function showHud(g: Game, d: number): void {
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
-  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length ? 'Turn' : ''); }
+  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && g.placing.kind !== 'rig' ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
     label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : g.canBoard ? 'Drive' : '');
-    label('third', s.inRover ? '' : 'Build');
+    label('third', s.inRover || below ? '' : 'Build');
   }
   el('action').style.setProperty('--share', String(note?.share ?? 1));
   el('action').classList.toggle('off', !!note?.bad);
