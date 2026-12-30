@@ -322,6 +322,7 @@ async function roadsAndLevels() {
   await page.waitForTimeout(2500); // the camera climbs
   await draw([590, 440], [500, 640]);
   await roads(1);
+  assert.equal(await page.evaluate(() => document.querySelector('#hud').clientHeight), 820, 'the frame fills the screen');
   await shot(page, '18-road');
   await page.tap('#undoRoad');
   await roads(0);
