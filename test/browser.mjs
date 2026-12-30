@@ -127,10 +127,24 @@ async function savesAndOffline() {
   await page.waitForTimeout(3500);
   await shot(page, '9-base');
 
+  // The commander menu: every slot shows, a tap picks one, and the tabs lead to the other menus.
+  await page.tap('#commander');
+  assert.equal(await page.locator('.slot').count(), 5);
+  await page.tap('[data-id=pack]');
+  assert.equal(await page.getAttribute('[data-id=pack]', 'aria-pressed'), 'true');
+  await page.waitForTimeout(1500);
+  await shot(page, '9b-commander');
+  await page.tap('[data-tab=menu]');
+  assert.equal(await page.textContent('#sheetTitle'), 'System');
+  await page.tap('#shut');
+
   // Build a landing pad and drive.
   await page.tap('#third');
   await page.waitForTimeout(300);
   await shot(page, '10-build');
+  await page.tap('[data-id="see:battery"]');
+  assert.match(await page.textContent('.detail'), /Stores 100 more power/);
+  await page.tap('[data-id="see:solar"]');
   await page.tap('[data-id=solar]');
   await page.waitForTimeout(700);
   await shot(page, '11-placing');

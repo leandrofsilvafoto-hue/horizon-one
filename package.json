@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/geist-mono": "6.0.2",
     "@fontsource/geist-sans": "6.0.2",
     "@fontsource/michroma": "6.0.2",
     "three": "0.188.0"

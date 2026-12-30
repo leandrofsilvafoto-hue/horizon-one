@@ -1,18 +1,29 @@
-// The overlay in play: stores, goal, bars, radar, marker, buttons, radio and toasts.
+// The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, MINERALS, RES } from './data.ts';
-import { bag, bagSize, hasOre, me, powerSize, total, type Game } from './game.ts';
+import { BLD, CORPS, DAY, MINERALS, RES } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, powerSize, suitAir, sunHeight, total, type Game } from './game.ts';
+import { drawFrame, moveHands } from './frame.ts';
+import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
-import { clamp, distance } from './maths.ts';
+import { clamp, distance, type Point } from './maths.ts';
 import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
+import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { play } from './sound.ts';
 import { STEPS } from './story.ts';
-import { camera, look } from './view.ts';
+import { camera } from './view.ts';
 
-const { hypot, round } = Math;
-el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}">0<span>${RES[k].name}</span></div>`).join('');
-el('bars').innerHTML = ['Oxygen', 'Power', 'Cargo', 'Rover'].map(n => `<div class="bar"><i></i><span data-is="${n}">${n}</span><span></span></div>`).join('');
+const { hypot, round, floor, abs } = Math;
+const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
+export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
+export const clock = (seconds: number) => `${floor(seconds / 60)}:${pad(floor(seconds % 60))}`;
+
+el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}"><i></i><b>0</b><span>${RES[k].name}</span></div>`).join('');
+el('face').innerHTML = helixEmblem('badge');
+el('vitals').innerHTML = `<div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div>`
+  + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
+const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
+el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
 
 let radioLeft = 0, toastLeft = 0, wait = 0;
 export function radio(text: string): void {
@@ -26,44 +37,111 @@ export function toast(text: string, time = 2.6): void {
   show(el('toast'), true);
   toastLeft = time;
 }
-export function resetHud(): void { radioLeft = toastLeft = wait = 0; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; }
+export function resetHud(): void { radioLeft = toastLeft = wait = 0; before = null; goalKey = ''; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; drawFrame(); }
 
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
-function bar(i: number, amount: number, text: string, low: boolean): void {
-  const b = el('bars').children[i];
-  (b.children[0] as HTMLElement).style.transform = `scaleX(${clamp(amount, 0, 1)})`;
-  write(b.children[2], text);
-  b.classList.toggle('low', low);
+/** One line of the vitals. parts are [share of the line, colour]. */
+function line(i: number, parts: [number, string][], text: string, low: boolean): void {
+  const l = el('lines').children[i];
+  let at = 0;
+  const stops = parts.map(([n, colour]) => { const from = at; at = clamp(at + n * 100, 0, 100); return `${colour} ${from.toFixed(1)}% ${at.toFixed(1)}%`; });
+  (l.children[2] as HTMLElement).style.backgroundImage = `linear-gradient(90deg, ${[...stops, `transparent ${at.toFixed(1)}%`].join(', ')})`;
+  write(l.children[1], text);
+  l.classList.toggle('low', low);
 }
 function label(id: string, text: string): void { show(el(id), !!text); if (text) { write(el(id), text); el(id).dataset.is = text; } }
 
 const spot = new T.Vector3();
+/** Where something is on the screen. ahead is false when it is behind the camera. */
+function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
+  spot.set(at.x, groundAt(at.x, at.z) + up, at.z).project(camera);
+  return { x: spot.x, y: spot.y, ahead: spot.z <= 1 };
+}
+
+type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; share?: number };
+/** What the thin line in the world points at: whatever the large button would act on. */
+function noteworthy(g: Game): Note | null {
+  const s = g.s, p = me(g), t = g.target;
+  if (g.cutscene) return null;
+  if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
+  if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
+  if (g.use) { const b = s.buildings.filter(b => b.kind === g.use!.kind).sort((a, b) => distance(a, p) - distance(b, p))[0]; return { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name, text: 'Online' }; }
+  if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', text: canMine(g) ? `${floor(t.amount)} of ${floor(t.full)} units left` : bagFull(g) ? 'Your cargo is full' : 'Needs the rover drill arm', bad: !canMine(g), share: t.amount / t.full };
+  if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
+  return null;
+}
+
+let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', corner = [0, 0];
+addEventListener('resize', () => { goalKey = ''; });
 export function showHud(g: Game, d: number): void {
   if (radioLeft > 0 && (radioLeft -= d) <= 0) show(el('radio'), false);
   if (toastLeft > 0 && (toastLeft -= d) <= 0) show(el('toast'), false);
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
+  moveHands();
 
-  const step = STEPS[g.s.step], goal = g.cutscene ? null : step.where(g), marker = el('marker');
-  marker.style.visibility = goal ? '' : 'hidden';
+  const step = STEPS[g.s.step], goal = g.cutscene ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
-    spot.set(goal.x, groundAt(goal.x, goal.z) + 4, goal.z).project(camera);
-    const behind = spot.z > 1, x = clamp(behind ? -spot.x : spot.x, -0.86, 0.86), y = clamp(behind ? -1 : spot.y, -0.45, 0.55);
-    marker.style.transform = `translate(${(x + 1) / 2 * innerWidth}px, ${(1 - y) / 2 * innerHeight}px) translate(-50%, -100%)`;
+    const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
+    const px = (x + 1) / 2 * innerWidth, under = px < 370 ? el('topLeft') : px > innerWidth - 270 ? el('topRight') : null; // never over the words in the corners
+    marker.style.transform = `translate(${px}px, ${Math.max((1 - y) / 2 * innerHeight, under ? corner[under === el('topLeft') ? 0 : 1] : 0)}px) translate(-50%, -100%)`;
+  }
+  show(callout, !!note);
+  if (note) {
+    const at = onScreen(note.at, note.up), x = clamp((at.x + 1) / 2 * innerWidth, 20, innerWidth - 250), y = clamp((1 - at.y) / 2 * innerHeight, 150, innerHeight - 150);
+    callout.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
-  const s = g.s, p = me(g), load = total(bag(g)), progress = step.progress(g);
-  MINERALS.forEach((k, i) => { el('stores').children[i].firstChild!.nodeValue = String(s.stores[k]); });
-  write(el('goal').children[0], step.title);
-  write(el('goal').children[1], step.text + (progress ? ' ' + progress : ''));
-  if (goal) write(marker.children[1], round(distance(goal, p)) + ' m');
-  bar(0, s.oxygen, round(s.oxygen * 100) + '%', s.oxygen < 0.3);
-  bar(1, s.power / powerSize(g), (g.net >= 0 ? '+' : '') + g.net.toFixed(1), s.power < 8);
-  bar(2, load / bagSize(g), `${load}/${bagSize(g)}`, load >= bagSize(g));
-  show(el('bars').children[3], !!s.rover);
-  if (s.rover) bar(3, s.rover.charge, round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
+  const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
+  MINERALS.forEach((k, i) => write(el('stores').children[i].children[1], String(s.stores[k])));
 
+  // The goal, with one thin bar for each thing it still needs.
+  const progress = step.progress(g), key = s.step + progress;
+  if (key !== goalKey) {
+    goalKey = key;
+    const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
+    write(text[0], `Objective ${pad(s.step + 1)}/${STEPS.length}`);
+    write(text[1], step.title);
+    write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : ''));
+    text[3].innerHTML = needs.map(n => n && `<div style="--mineral:${LOOK.mineral[MINERALS.find(k => RES[k].name === n[1])!]};--share:${+n[2] / +n[3]}"><span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`).join('');
+    corner = [el('topLeft'), el('topRight')].map(e => e.getBoundingClientRect().bottom + 60);
+  }
+  if (goal) write(marker.children[1], round(distance(goal, p)) + ' m');
+  if (note) {
+    write(callout.children[1].children[0], note.name);
+    write(callout.children[1].children[1], note.text);
+    callout.classList.toggle('bad', !!note.bad);
+  }
+
+  // Vitals.
+  const breathing = s.inRover || canBreathe(g), low = s.oxygen < 0.3, air = el('air').children;
+  (air[0].children[2] as SVGElement).style.strokeDashoffset = String(100 - s.oxygen * 100);
+  write(air[1], String(round(s.oxygen * 100)));
+  write(air[3], breathing ? s.oxygen < 0.995 ? 'Refilling' : 'Air supply' : `${clock(s.oxygen * suitAir(g))} left`);
+  el('air').classList.toggle('low', low);
+  el('hud').classList.toggle('danger', low && !breathing);
+  line(0, [[s.power / powerSize(g), 'var(--text)']], `${round(s.power)}/${powerSize(g)}  ${g.net >= 0 ? '+' : '−'}${abs(g.net).toFixed(1)}`, s.power < 8);
+  line(1, MINERALS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
+  show(el('lines').children[2], !!s.rover);
+  if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
+
+  // Time and place.
+  const part = s.time / DAY % 1, hours = (6 + part * 24) % 24, day = part < 0.5;
+  if (before && s.played > before.played) speed = hypot(p.x - before.x, p.z - before.z) / (s.played - before.played);
+  if (speed > 60) speed = 0; // carried home, not running
+  before = { x: p.x, z: p.z, played: s.played };
+  const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(clamp(sunHeight(s) * 2.2, 0, 1) * 100) + '%',
+    `${pad(round(abs(p.z)), 3)} ${p.z > 0 ? 'S' : 'N'} ${pad(round(abs(p.x)), 3)} ${p.x < 0 ? 'W' : 'E'}`, round(distance(p, LANDER)) + ' m', speed.toFixed(1) + ' m/s'];
+  values.forEach((v, i) => write(el('place').children[i].children[1], v));
+  write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
+  write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
+  const facing = bearing();
+  write(el('bearing').children[0], `${pad(facing, 3)}° ${wayName(facing)}`);
+  write(el('bearing').children[1], `${reach()} m`);
+
+  // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', 'Rotate'); }
   else {
@@ -71,46 +149,9 @@ export function showHud(g: Game, d: number): void {
     label('second', s.inRover ? 'Exit' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover ? '' : 'Build');
   }
-  radar(g);
+  el('action').style.setProperty('--share', String(note?.share ?? 1));
+  el('action').classList.toggle('off', !!note?.bad);
+  drawRadar(g);
 }
 /** Refresh everything on the next frame. */
 export const refreshHud = () => { wait = 0; };
-
-const c = el<HTMLCanvasElement>('radar').getContext('2d')!;
-function radar(g: Game): void {
-  const p = me(g), s = g.s, scale = 140 / (s.inRover ? 150 : 75), R = LOOK.radar;
-  c.clearRect(0, 0, 312, 312);
-  c.save();
-  c.translate(156, 156);
-  c.fillStyle = R.back;
-  c.beginPath(); c.arc(0, 0, 154, 0, 7); c.fill(); c.clip();
-  c.strokeStyle = R.ring;
-  c.lineWidth = 2;
-  for (const r of [50, 100, 150]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
-  c.save();
-  c.rotate(look.yaw);
-  const dot = (o: { x: number; z: number }, size: number, colour: string, square = false) => {
-    const x = (o.x - p.x) * scale, y = (o.z - p.z) * scale;
-    if (hypot(x, y) > 160) return;
-    c.fillStyle = colour;
-    if (square) c.fillRect(x - size, y - size, size * 2, size * 2); else { c.beginPath(); c.arc(x, y, size, 0, 7); c.fill(); }
-  };
-  for (const n of g.deposits) if (hasOre(n)) dot(n, 5, LOOK.mineral[n.kind]);
-  for (const b of s.buildings) dot(b, BLD[b.kind].radius > 7 ? 9 : 7, R.building, true);
-  dot({ x: 0, z: 0 }, 10, R.home, true);
-  if (s.rover && !s.inRover) dot(s.rover, 8, LOOK.accent, true);
-  const goal = STEPS[s.step].where(g);
-  if (goal) {
-    let x = (goal.x - p.x) * scale, y = (goal.z - p.z) * scale;
-    const l = hypot(x, y);
-    if (l > 140) { x *= 140 / l; y *= 140 / l; }
-    c.strokeStyle = R.home;
-    c.lineWidth = 4;
-    c.beginPath(); c.arc(x, y, 12, 0, 7); c.stroke();
-  }
-  c.restore();
-  c.rotate(look.yaw - (s.inRover ? s.rover!.heading : s.heading) + Math.PI);
-  c.fillStyle = R.home;
-  c.beginPath(); c.moveTo(0, -15); c.lineTo(10, 11); c.lineTo(0, 5); c.lineTo(-10, 11); c.fill();
-  c.restore();
-}

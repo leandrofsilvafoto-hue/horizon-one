@@ -20,7 +20,10 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | Shapes of ships, buildings, rover | `src/models.ts` |
 | What rock, hull and crystal look like up close | `src/surfaces.ts` |
 | Glow, contrast, grain | `src/look.ts` (`picture`), drawn by `src/picture.ts` |
-| Page layout and type sizes | `src/style.css` |
+| Page layout and type sizes | `src/style.css` (basics, title, film), `src/hud.css` (in play), `src/console.css` (menus) |
+| Frame, map and readouts in play | `src/frame.ts`, `src/radar.ts`, `src/hud.ts` |
+| Commander menu and its gear slots | `src/commander.ts`, `SLOTS` in `src/data.ts` |
+| The room behind the menus | `src/stage.ts` |
 | Costs, speeds, names, descriptions | `src/data.ts` |
 | Story steps and radio lines | `src/story.ts` |
 | Rules | `src/simulation.ts` |

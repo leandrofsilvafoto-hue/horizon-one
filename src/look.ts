@@ -96,7 +96,9 @@ export const LOOK = {
 
   commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },
-  radar: { back: '#0b0f13e8', ring: '#3a4853', building: '#9babb5', home: '#ffffff' },
+  radar: { back: '#080c10b8', ring: '#e8eef126', contour: '#a9bccb', tick: '#e8eef1', building: '#c3ced5', home: '#ffffff', sweep: '#e8eef114' },
+  // The dark room where the menus show the commander, buildings and vehicles.
+  stage: { back: '#07090c', haze: '#3a4f61', floor: '#181c20', lines: '#b9ccd8', key: '#fff1de', keyStrength: 4.8, rim: '#bcd8f2', rimStrength: 7, fill: ['#8fa6bb', '#15181c'], fillStrength: 0.55 },
   thumb: { back: '#1a2128', ground: '#20262c' },
 };
 

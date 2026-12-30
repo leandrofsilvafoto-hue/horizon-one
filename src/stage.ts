@@ -1,0 +1,154 @@
+// The dark room behind the menus: shows the commander, a building or the rover on a measuring floor. It is drawn in place of the planet while a menu needs it.
+import * as T from 'three';
+import { BLD, type BuildingKind, type SlotId } from './data.ts';
+import { LOOK } from './look.ts';
+import { clamp, lerp, turn } from './maths.ts';
+import { makeMan, type Man } from './man.ts';
+import { buildingModel, discard, makeRover, meshes } from './models.ts';
+import { el } from './page.ts';
+import { camera } from './view.ts';
+import { scene as world } from './world.ts';
+
+const { sin, cos, PI, max, tan } = Math;
+export type Subject = 'commander' | 'rover' | BuildingKind;
+type Fit = { arm?: boolean; rack?: boolean };
+type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
+
+const L = LOOK.stage, FOV = 24;
+const room = new T.Scene();
+room.background = backdrop();
+const key = new T.SpotLight(L.key, 1, 0, 0.5, 0.7, 0), left = new T.DirectionalLight(L.rim, L.rimStrength), right = new T.DirectionalLight(L.rim, L.rimStrength * 0.5);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.bias = -0.0006;
+room.add(key, key.target, left, right, new T.HemisphereLight(L.fill[0], L.fill[1], L.fillStrength));
+const floor = new T.Mesh(new T.CircleGeometry(1, 96).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: L.floor, roughness: 0.62, metalness: 0.3, transparent: true, alphaMap: fade(), depthWrite: false }));
+floor.receiveShadow = true;
+const dial = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: rings(), transparent: true, depthWrite: false, opacity: 0.75 }));
+dial.position.y = 0.004;
+dial.renderOrder = 1;
+room.add(floor, dial);
+
+/** A soft light on the wall behind, fading to black at the edges of the screen. */
+function backdrop(): T.Texture { return paint([[0, L.haze], [0.55, L.back], [1, L.back]]); }
+/** Lets the floor melt into the dark. */
+function fade(): T.Texture { return paint([[0, '#fff'], [0.3, '#fff'], [1, '#000']]); }
+function paint(stops: [number, string][]): T.Texture {
+  const sheet = document.createElement('canvas'), c = sheet.getContext('2d')!, g = c.createRadialGradient(256, 256, 0, 256, 256, 256);
+  sheet.width = sheet.height = 512;
+  for (const [at, colour] of stops) g.addColorStop(at, colour);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+  const t = new T.CanvasTexture(sheet);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
+/** Rings and marks for the floor, like the plate of an instrument. */
+function rings(): T.Texture {
+  const sheet = document.createElement('canvas'), c = sheet.getContext('2d')!, n = 1024;
+  sheet.width = sheet.height = n;
+  c.translate(n / 2, n / 2);
+  c.strokeStyle = L.lines;
+  const ring = (r: number, wide: number, a: number, dash: number[] = []) => { c.globalAlpha = a; c.lineWidth = wide; c.setLineDash(dash); c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); c.setLineDash([]); };
+  ring(500, 2, 0.35); ring(330, 3, 0.9); ring(318, 1.5, 0.35); ring(210, 1.5, 0.3, [3, 9]); ring(420, 1.5, 0.25, [40, 14]);
+  for (let i = 0; i < 180; i++) {
+    const a = i * PI / 90, from = 336, to = i % 15 ? i % 5 ? 344 : 352 : 372;
+    c.globalAlpha = i % 15 ? 0.45 : 0.95; c.lineWidth = i % 15 ? 1.5 : 3;
+    c.beginPath(); c.moveTo(sin(a) * from, cos(a) * from); c.lineTo(sin(a) * to, cos(a) * to); c.stroke();
+  }
+  c.globalAlpha = 0.3; c.lineWidth = 1.5;
+  for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; c.beginPath(); c.moveTo(sin(a) * 380, cos(a) * 380); c.lineTo(sin(a) * 500, cos(a) * 500); c.stroke(); }
+  const t = new T.CanvasTexture(sheet);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Where to look for each piece of gear, and where on the suit its line ends. */
+const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
+  tool: { yaw: -0.75, pitch: 0.1, y: 1.2, size: 1.65, at: [-0.25, 1.12, 0.42] },
+  pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.3] },
+  air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.2, 1.46, -0.2] },
+  primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [-0.2, 1.62, -0.12] },
+  sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.17, 0.98, 0.02] },
+};
+/** Seen from the front, the things on the back are pointed at where they stick out. */
+const FRONT: Partial<Record<SlotId, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
+const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
+
+let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
+let gear: SlotId | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
+
+/** Show something, or null to go back to the planet. */
+export function setStage(to: Subject | null, fit: Fit = {}): void {
+  const same = to === subject;
+  if (!same) {
+    clear();
+    clear = () => {};
+    thing = man = null;
+    subject = to;
+    if (!to) { camera.clearViewOffset(); return; }
+    if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1); m.close(true); thing = m.group; clear = () => m.discard(); }
+    else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent)); clear = () => discard(group); }
+    room.add(thing);
+    room.environment = world.environment;
+    room.environmentIntensity = 0.8;
+    const r = to === 'commander' ? 1.05 : to === 'rover' ? 3.7 : BLD[to].radius;
+    view = to === 'commander' ? WHOLE : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: r * 2.75 };
+    now = { ...view, size: view.size * 1.12 };
+    gear = null;
+    spun = spin = 0;
+    floor.scale.setScalar(r * 5);
+    dial.scale.set(r * 1.62, 1, r * 1.62);
+    key.position.set(r * 3, r * 6, r * 5);
+    key.intensity = L.keyStrength;
+    Object.assign(key.shadow.camera, { near: r, far: r * 16 });
+    key.shadow.camera.updateProjectionMatrix();
+    left.position.set(-5, 3.4, -5); right.position.set(6, 2, -4);
+  }
+  if (to === 'rover' && thing) { const [arm, rack] = thing.children.slice(-2); arm.visible = !!fit.arm; rack.visible = !!fit.rack; }
+}
+/** Turn the commander to show one piece of gear, or null for all of them. */
+export function showGear(slot: SlotId | null): void { gear = slot; spun = 0; }
+export const stageOpen = () => !!subject;
+
+/** Move everything on and return the scene to draw, or null when no menu needs it. */
+export function moveStage(d: number): T.Scene | null {
+  if (!thing) return null;
+  time += d;
+  const want = gear ? GEAR[gear] : view, ease = 1 - Math.exp(-d * 5.5);
+  if (man) man.move({ x: 0, z: 0, heading: 0, working: !gear || gear === 'tool' }, d);
+  else if (performance.now() - touched > 2500) spun += d * 0.16;
+  spin = lerp(spin, 0, 1 - Math.exp(-d * 4));
+  spun += spin * d;
+  now = { yaw: turn(now.yaw, want.yaw + spun, ease), pitch: lerp(now.pitch, want.pitch, ease), y: lerp(now.y, want.y, ease), size: lerp(now.size, want.size, ease) };
+
+  // Fit it into the empty window the page leaves for it.
+  const hole = el('sheetBody').querySelector('.window')?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+  const metres = now.size / max(60, Math.min(hole.height * 0.9, hole.width * (man ? 2.1 : 1.05))), far = metres * innerHeight / (2 * tan(FOV * PI / 360));
+  camera.fov = FOV;
+  camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - hole.x - hole.width / 2, innerHeight / 2 - hole.y - hole.height / 2, innerWidth, innerHeight);
+  camera.position.set(sin(now.yaw) * cos(now.pitch) * far, now.y + sin(now.pitch) * far, cos(now.yaw) * cos(now.pitch) * far);
+  camera.lookAt(0, now.y, 0);
+  camera.updateMatrixWorld();
+  // The lights stay with the camera, so every side is lit well.
+  for (const [light, a, y, n] of [[key, 0.75, 1.15, 5], [left, PI - 0.75, 0.5, 5], [right, PI + 0.85, 0.35, 5]] as const) light.position.set(sin(now.yaw + a) * n * now.size / 2, now.size * y * 2, cos(now.yaw + a) * n * now.size / 2);
+  key.target.position.set(0, now.y * 0.6, 0);
+  dial.rotation.y = time * 0.02;
+  return room;
+}
+
+const spot = new T.Vector3();
+/** Where a piece of gear is on the screen. */
+export function gearOnScreen(slot: SlotId): { x: number; y: number } {
+  spot.set(...(gear ? GEAR[slot].at : FRONT[slot] ?? GEAR[slot].at)).project(camera);
+  return { x: (spot.x + 1) / 2 * innerWidth, y: (1 - spot.y) / 2 * innerHeight };
+}
+
+/* Drag in the window to turn it. */
+let drag = NaN;
+const body = el('sheetBody');
+body.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('.window')) { drag = e.clientX; touched = performance.now(); (e.target as HTMLElement).setPointerCapture(e.pointerId); } });
+body.addEventListener('pointermove', e => { if (drag !== drag) return; const by = e.clientX - drag; drag = e.clientX; spun -= by * 0.01; spin = clamp(-by * 0.25, -3, 3); touched = performance.now(); });
+for (const t of ['pointerup', 'pointercancel']) body.addEventListener(t, () => { drag = NaN; });

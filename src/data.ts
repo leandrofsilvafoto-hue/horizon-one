@@ -44,6 +44,17 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
   cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { silica: 16, titan: 8 }, needs: 'rover' },
 };
 
+/** What the commander wears and carries. Each slot starts with something basic, and some have a better one to make. */
+export type SlotId = 'tool' | 'pack' | 'air' | 'primary' | 'sidearm';
+export type Slot = { label: string; name: string; text: string; upgrade?: UpgradeId; weapon?: true };
+export const SLOTS: Record<SlotId, Slot> = {
+  tool: { label: 'Tool', name: 'Hand cutter', text: 'Cuts iron, silica and ice. Too weak for titanium.', upgrade: 'drill' },
+  pack: { label: 'Backpack', name: 'Field pack', text: 'Carry 14 units before you have to unload.', upgrade: 'pack' },
+  air: { label: 'Life support', name: 'Single air tank', text: 'Refills by itself at the ship, near an oxygen plant and in the rover.', upgrade: 'tank' },
+  primary: { label: 'Primary weapon', name: 'No weapon yet', text: 'The suit has a mount for a rifle. Nothing on Veyra needs one so far.', weapon: true },
+  sidearm: { label: 'Sidearm', name: 'No sidearm yet', text: 'The holster is empty. Nothing on Veyra needs one so far.', weapon: true },
+};
+
 export const DAY = 420; // seconds in one Veyra day
 
 export const TUNE = {

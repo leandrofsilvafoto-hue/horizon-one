@@ -3,19 +3,27 @@ import '@fontsource/michroma/latin-400.css';
 import '@fontsource/geist-sans/latin-400.css';
 import '@fontsource/geist-sans/latin-500.css';
 import '@fontsource/geist-sans/latin-600.css';
+import '@fontsource/geist-mono/latin-400.css';
+import '@fontsource/geist-mono/latin-500.css';
 import './style.css';
+import './hud.css';
+import './console.css';
 import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
+import { openCommander, showLeads } from './commander.ts';
+import { drawFrame } from './frame.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
+import type { UpgradeId } from './data.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { setUpOffline } from './offline.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
-import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, sheetOpen } from './sheets.ts';
+import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, setTabs, sheetOpen, type Tab } from './sheets.ts';
+import { moveStage } from './stage.ts';
 import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
@@ -85,14 +93,14 @@ function handle(e: GameEvent): void {
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
 }
-function upgrades(at: 'workshop' | 'depot'): void {
+function upgrades(at: 'workshop' | 'depot', seen?: UpgradeId): void {
   letGo();
   const g = game!;
   openUpgrades(g, at, id => {
     if (!craft(g, id)) return;
     runEvents();
-    if (id === 'rover') closeSheet(); else upgrades(at);
-  });
+    if (id === 'rover') closeSheet(); else upgrades(at, id);
+  }, seen);
 }
 function runEvents(): void { while (game?.events.length) handle(game.events.shift()!); refreshHud(); }
 
@@ -125,16 +133,27 @@ const controls: Controls = {
   second: act(pressSecond),
   third: act(g => {
     if (g.placing) return rotatePlacing(g);
-    if (g.s.inRover) return toast('Leave the rover to build.');
-    letGo();
-    openBuild(g, kind => { startPlacing(g, kind); runEvents(); });
+    build(g);
   }),
+  gear: act(g => { letGo(); openCommander(g); }),
   menu: () => {
     if (sheetOpen()) closeSheet();
     else if (game?.placing) act(pressSecond)();
     else if (game) menu();
   },
 };
+
+function build(g: Game): void {
+  if (g.s.inRover) { closeSheet(); return toast('Leave the rover to build.'); }
+  letGo();
+  openBuild(g, kind => { startPlacing(g, kind); runEvents(); });
+}
+/** The tabs along the top of the menus. */
+function openTab(tab: Tab): void {
+  const g = game;
+  if (!g) return;
+  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else openCommander(g);
+}
 
 /* ---------- The loop ---------- */
 
@@ -170,9 +189,11 @@ function frame(now: number): void {
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
-  if (g && !g.cutscene && el('hud').classList.contains('hide')) show(el('hud'), true);
+  if (g && !g.cutscene && el('hud').classList.contains('hide')) { show(el('hud'), true); drawFrame(); }
   movePuffs(d, camera.quaternion);
-  draw(film);
+  const room = moveStage(d);
+  if (room) showLeads();
+  draw(room ?? film);
 }
 
 /** Going to the background: save, and be paused on return. */
@@ -193,6 +214,7 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   addEventListener('pagehide', leave);
   listen(controls);
+  setTabs(openTab);
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
   setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);
