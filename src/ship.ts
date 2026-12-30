@@ -196,6 +196,7 @@ function leg(x: number, z: number): Part[] {
 
 export const RAMP = { x: 2.16, y: 2.8, z: 2, length: 4.5 }; // where the ramp hinges, from the ship's middle
 const RAMP_DOWN = Math.asin((RAMP.y - 0.06) / RAMP.length);
+export const RAMP_SLOPE = Math.tan(RAMP_DOWN);
 /** Lies along +x from its hinge when level. */
 const ramp = (accent: string): Part[] => [
   as(ARMOUR, box(RAMP.length, 0.1, 1.7, WHITE, RAMP.length / 2, -0.05, 0)), as(GEAR, box(RAMP.length - 0.2, 0.03, 1.2, C.dark, RAMP.length / 2, 0.01, 0)),

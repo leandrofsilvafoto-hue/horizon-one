@@ -180,7 +180,7 @@ export function aimTorch(at: T.Vector3, heading: number, rover: boolean, on: boo
 }
 
 /* ---------- Sky ---------- */
-const NOISE = `
+export const NOISE = `
   float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float soft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
@@ -191,6 +191,7 @@ const colour = (c: string) => ({ value: new T.Color(c) });
 
 /** The band of gas and faint stars. Too slow to work out every frame, so it is drawn once onto a cube. */
 const nebula = new T.WebGLCubeRenderTarget(1024, { type: T.HalfFloatType });
+export const nebulaMap = nebula.texture;
 export function paintNebula(renderer: T.WebGLRenderer): void {
   const room = new T.Scene(), ball = new T.Mesh(new T.SphereGeometry(10, 32, 24), new T.ShaderMaterial({
     side: T.BackSide, uniforms: { cool: colour(LOOK.nebula.cool), warm: colour(LOOK.nebula.warm) }, vertexShader: DIRECTION,
@@ -276,6 +277,19 @@ giant.position.set(-470, 300, -830);
 giant.renderOrder = -1;
 ring.renderOrder = -1;
 giant.add(ring);
+/** The same giant for the space scene, clear of this planet's haze. */
+export function farGiant(light: T.Vector3): T.Mesh {
+  const copy = giant.clone();
+  copy.traverse(o => {
+    const m = (o as T.Mesh<T.BufferGeometry, T.ShaderMaterial>), own = m.material.clone();
+    own.uniforms.haze.value = 0;
+    own.uniforms.light.value = light; // in the giant's own directions
+    m.material = own;
+    m.geometry = m.geometry.clone();
+  });
+  copy.rotation.copy(tilt);
+  return copy;
+}
 const heaven = new T.Group();
 heaven.add(dome, starField, giant);
 scene.add(heaven);

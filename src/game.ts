@@ -2,6 +2,7 @@
 import { BLD, CORPS, DAY, MINERALS, TUNE, type BuildingKind, type Cost, type DepositKind, type Minerals } from './data.ts';
 import { distance, type Point } from './maths.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
+import { park, type Circle } from './flight.ts';
 import type { Building, State } from './state.ts';
 
 export type Deposit = DepositSpot & { amount: number };
@@ -27,6 +28,7 @@ export type Input = { x: number; z: number; mine: boolean }; // x and z: which w
 
 export type Game = {
   s: State;
+  ship: { heading: number; circles: Circle[] }; // which way it is parked, and what you bump into
   deposits: Deposit[];
   input: Input;
   events: GameEvent[];
@@ -48,7 +50,7 @@ export type Game = {
 
 export function makeGame(s: State): Game {
   return {
-    s, deposits: depositSpots.map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
+    s, ship: park(s.buildings), deposits: depositSpots.map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null,
     target: null, use: null, canBoard: false, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     net: 0, crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,

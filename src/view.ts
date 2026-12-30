@@ -34,7 +34,7 @@ export function resetCamera(): void { Object.assign(look, { yaw: PI * 0.12, pitc
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
   const dx = sin(look.yaw) * cos(look.pitch), dy = sin(look.pitch), dz = cos(look.yaw) * cos(look.pitch);
-  const blocks = [{ x: 0, z: 0, r: 2.6, h: 12 }];
+  const blocks = g.ship.circles.map(c => ({ ...c, h: groundAt(0, 0) + 5.6 }));
   for (const b of g.s.buildings) if (BLD[b.kind].height) blocks.push({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.5, h: groundAt(b.x, b.z) + BLD[b.kind].height + 0.5 });
   let clear = wanted;
   search: for (let t = 1.5; t < wanted; t += 0.6) for (const b of blocks)
@@ -79,7 +79,8 @@ export function aimGameCamera(g: Game, d: number): void {
   light(g.s.time, centre, camera.position, renderer.getPixelRatio());
 }
 
-export const draw = () => drawPicture(renderer, scene, camera, QUALITY[quality].glow);
+/** other: a scene to show in place of the planet's surface. */
+export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow);
 
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.

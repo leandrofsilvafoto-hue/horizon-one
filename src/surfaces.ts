@@ -68,6 +68,8 @@ function image(address: string, colours = false): T.Texture {
   return texture;
 }
 const rock = { value: rockPattern() }, plates = { value: image(hullSheet) }, groundWide = { value: image(wideSheet) }, groundClose = { value: image(closeSheet) };
+/** The wide ground scan, for other shaders. */
+export const groundScan = groundWide;
 const stoneColour = image(stoneSheet, true), stoneBumps = image(stoneBumpSheet);
 /** Resolves when every image is in memory. A missing image only costs detail, so the game starts anyway. */
 export const surfacesReady = Promise.allSettled(loading);

@@ -22,6 +22,26 @@ function tone(from: number, time = 0.08, shape: OscillatorType = 'square', volum
   o.stop(now + time);
 }
 
+let engine: { level: GainNode; tone: BiquadFilterNode } | null = null;
+/** The roar of the engines. level 0 to 1, tone 0 (deep) to 1 (harsh). Call every frame while it should be heard. */
+export function engineSound(level: number, tone: number): void {
+  if (!audio || (!engine && !level)) return;
+  if (!engine) {
+    const long = audio.sampleRate * 3, noise = audio.createBuffer(1, long, audio.sampleRate), data = noise.getChannelData(0);
+    for (let i = 0, v = 0; i < long; i++) data[i] = (v = (v + (Math.random() * 2 - 1) * 0.12) / 1.02) * 2;
+    const from = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+    from.buffer = noise;
+    from.loop = true;
+    filter.type = 'lowpass';
+    gain.gain.value = 0;
+    from.connect(filter).connect(gain).connect(audio.destination);
+    from.start();
+    engine = { level: gain, tone: filter };
+  }
+  engine.level.gain.setTargetAtTime(muted ? 0 : level * 0.32, audio.currentTime, 0.12);
+  engine.tone.frequency.setTargetAtTime(110 + tone * 900, audio.currentTime, 0.12);
+}
+
 const SOUNDS: Record<SoundName | 'radio', () => void> = {
   mineHand: () => tone(200 + Math.random() * 60, 0.07, 'square', 0.035),
   mineRover: () => tone(120, 0.07, 'square', 0.035),

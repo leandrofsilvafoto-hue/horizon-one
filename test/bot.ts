@@ -29,13 +29,21 @@ export class Bot {
       if (arrive()) { this.stop(); return true; }
       const p = me(this.g), m = distanceTo(p, to);
       if (i % 60 === 0) { side = last - m < 1.5 ? (side || (i % 120 ? 1 : -1)) : 0; last = m; }
-      const a = Math.atan2(to.x - p.x, to.z - p.z) + side * 1.3;
+      const a = (this.roundShip(p, to) ?? Math.atan2(to.x - p.x, to.z - p.z)) + side * 1.3;
       this.g.input = { x: Math.sin(a), z: Math.cos(a), mine: false };
       this.step();
       if (this.g.cutscene) return false;
     }
     this.stop();
     return false;
+  }
+
+  /** Which way to walk when the parked ship lies between here and there, or null when it does not. */
+  roundShip(p: Point, to: Point): number | null {
+    const dx = to.x - p.x, dz = to.z - p.z, t = -(p.x * dx + p.z * dz) / (dx * dx + dz * dz), far = Math.hypot(p.x, p.z);
+    if (t <= 0 || t >= 1 || Math.hypot(to.x, to.z) < 11 || Math.hypot(p.x + dx * t, p.z + dz * t) > 10.5) return null;
+    const side = p.x * dz - p.z * dx > 0 ? -1 : 1; // the shorter way round
+    return Math.atan2(p.x, p.z) + side * (far < 12 ? 1.2 : 1.6);
   }
 
   goHome(): void { this.goTo({ x: 0, z: 0 }, () => distanceTo(me(this.g), { x: 0, z: 0 }) < 9); this.wait(1); }

@@ -7,6 +7,7 @@ import {
   LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, countOnline, findBuilding, hasOre, isOnline,
   me, pay, powerSize, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
 } from './game.ts';
+import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { CREW_STEP, RADIO, SIGNAL_STEP, STEPS } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
@@ -19,7 +20,7 @@ const save = (g: Game) => g.events.push({ type: 'save' });
 
 /** Call once after makeGame: plays the landing, or picks up where the save left off. */
 export function begin(g: Game): void {
-  if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: 6 };
+  if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
   else if (g.s.step === CREW_STEP && !g.s.crew) crewDown(g);
   else radio(g, RADIO.back(STEPS[g.s.step].title));
 }
@@ -95,7 +96,7 @@ function pushOut(p: Point, from: Point, radius: number): void {
 }
 
 function keepClear(g: Game, p: Point, radius: number): void {
-  pushOut(p, LANDER, 3.6 + radius);
+  for (const c of g.ship.circles) pushOut(p, c, c.r + radius);
   for (const b of g.s.buildings) if (b.kind !== 'pad' && b.kind !== 'depot') pushOut(p, b, radiusOf(b) - 0.4 + radius);
   if (g.s.crew) { const pad = findBuilding(g, 'pad'); if (pad) pushOut(p, pad, 3.4 + radius); }
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
@@ -230,7 +231,7 @@ function movePlacing(g: Game): void {
 function placingProblem(g: Game, kind: BuildingKind, at: Point): string {
   const radius = BLD[kind].radius, others = g.s.buildings, fromLander = distance(at, LANDER);
   if (roughness(at.x, at.z, radius) > radius * 0.34) return 'Too steep here';
-  if (fromLander < radius + 6) return 'Too close to the ship';
+  if (fromLander < radius + SHIP_REACH) return 'Too close to the ship';
   if (others.some(b => distance(b, at) < radius + radiusOf(b) + 0.6)) return 'Too close to another building';
   if (g.deposits.some(d => hasOre(d) && distance(d, at) < radius + 1.2)) return 'A mineral deposit is in the way';
   if (g.s.rover && distance(g.s.rover, at) < radius + 2.5) return 'The rover is in the way';
@@ -277,7 +278,7 @@ export function finishLog(g: Game): void {
 function crewDown(g: Game): void {
   g.placing = null;
   if (!findBuilding(g, 'pad')) { g.s.crew = 4; return; }
-  g.cutscene = { kind: 'crew', t: 0, length: 7 };
+  g.cutscene = { kind: 'crew', t: 0, length: CREW_FILM.end };
 }
 
 function blackout(g: Game): void {
@@ -289,8 +290,14 @@ function blackout(g: Game): void {
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost };
 }
 
+/** Go straight to the first step on the ground. */
+export function skipArrival(g: Game): void {
+  if (g.cutscene?.kind === 'landing') g.cutscene.t = g.cutscene.length;
+}
+
 function stepCutscene(g: Game, d: number): void {
-  const c = g.cutscene!;
+  const c = g.cutscene!, down = c.kind === 'landing' ? FILM.touchdown : CREW_FILM.touchdown;
+  if (c.kind !== 'blackout' && c.t < down && c.t + d >= down) sound(g, 'touchdown');
   if ((c.t += d) < c.length) return;
   g.cutscene = null;
   if (c.kind === 'blackout') {
@@ -298,7 +305,6 @@ function stepCutscene(g: Game, d: number): void {
     radio(g, RADIO.blackout(!!c.lost));
     return;
   }
-  sound(g, 'touchdown');
   if (c.kind === 'landing') {
     radio(g, STEPS[0].radio!);
     toast(g, 'Left thumb moves. Drag on the right to look.', 9);

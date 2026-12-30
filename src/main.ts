@@ -5,6 +5,7 @@ import '@fontsource/geist-sans/latin-500.css';
 import '@fontsource/geist-sans/latin-600.css';
 import './style.css';
 import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
+import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import type { CorpId } from './data.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
@@ -16,7 +17,7 @@ import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, sheetOpen } from './sheets.ts';
-import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from './simulation.ts';
+import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesReady } from './surfaces.ts';
@@ -121,7 +122,7 @@ function applySettings(): void { setMuted(settings.muted); show(el('fps'), setti
 const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
 const controls: Controls = {
   playing: () => !!game && !sheetOpen(),
-  action: act(pressAction),
+  action: () => { if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(pressAction)(); },
   second: act(pressSecond),
   third: act(g => {
     if (g.placing) return rotatePlacing(g);
@@ -169,8 +170,10 @@ function frame(now: number): void {
     if (running) showHud(g, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
+  const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
+  if (g && !g.cutscene && el('hud').classList.contains('hide')) show(el('hud'), true);
   movePuffs(d, camera.quaternion);
-  draw();
+  draw(film);
 }
 
 /** Going to the background: save, and be paused on return. */
@@ -191,6 +194,7 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   addEventListener('pagehide', leave);
   listen(controls);
+  el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.full })));
   setUpTitle(startGame, corp => { if (!game) dress(corp); }, titleSettings);
   await showTitle();
