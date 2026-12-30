@@ -28,13 +28,13 @@
 
 <section id="hud" class="hide">
   <div id="topLeft"><div id="stores"></div><div id="goal"><b></b><span></span></div></div>
-  <div id="topRight"><canvas id="radar" width="312" height="312" aria-label="Radar"></canvas><button id="menu">Menu</button><span id="fps" class="hide"></span></div>
-  <div id="radio" class="hide" role="status"><b>Mission Control</b><span></span></div>
+  <div id="topRight"><canvas id="radar" width="312" height="312" aria-label="Radar"></canvas><button id="menu" data-is="Menu">Menu</button><span id="fps" class="hide"></span></div>
+  <div id="radio" class="hide" role="status"><b data-is="Control">Mission Control</b><span></span></div>
   <div id="marker"><i></i><span></span></div>
   <div id="toast" class="hide" role="status"></div>
   <div id="stick" class="hide"><i></i></div>
   <div id="bars"></div>
-  <div id="actions"><button id="third">Build</button><button id="second" class="hide"></button><button id="action" class="red hide"></button></div>
+  <div id="actions"><button id="third" data-is="Build">Build</button><button id="second" class="hide"></button><button id="action" class="red hide"></button></div>
 </section>
 
 <div id="sheet" class="hide"><div role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><header><h2 id="sheetTitle"></h2><button id="shut">Close</button></header><div id="sheetBody"></div></div></div>

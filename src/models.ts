@@ -113,10 +113,10 @@ export function decalMaterial(d: Decal): T.Material {
     c.width = 256; c.height = 128;
     const x = c.getContext('2d')!;
     x.fillStyle = d.colour;
-    x.font = '700 120px "Saira Condensed", sans-serif';
+    x.font = '92px Michroma, sans-serif';
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(d.text, 128, 70);
-    x.clearRect(0, 58, 256, 5); // the bridge a stencil leaves
+    x.clearRect(0, 62, 256, 5); // the bridge a stencil leaves
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;

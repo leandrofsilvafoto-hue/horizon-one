@@ -12,7 +12,7 @@ import { camera, look } from './view.ts';
 
 const { hypot, round } = Math;
 el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}">0<span>${RES[k].name}</span></div>`).join('');
-el('bars').innerHTML = ['Oxygen', 'Power', 'Cargo', 'Rover'].map(n => `<div class="bar"><i></i><span>${n}</span><span></span></div>`).join('');
+el('bars').innerHTML = ['Oxygen', 'Power', 'Cargo', 'Rover'].map(n => `<div class="bar"><i></i><span data-is="${n}">${n}</span><span></span></div>`).join('');
 
 let radioLeft = 0, toastLeft = 0, wait = 0;
 export function radio(text: string): void {
@@ -35,7 +35,7 @@ function bar(i: number, amount: number, text: string, low: boolean): void {
   write(b.children[2], text);
   b.classList.toggle('low', low);
 }
-function label(id: string, text: string): void { show(el(id), !!text); if (text) write(el(id), text); }
+function label(id: string, text: string): void { show(el(id), !!text); if (text) { write(el(id), text); el(id).dataset.is = text; } }
 
 const spot = new T.Vector3();
 export function showHud(g: Game, d: number): void {

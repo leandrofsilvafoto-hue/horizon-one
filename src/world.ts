@@ -123,26 +123,37 @@ const poolMesh = new T.Mesh(new T.BufferGeometry(), poolMaterial);
 poolMesh.renderOrder = 1;
 poolMesh.frustumCulled = false;
 scene.add(poolMesh);
-/** Lay soft light around each lit thing. Cheap: no real lamps, only a sheet that follows the ground. */
-export function showPools(pools: Pool[]): void {
-  const N = 14, places: number[] = [], uvs: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color();
-  for (const p of [{ x: 0, z: 0, radius: 11, colour: LOOK.light.pool }, ...pools]) {
-    const first = places.length / 3;
+const shadeMesh = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ map: softSpot, color: '#000', transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+shadeMesh.frustumCulled = false;
+scene.add(shadeMesh);
+
+/** Soft round sheets that follow the ground. */
+function drape(pools: Pool[], steps: (p: Pool) => number): T.BufferGeometry {
+  const places: number[] = [], uvs: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color();
+  for (const p of pools) {
+    const first = places.length / 3, N = steps(p);
     c.set(p.colour);
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const u = i / N, v = j / N, x = p.x + (u * 2 - 1) * p.radius, z = p.z + (v * 2 - 1) * p.radius, q = first + j * (N + 1) + i;
-      places.push(x, groundAt(x, z) + 0.06, z);
+      places.push(x, groundAt(x, z) + 0.05, z);
       uvs.push(u, v);
       colours.push(c.r, c.g, c.b);
       if (i < N && j < N) index.push(q, q + N + 1, q + 1, q + N + 1, q + N + 2, q + 1);
     }
   }
-  poolMesh.geometry.dispose();
-  const g = poolMesh.geometry = new T.BufferGeometry();
+  const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
   g.setIndex(index);
+  return g;
+}
+/** Light spilling from each lit thing, and the dark where things meet the ground. Cheap: no real lamps, only sheets on the ground. */
+export function showPools(pools: Pool[], footprints: Pool[]): void {
+  poolMesh.geometry.dispose();
+  poolMesh.geometry = drape([{ x: 0, z: 0, radius: 11, colour: LOOK.light.pool }, ...pools], () => 14);
+  shadeMesh.geometry.dispose();
+  shadeMesh.geometry = drape([{ x: 0, z: 0, radius: 7, colour: '#000' }, ...footprints, ...rocks.filter(r => r.size > 0.9).map(r => ({ x: r.x, z: r.z, radius: r.size * 2.1, colour: '#000' }))], p => p.radius > 4 ? 10 : 5);
 }
 
 /* ---------- Lights ---------- */

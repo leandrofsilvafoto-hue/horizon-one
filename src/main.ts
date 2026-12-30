@@ -1,10 +1,8 @@
 // Starts the game and runs the loop: read input, step the simulation, draw.
-import '@fontsource/saira/latin-400.css';
-import '@fontsource/saira/latin-500.css';
-import '@fontsource/saira/latin-600.css';
-import '@fontsource/saira/latin-700.css';
-import '@fontsource/saira-condensed/latin-500.css';
-import '@fontsource/saira-condensed/latin-700.css';
+import '@fontsource/michroma/latin-400.css';
+import '@fontsource/geist-sans/latin-400.css';
+import '@fontsource/geist-sans/latin-500.css';
+import '@fontsource/geist-sans/latin-600.css';
 import './style.css';
 import { actorDust, focus, remember, resetActors, showActors, type Before } from './actors.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
@@ -175,7 +173,7 @@ function leave(): void {
 
 async function boot(): Promise<void> {
   applyPageColours();
-  const [canSave] = await Promise.all([openSaves(), document.fonts.load('700 40px "Saira Condensed"', '01').catch(() => {})]);
+  const [canSave] = await Promise.all([openSaves(), document.fonts.load('40px Michroma', '01').catch(() => {})]);
   settings = await readSettings();
   applySettings();
   drawThumbs();

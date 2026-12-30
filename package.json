@@ -12,8 +12,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/saira": "6.0.1",
-    "@fontsource/saira-condensed": "6.0.1",
+    "@fontsource/geist-sans": "6.0.2",
+    "@fontsource/michroma": "6.0.2",
     "three": "0.188.0"
   },
   "devDependencies": {

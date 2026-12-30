@@ -45,7 +45,8 @@ export function showBuildings(all: Building[]): void {
   const key = all.length + ':' + all.reduce((n, b) => n + b.built, 0);
   if (key === shown) return;
   shown = key;
-  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })));
+  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
+    all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' })));
   for (const kind of BUILDINGS) {
     const list = all.filter(b => b.kind === kind);
     let batch = batches.get(kind);
