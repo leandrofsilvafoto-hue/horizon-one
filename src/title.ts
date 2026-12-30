@@ -4,7 +4,7 @@ import { el, show } from './page.ts';
 import { SLOTS, backupText, eraseSlot, readBackup, readSlots, shareBackup, writeSlot, type Slot } from './save.ts';
 import { button, closeSheet, openSheet, row, story } from './sheets.ts';
 import { SaveError, newState, type State } from './state.ts';
-import { STEPS } from './story.ts';
+import { currentStep } from './story.ts';
 
 type Start = (slot: number, s: State) => void;
 type Screen = 'menu' | 'load';
@@ -32,9 +32,9 @@ function paint(): void {
   const last = latest(), item = (id: string, name: string, text = '') => `<button data-id="${id}"><b>${name}</b>${text}</button>`;
   el('title').dataset.screen = screen;
   el('choices').innerHTML = {
-    menu: () => (last >= 0 ? item('resume', 'Continue', `${STEPS[slots[last].state!.step].title}, ${minutes(slots[last].state!)}`) : '') + item('new', 'New game') + item('load', 'Load game') + item('settings', 'Settings'),
+    menu: () => (last >= 0 ? item('resume', 'Continue', `${currentStep(slots[last].state!).title}, ${minutes(slots[last].state!)}`) : '') + item('new', 'New game') + item('load', 'Load game') + item('settings', 'Settings'),
     load: () => slots.map(({ state: s, damaged }, i) => s
-      ? `<button data-slot="${i}" class="used"><b>0${i + 1} ${STEPS[s.step].title}</b>${[minutes(s), day(s)].filter(Boolean).join(', ')}</button>`
+      ? `<button data-slot="${i}" class="used"><b>0${i + 1} ${currentStep(s).title}</b>${[minutes(s), day(s)].filter(Boolean).join(', ')}</button>`
       : `<button data-slot="${i}"><b>0${i + 1} ${damaged ? 'Cannot be read' : 'Empty'}</b>${damaged ? 'This save is damaged. Tap for options.' : 'Start a new game here'}</button>`).join(''),
   }[screen]();
   el('titleButtons').innerHTML = { menu: '', load: button('import', 'Load a backup') + button('back', 'Back') }[screen];
@@ -63,7 +63,7 @@ el('titleButtons').onclick = e => {
 /** All three slots are taken, so a new game has to replace one. It takes two taps. */
 function makeRoom(): void {
   openSheet('Which game should make room?', story('All three slots are full, so a new game replaces one of them. That cannot be undone. To keep a copy, open it under Load game and save a backup first.')
-    + row(...slots.map(({ state: s }, i) => button('over' + i, `Replace 0${i + 1}, ${s ? `${STEPS[s.step].title}, ${minutes(s)}` : 'damaged'}`)), button('no', 'Keep them all', true)), id => {
+    + row(...slots.map(({ state: s }, i) => button('over' + i, `Replace 0${i + 1}, ${s ? `${currentStep(s).title}, ${minutes(s)}` : 'damaged'}`)), button('no', 'Keep them all', true)), id => {
     if (id === 'no') return closeSheet();
     const i = Number(id.replace('over', '')), sure = `Yes, erase 0${i + 1} and start`;
     if (el('sheetBody').querySelector(`[data-id=${id}]`)!.textContent !== sure) return say(id, sure);
@@ -73,7 +73,7 @@ function makeRoom(): void {
 }
 
 function openSlot(i: number, s: State): void {
-  openSheet(`Slot 0${i + 1}`, story(STEPS[s.step].title + '.', [minutes(s), day(s) && 'last saved ' + day(s)].filter(Boolean).join(', ') + '.')
+  openSheet(`Slot 0${i + 1}`, story(currentStep(s).title + '.', [minutes(s), day(s) && 'last saved ' + day(s)].filter(Boolean).join(', ') + '.')
     + row(button('continue', 'Continue', true), button('file', 'Save a backup file'), button('copy', 'Copy backup as text'), button('erase', 'Erase')), id => {
     if (id === 'continue') { closeSheet(); start(i, s); }
     if (id === 'file') void shareBackup(s, i);

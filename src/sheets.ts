@@ -1,5 +1,5 @@
 // The menus over the game: build, workshop, depot, system and the Horizon Zero log. The commander menu is in commander.ts.
-import { BLD, BUILDINGS, MINERALS, RES, UPG, type BuildingKind, type Cost, type UpgradeId } from './data.ts';
+import { BLD, BUILDINGS, ITEMS, RES, UPG, type BuildingKind, type Cost, type UpgradeId } from './data.ts';
 import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
@@ -52,7 +52,7 @@ export const row = (...buttons: string[]) => `<div class="row">${buttons.join(''
 /** Facts, one thin line each. */
 export const facts = (...all: [name: string, value: string][]) => `<dl>${all.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 /** What something costs, against what the base has. */
-export const costList = (g: Game, cost: Cost) => '<div class="costs">' + MINERALS.filter(k => cost[k]).map(k => {
+export const costList = (g: Game, cost: Cost) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
   const have = g.s.stores[k], need = cost[k]!;
   return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
 }).join('') + '</div>';
@@ -61,9 +61,9 @@ const item = (id: string, picture: string, name: string, note: string, on: boole
 const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
 const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
-const NEXT: BuildingKind[] = ['solar', 'oxygen', 'habitat', 'workshop', 'depot', 'pad'];
+const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'hydro', 'depot', 'spaceport', 'comms'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
-  const all = BUILDINGS.filter(k => !(k === 'pad' && findBuilding(g, 'pad'))), b = BLD[seen], ok = canAfford(g, b.cost);
+  const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canAfford(g, b.cost);
   const list = all.map(k => { const n = countOnline(g, k), can = canAfford(g, BLD[k].cost); return item(k, thumbs[k], BLD[k].name, (can ? 'Ready to build' : 'Needs minerals') + (n ? `, ${n} online` : ''), k === seen, can); });
   setStage(seen);
   openSheet('Build', deck(list.join(''), `<h3>${b.name}</h3><p>${b.text}</p>`

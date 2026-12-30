@@ -1,14 +1,16 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, MINERALS, TUNE, UPG, ZERO, type BuildingKind, type Minerals, type UpgradeId } from './data.ts';
+import { BLD, CORPS, ITEMS, TUNE, UPG, ZERO, type BuildingKind, type Stock, type UpgradeId } from './data.ts';
+import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs, startJob, whyNot } from './jobs.ts';
 import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
 import { groundAt, roughness } from './planet.ts';
-import { noMinerals } from './state.ts';
+import { cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
+import { SHIP, newBuilding, stock, type Building, type MakeId } from './state.ts';
 import {
-  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, countOnline, findBuilding, hasOre, isOnline,
-  me, pay, powerSize, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
+  LANDER, bag, bagFull, canAfford, canBreathe, canCharge, canMine, canUnload, findBuilding, hasOre, landingSite,
+  me, pay, radiusOf, roverRange, roverSize, suitAir, sunHeight, total, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
-import { CREW_STEP, RADIO, SIGNAL_STEP, STEPS } from './story.ts';
+import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
 const { sin, cos, min, max, hypot, atan2 } = Math;
@@ -21,8 +23,9 @@ const save = (g: Game) => g.events.push({ type: 'save' });
 /** Call once after makeGame: plays the landing, or picks up where the save left off. */
 export function begin(g: Game): void {
   if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
-  else if (g.s.step === CREW_STEP && !g.s.crew) crewDown(g);
-  else radio(g, RADIO.back(STEPS[g.s.step].title));
+  else if (g.s.step === 'crew' && !g.s.crew) crewDown(g);
+  else radio(g, RADIO.back(currentStep(g.s).title));
+  runPower(g, 0, sunOf(g), working);
 }
 
 export function tick(g: Game): void {
@@ -36,17 +39,29 @@ export function tick(g: Game): void {
   mine(g, TICK);
   unload(g);
   runBase(g, TICK);
-  regrow(g, TICK);
   if (g.placing) movePlacing(g);
-  const step = STEPS[g.s.step];
-  if (step.done(g)) {
-    g.s.step++;
-    const next = STEPS[g.s.step];
-    if (next.radio) radio(g, next.radio);
-    save(g);
-    if (g.s.step === CREW_STEP) crewDown(g);
-  }
+  if (g.cabling) moveCable(g);
+  story(g);
   if ((g.saveTimer += TICK) > TUNE.autosaveEvery) { g.saveTimer = 0; save(g); }
+}
+
+/** Only the base: for keeping work going while the player reads a building's menu. Air and movement stand still. */
+export function tickBase(g: Game): void {
+  if (g.cutscene) return;
+  g.s.played += TICK;
+  g.s.time += TICK;
+  runBase(g, TICK);
+}
+
+/** Move on once a step is done, past any later ones that already are. */
+function story(g: Game): void {
+  if (!currentStep(g.s).done(g)) return;
+  let i = stepNumber(g.s);
+  while (i < STEPS.length - 1 && STEPS[i].done(g)) i++;
+  g.s.step = STEPS[i].id;
+  if (STEPS[i].radio) radio(g, STEPS[i].radio!);
+  save(g);
+  if (g.s.step === 'crew') crewDown(g);
 }
 
 /* ---------- Moving ---------- */
@@ -97,8 +112,8 @@ function pushOut(p: Point, from: Point, radius: number): void {
 
 function keepClear(g: Game, p: Point, radius: number): void {
   for (const c of g.ship.circles) pushOut(p, c, c.r + radius);
-  for (const b of g.s.buildings) if (b.kind !== 'pad' && b.kind !== 'depot') pushOut(p, b, radiusOf(b) - 0.4 + radius);
-  if (g.s.crew) { const pad = findBuilding(g, 'pad'); if (pad) pushOut(p, pad, 3.4 + radius); }
+  for (const b of g.s.buildings) if (b.kind !== 'pad' && b.kind !== 'depot' && b.kind !== 'spaceport') pushOut(p, b, radiusOf(b) - 0.4 + radius);
+  if (g.s.crew) { const pad = landingSite(g); if (pad) pushOut(p, pad, 3.4 + radius); }
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
   const far = hypot(p.x, p.z);
   if (far > 345) { p.x *= 345 / far; p.z *= 345 / far; }
@@ -114,17 +129,17 @@ function lookAround(g: Game): void {
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) { if (!s.upgrades.arm) g.target = null; return; }
   let closest = 3.2;
-  for (const b of s.buildings) if (b.built >= 1 && (b.kind === 'workshop' || b.kind === 'depot')) {
+  for (const b of s.buildings) if (b.built >= 1 && makesAt(b.kind).length) {
     const m = distance(b, p) - radiusOf(b);
-    if (m < closest) { closest = m; g.use = { kind: b.kind }; }
+    if (m < closest) { closest = m; g.use = { kind: b.kind, building: b.id }; }
   }
-  if (!s.foundZero && s.step >= SIGNAL_STEP && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
+  if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (s.rover && distance(s.rover, p) < 6) g.canBoard = true;
 }
 
 function mine(g: Game, d: number): void {
   const s = g.s, t = g.target;
-  g.mining = g.input.mine && !g.placing && canMine(g);
+  g.mining = g.input.mine && !g.placing && !g.cabling && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) s.heading = turn(s.heading, atan2(t.x - s.x, t.z - s.z), min(1, d * 9));
   g.mineTimer += d * CORPS[s.corp].mining;
@@ -138,9 +153,9 @@ function mine(g: Game, d: number): void {
   if (bagFull(g)) toast(g, 'Cargo full. Unload at the ship.');
 }
 
-function move(from: Minerals, to: Minerals, room = Infinity): number {
+function move(from: Stock, to: Stock, room = Infinity): number {
   let moved = 0;
-  for (const k of MINERALS) { const n = min(from[k], room - moved); to[k] += n; from[k] -= n; moved += n; }
+  for (const k of ITEMS) { const n = min(from[k], room - moved); to[k] += n; from[k] -= n; moved += n; }
   return moved;
 }
 
@@ -159,23 +174,53 @@ function regrow(g: Game, d: number): void {
 
 /* ---------- The base ---------- */
 
+const sunOf = (g: Game) => clamp(sunHeight(g.s) * 2.2, 0, 1);
+const working = (b: Building) => !!activeJob(b);
+
 function runBase(g: Game, d: number): void {
-  const s = g.s, sun = clamp(sunHeight(s) * 2.2, 0, 1);
-  let net = 1; // the lander makes a little
-  for (const b of s.buildings) {
-    if (b.built < 1) {
-      b.built = min(1, b.built + d / TUNE.buildTime);
-      if (b.built >= 1) { sound(g, 'online'); toast(g, `${BLD[b.kind].name} online`); }
-    } else net += BLD[b.kind].power * (b.kind === 'solar' ? sun : 1);
+  const s = g.s, was = gridOf(g, SHIP).level;
+  for (const b of s.buildings) if (b.built < 1) {
+    b.built = min(1, b.built + d / BLD[b.kind].time);
+    if (b.built < 1) continue;
+    sound(g, 'online');
+    toast(g, `${BLD[b.kind].name} finished${BLD[b.kind].power && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
+    save(g);
   }
-  g.net = net;
-  const before = s.power;
-  s.power = clamp(s.power + net * d * 0.12, 0, powerSize(g));
-  if (before > 0 && s.power <= 0 && s.buildings.length) radio(g, RADIO.dark);
-  if (s.crew && (g.crewTimer += d) > TUNE.crewGatherEvery && s.power > 0) {
-    g.crewTimer = 0;
-    s.stores[(['iron', 'silica', 'ice'] as const)[g.crewNext++ % 3]] += countOnline(g, 'habitat');
+  readyJobs(g);
+  runPower(g, d, sunOf(g), working);
+  if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
+  runJobs(g, d, (b, id) => finishJob(g, b, id));
+  if (s.crew) runCrew(g, d);
+  regrow(g, d);
+}
+
+function finishJob(g: Game, b: Building, id: MakeId): void {
+  const m = making(id), s = g.s, waiting = b.jobs.some(j => j.paid);
+  if (isUpgrade(id)) s.upgrades[id] = true;
+  if (id === 'signal') s.called = true;
+  if (id === 'tank') s.oxygen = 1;
+  if (id === 'rover') s.rover = { x: b.x + sin(b.angle) * 9, z: b.z + cos(b.angle) * 9, heading: b.angle, charge: 1, cargo: stock() };
+  if (id === 'rover') toast(g, 'Rover ready. Walk up and tap Drive.', 4);
+  else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
+  else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} more in the stores`);
+  sound(g, 'craft');
+  save(g);
+}
+
+/** The crew eat together, twice a day, and only work when they are fed. */
+function runCrew(g: Game, d: number): void {
+  const s = g.s;
+  if ((s.mealTimer -= d) <= 0) {
+    s.mealTimer += TUNE.mealEvery;
+    const hungry = s.stores.meals < s.crew;
+    if (!hungry) s.stores.meals -= s.crew;
+    if (hungry && !s.hungry) radio(g, RADIO.hungry);
+    s.hungry = hungry;
   }
+  const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).length;
+  if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
+  g.crewTimer = 0;
+  s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
 }
 
 /* ---------- Things the player does ---------- */
@@ -184,7 +229,8 @@ function runBase(g: Game, d: number): void {
 export function pressAction(g: Game): void {
   if (g.cutscene) return;
   if (g.placing) return place(g);
-  if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind }); return; }
+  if (g.cabling) return connect(g);
+  if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building }); return; }
   if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : 'Too hard for hand tools. Use the rover drill arm.');
 }
 
@@ -193,6 +239,7 @@ export function pressSecond(g: Game): void {
   if (g.cutscene) return;
   const s = g.s, r = s.rover;
   if (g.placing) { g.placing = null; return; }
+  if (g.cabling) { g.cabling = null; return; }
   if (s.inRover && r) {
     s.inRover = false;
     s.x = r.x + cos(r.heading) * 3; s.z = r.z - sin(r.heading) * 3;
@@ -207,8 +254,12 @@ export function pressSecond(g: Game): void {
   }
 }
 
+/** Affordable, and not a second one of something you can only have one of. */
+export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !(BLD[kind].one && findBuilding(g, kind));
+
 export function startPlacing(g: Game, kind: BuildingKind): void {
-  if (g.s.inRover || g.cutscene || !canAfford(g, BLD[kind].cost) || (kind === 'pad' && findBuilding(g, 'pad'))) return;
+  if (g.s.inRover || g.cutscene || !canBuild(g, kind)) return;
+  g.cabling = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
   toast(g, 'Walk to position it, then tap Place.');
@@ -244,28 +295,69 @@ function place(g: Game): void {
   if (!canAfford(g, cost)) { g.placing = null; return; }
   if (p.problem) { toast(g, p.problem); sound(g, 'refuse'); return; }
   pay(g, cost);
-  g.s.buildings.push({ kind: p.kind, x: p.x, z: p.z, angle: p.angle, built: 0 });
+  const b = newBuilding(g.s.nextId++, p.kind, p.x, p.z, p.angle);
+  g.s.buildings.push(b);
   g.placing = null;
+  if (BLD[p.kind].power || p.kind === 'battery') startCable(g, b.id); // the wiring can be done while it goes up
   g.input.mine = false;
   sound(g, 'place');
   save(g);
 }
 
-/** Make an upgrade at the workshop or depot. Returns false if it cannot be made. */
-export function craft(g: Game, id: UpgradeId): boolean {
-  const u = UPG[id], s = g.s;
-  if (s.upgrades[id] || (u.needs && !s.upgrades[u.needs]) || !isOnline(g, u.at) || !canAfford(g, u.cost)) return false;
-  pay(g, u.cost);
-  s.upgrades[id] = true;
-  if (id === 'tank') s.oxygen = 1;
-  if (id === 'rover') {
-    const d = findBuilding(g, 'depot')!;
-    s.rover = { x: d.x + sin(d.angle) * 9, z: d.z + cos(d.angle) * 9, heading: d.angle, charge: 1, cargo: noMinerals() };
-    toast(g, 'Rover ready. Walk up and tap Drive.');
+/* ---------- Cables ---------- */
+
+/** Start running a cable, from a building or from wherever the player goes first. */
+export function startCable(g: Game, from: number | null = null): void {
+  if (g.s.inRover || g.cutscene) return;
+  g.placing = null;
+  g.cabling = { from, to: null, pieces: 0, joined: false, problem: '' };
+  moveCable(g);
+  toast(g, from === null ? 'Walk to a building and tap Connect.' : 'Walk to the ship or another building and tap Connect.', 5);
+}
+
+function moveCable(g: Game): void {
+  const c = g.cabling!, s = g.s;
+  if (c.from !== null && !placeOf(s, c.from)) { g.cabling = null; return; }
+  let reach = 6;
+  c.to = null;
+  for (const id of [SHIP, ...s.buildings.map(b => b.id)]) {
+    if (id === c.from) continue;
+    const p = placeOf(s, id)!, m = distance(p, s) - p.radius;
+    if (m < reach) { reach = m; c.to = id; }
   }
-  sound(g, 'craft');
+  c.joined = c.from !== null && c.to !== null && !!cableBetween(s, c.from, c.to);
+  const from = c.from === null ? null : placeOf(s, c.from)!;
+  const metres = !from ? 0 : c.to !== null ? cableLength(s, c.from!, c.to) : max(1, distance(from, s) - from.radius);
+  c.pieces = from ? cablePieces(metres) : 0;
+  c.problem = c.joined ? '' : metres > TUNE.cableLongest ? 'Too far for one cable' : c.pieces > s.stores.cable ? `Needs ${c.pieces} cable, you have ${s.stores.cable}` : c.to === null ? 'Walk to the ship or a building' : '';
+}
+
+function connect(g: Game): void {
+  moveCable(g);
+  const c = g.cabling, s = g.s;
+  if (!c) return;
+  if (c.problem || c.to === null) { toast(g, c.problem); sound(g, 'refuse'); return; }
+  if (c.from === null) { c.from = c.to; sound(g, 'rotate'); return; }
+  if (c.joined) {
+    s.cables = s.cables.filter(o => o !== cableBetween(s, c.from!, c.to!));
+    s.stores.cable += c.pieces;
+    toast(g, `Cable taken up, ${c.pieces} back in the stores`);
+  } else {
+    s.cables.push({ a: c.from, b: c.to });
+    s.stores.cable -= c.pieces;
+    toast(g, 'Connected');
+  }
+  g.cabling = null;
+  sound(g, 'place');
   save(g);
-  return true;
+}
+
+/* ---------- Making ---------- */
+
+/** Start a piece of equipment at the nearest building that can make it. Returns false if none can. */
+export function craft(g: Game, id: UpgradeId): boolean {
+  const at = g.s.buildings.filter(b => b.kind === UPG[id].at && !whyNot(g, b, id)).sort((a, b) => distance(a, me(g)) - distance(b, me(g)))[0];
+  return !!at && !startJob(g, at.id, id);
 }
 
 export function finishLog(g: Game): void {
@@ -277,15 +369,16 @@ export function finishLog(g: Game): void {
 
 function crewDown(g: Game): void {
   g.placing = null;
-  if (!findBuilding(g, 'pad')) { g.s.crew = 4; return; }
+  g.cabling = null;
+  if (!landingSite(g)) { g.s.crew = 4; return; }
   g.cutscene = { kind: 'crew', t: 0, length: CREW_FILM.end };
 }
 
 function blackout(g: Game): void {
   g.s.oxygen = 1;
   const lost = total(g.s.pack) > 0;
-  g.s.pack = noMinerals();
-  g.placing = null;
+  g.s.pack = stock();
+  g.placing = g.cabling = null;
   g.mining = false;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost };
 }

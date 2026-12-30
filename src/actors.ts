@@ -1,7 +1,7 @@
 // Draws the lander, commander, rover, crew ship and wreck. Reads the game, never changes it.
 import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
-import { findBuilding, hasOre, type Game } from './game.ts';
+import { landingSite, hasOre, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, smooth, turn } from './maths.ts';
 import { discard, makeRover, meshes, wreckModel, type RoverMesh } from './models.ts';
@@ -85,7 +85,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const lead = s.inRover ? rover!.group : man.group;
   aimTorch(lead.position, lead.rotation.y, s.inRover, !scenePlaying);
 
-  const pad = findBuilding(g, 'pad');
+  const pad = landingSite(g);
   if ((s.crew || scenePlaying?.kind === 'crew') && pad) {
     if (!crewShip) { scene.add((crewShip = makeShip(accent, '02')).group); crewShip.group.rotation.order = 'YXZ'; crewShip.group.scale.setScalar(0.8); }
     crewShip.group.position.set(pad.x, groundAt(pad.x, pad.z) + 0.52, pad.z);
@@ -146,8 +146,8 @@ function stepOut(g: Game, t: number): Out | null {
 
 /** The top of a pad or depot floor, if that is what somebody stands on. */
 const floorAt = (g: Game, m: { x: number; z: number }): number => {
-  const b = g.s.buildings.find(b => (b.kind === 'pad' && distance(b, m) < 7.7) || (b.kind === 'depot' && distance(b, m) < 4.8));
-  return groundAt(m.x, m.z) + (b ? b.kind === 'pad' ? 0.5 : 0.3 : 0);
+  const b = g.s.buildings.find(b => (b.kind === 'pad' && distance(b, m) < 7.7) || (b.kind === 'spaceport' && distance(b, m) < 14.6) || (b.kind === 'depot' && distance(b, m) < 4.8));
+  return groundAt(m.x, m.z) + (b ? b.kind === 'depot' ? 0.3 : 0.5 : 0);
 };
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);

@@ -16,7 +16,7 @@ export function resetCrew(): void { for (const c of crew) c.man.discard(); crew 
 
 /** Somewhere to be: beside a building, facing it. */
 function errand(g: Game): Member['to'] {
-  const homes = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad'), b = homes[Math.floor(random() * homes.length)];
+  const homes = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad' && b.kind !== 'spaceport'), b = homes[Math.floor(random() * homes.length)];
   if (!b) return { x: 8 + random() * 5, z: 8 + random() * 5, look: random() * 6 };
   const a = random() * 2 * PI, r = BLD[b.kind].radius + 1;
   return { x: b.x + sin(a) * r, z: b.z + cos(a) * r, look: a + PI };
@@ -29,7 +29,7 @@ export function showCrew(g: Game, d: number, shown: boolean): void {
     scene.add(man.group);
     crew.push({ man, x: to.x, z: to.z, heading: to.look, to, wait: random() * 8, working: false, stuck: 0 });
   }
-  const walls = [{ x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }, ...(g.s.rover ? [{ x: g.s.rover.x, z: g.s.rover.z, r: 3.2 }] : []), ...g.ship.circles, ...g.s.buildings.filter(b => b.kind !== 'pad').map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.4 }))];
+  const walls = [{ x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }, ...(g.s.rover ? [{ x: g.s.rover.x, z: g.s.rover.z, r: 3.2 }] : []), ...g.ship.circles, ...g.s.buildings.filter(b => b.kind !== 'pad' && b.kind !== 'spaceport').map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.4 }))];
   for (const c of crew) {
     const left = distance(c, c.to);
     if (left < 0.7 || c.stuck > 6) {

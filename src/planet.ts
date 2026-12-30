@@ -78,6 +78,19 @@ for (let c = 0; c < 11; c++) {
   for (let k = 0; k < 3; k++) add('titan', cos(a) * d + (random() - 0.5) * 18, sin(a) * d + (random() - 0.5) * 18, 12);
 }
 
+// Copper and lithium came later. They have their own random sequence and come after everything above, so older saves keep their deposits.
+let laterSeed = 1907;
+const later = () => { laterSeed = (laterSeed * 16807) % 2147483647; return laterSeed / 2147483647; };
+const addLater = (kind: DepositKind, x: number, z: number, full: number) => {
+  if (hypot(x, z) > 335 || hypot(x - ZERO.x, z - ZERO.z) < 20 || depositSpots.some(d => hypot(d.x - x, d.z - z) < 4)) return;
+  depositSpots.push({ id: depositSpots.length, kind, x, z, full, size: 0.8 + later() * 0.5, angle: later() * 6 });
+};
+([['copper', 38, -20], ['copper', 43, -26], ['copper', 45, -17], ['lithium', -44, -12], ['lithium', -50, -6], ['lithium', -49, -17]] as [DepositKind, number, number][]).forEach(([kind, x, z]) => addLater(kind, x, z, 10));
+for (let c = 0; c < 24; c++) {
+  const a = later() * 6.28, d = 60 + later() * 255, kind = c % 5 < 3 ? 'copper' : 'lithium';
+  for (let k = 0; k < 3; k++) addLater(kind, cos(a) * d + (later() - 0.5) * 17, sin(a) * d + (later() - 0.5) * 17, 9 + floor(later() * 6));
+}
+
 /** Steepest change in ground height around a circle. */
 export const roughness = (x: number, z: number, radius: number) =>
   max(...[0, 1, 2, 3, 4, 5].map(i => Math.abs(groundAt(x + cos(i) * radius, z + sin(i) * radius) - groundAt(x, z))));

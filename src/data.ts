@@ -1,18 +1,36 @@
 // Game content and balance. Change numbers and words here, not in the engine.
-export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan';
-export type Minerals = Record<DepositKind, number>;
-export type Cost = Partial<Minerals>;
+/** What you dig out of the ground. */
+export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan' | 'copper' | 'lithium';
+/** What the base makes from it. */
+export type GoodsKind = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'circuit' | 'powerCell' | 'water' | 'organics' | 'meals';
+export type ItemKind = DepositKind | GoodsKind;
+export type Stock = Record<ItemKind, number>;
+export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'habitat' | 'workshop' | 'depot' | 'pad';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'rack' | 'cell';
+export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal';
 
-export const RES: Record<DepositKind, { name: string }> = {
-  iron: { name: 'Iron' },
-  silica: { name: 'Silica' },
-  ice: { name: 'Ice' },
-  titan: { name: 'Titanium' },
+/** Every item. raw: it comes out of the ground. */
+export const RES: Record<ItemKind, { name: string; raw?: true }> = {
+  iron: { name: 'Iron', raw: true },
+  silica: { name: 'Silica', raw: true },
+  ice: { name: 'Ice', raw: true },
+  titan: { name: 'Titanium', raw: true },
+  copper: { name: 'Copper', raw: true },
+  lithium: { name: 'Lithium', raw: true },
+  ironBar: { name: 'Iron bars' },
+  glass: { name: 'Glass' },
+  cable: { name: 'Cable' },
+  titanBar: { name: 'Titanium plate' },
+  circuit: { name: 'Circuits' },
+  powerCell: { name: 'Power cells' },
+  water: { name: 'Water' },
+  organics: { name: 'Organics' },
+  meals: { name: 'Meals' },
 };
-export const MINERALS = Object.keys(RES) as DepositKind[];
+export const ITEMS = Object.keys(RES) as ItemKind[];
+export const MINERALS = ITEMS.filter(k => RES[k].raw) as DepositKind[];
 
 /** HELIX is the only one you can play for now. The others stay so older saves keep working. */
 export const CORPS: Record<CorpId, { name: string; text: string; speed: number; mining: number; air: number }> = {
@@ -22,26 +40,53 @@ export const CORPS: Record<CorpId, { name: string; text: string; speed: number; 
   solace: { name: 'Solace Habitats', text: 'Life-support engineers. Your oxygen lasts 40% longer.', speed: 1, mining: 1, air: 1.4 },
 };
 
-/** radius: footprint in metres. power: made (+) or used (-). height: how tall it is for the camera, 0 to ignore. */
-export const BLD: Record<BuildingKind, { name: string; text: string; cost: Cost; radius: number; power: number; height: number }> = {
-  solar: { name: 'Solar array', text: 'Powers the base by day. Build several to charge up for the night.', cost: { iron: 6, silica: 6 }, radius: 3.4, power: 5, height: 3 },
-  battery: { name: 'Battery bank', text: 'Stores 100 more power, so the base survives the dark.', cost: { iron: 10, silica: 8 }, radius: 2.2, power: 0, height: 2.4 },
-  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air. Refills your suit within 45 m. Also works as a remote outpost.', cost: { iron: 8, ice: 8 }, radius: 3.2, power: -1.5, height: 3.9 },
-  habitat: { name: 'Living quarters', text: 'Beds, galley and medbay for four crew.', cost: { iron: 18, silica: 12, ice: 6 }, radius: 5.4, power: -1.5, height: 4.8 },
-  workshop: { name: 'Workshop', text: 'Craft better tools, a bigger pack and a larger air tank.', cost: { iron: 20, silica: 10 }, radius: 4.6, power: -1, height: 3.6 },
-  depot: { name: 'Vehicle depot', text: 'Build the rover here, then fit it with equipment.', cost: { iron: 28, silica: 16 }, radius: 6, power: -1, height: 5.1 },
-  pad: { name: 'Landing pad', text: 'Cleared, lit and level. The crew ship needs one to come down.', cost: { iron: 30, silica: 15, titan: 12 }, radius: 8, power: -1, height: 0 },
+/* Every cost, time and power figure from here to TUNE is a first guess, made to be changed after playing. */
+
+/**
+ * one: only one per base. old: only in bases from before, never offered.
+ * radius: footprint in metres. height: how tall it is for the camera, 0 to ignore. time: seconds to build.
+ * power: made (+) or used (-) all the time. work: extra power used while it is making something.
+ */
+export type BuildingInfo = { name: string; text: string; cost: Cost; time: number; radius: number; power: number; work?: number; height: number; one?: true; old?: true };
+export const BLD: Record<BuildingKind, BuildingInfo> = {
+  solar: { name: 'Solar array', text: 'Makes power by day. Run a cable from it to whatever needs power.', cost: { iron: 6, silica: 6 }, time: 20, radius: 3.4, power: 5, height: 3 },
+  battery: { name: 'Battery bank', text: 'Stores 100 power for everything on the same cables, so the base survives the dark.', cost: { ironBar: 4, powerCell: 1 }, time: 25, radius: 2.2, power: 0, height: 2.4 },
+  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air and water. Refills your suit within 45 m while it has power.', cost: { iron: 8, ice: 8 }, time: 30, radius: 3.2, power: -1, work: 1, height: 3.9 },
+  foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable.', cost: { iron: 14, silica: 10 }, time: 45, radius: 6, power: -0.5, work: 2.5, height: 7 },
+  habitat: { name: 'Living quarters', text: 'Beds, medbay and a galley for four crew. The galley cooks meals.', cost: { ironBar: 10, glass: 6 }, time: 60, radius: 5.4, power: -1, work: 0.5, height: 4.8 },
+  workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells.', cost: { ironBar: 8, copper: 6 }, time: 45, radius: 4.6, power: -0.5, work: 1.5, height: 3.6 },
+  hydro: { name: 'Hydroponics', text: 'A hall of growing racks. Turns water and light into organics to feed the crew.', cost: { ironBar: 10, glass: 12, water: 8 }, time: 90, radius: 7, power: -1, work: 2, height: 5 },
+  depot: { name: 'Vehicle depot', text: 'Build the rover here, then fit it with equipment.', cost: { ironBar: 14, glass: 4, copper: 4 }, time: 60, radius: 6, power: -0.5, work: 2, height: 5.1 },
+  pad: { name: 'Landing pad', text: 'Cleared, lit and level. Room for one small ship.', cost: { ironBar: 12, titanBar: 6 }, time: 75, radius: 8, power: -0.5, height: 0, one: true, old: true },
+  comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes a lot of stored power.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -1, work: 5, height: 14, one: true },
+  spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
-export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; needs?: UpgradeId }> = {
-  drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mine twice as fast by hand.', cost: { iron: 14, silica: 8 } },
-  pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { iron: 12, ice: 4 } },
-  tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { iron: 10, ice: 12 } },
-  rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { iron: 25, silica: 12 } },
-  arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time.', cost: { iron: 22, silica: 14 }, needs: 'rover' },
-  rack: { at: 'depot', name: 'Cargo rack', text: 'Rover carries 140 units.', cost: { iron: 20, titan: 6 }, needs: 'rover' },
-  cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { silica: 16, titan: 8 }, needs: 'rover' },
+/** What each building makes from what, and how many seconds one batch takes. once: it can only be done one time. */
+export type Recipe = { at: BuildingKind; name: string; text: string; takes: Cost; gives: Cost; time: number; once?: true };
+export const RECIPES: Record<RecipeId, Recipe> = {
+  ironBar: { at: 'foundry', name: 'Iron bars', text: 'Smelted iron. Nearly every building needs it.', takes: { iron: 3 }, gives: { ironBar: 2 }, time: 14 },
+  glass: { at: 'foundry', name: 'Glass', text: 'Melted silica, for windows, growing racks and circuits.', takes: { silica: 3 }, gives: { glass: 2 }, time: 14 },
+  cable: { at: 'foundry', name: 'Cable', text: 'Copper drawn into cable. One piece reaches 4 m.', takes: { copper: 2 }, gives: { cable: 4 }, time: 10 },
+  titanBar: { at: 'foundry', name: 'Titanium plate', text: 'Slow to melt, and strong enough to land a ship on.', takes: { titan: 3 }, gives: { titanBar: 2 }, time: 24 },
+  water: { at: 'oxygen', name: 'Water', text: 'Melted and cleaned ice.', takes: { ice: 2 }, gives: { water: 4 }, time: 10 },
+  circuit: { at: 'workshop', name: 'Circuits', text: 'Copper on glass. The communications hub is full of them.', takes: { cable: 1, glass: 1 }, gives: { circuit: 1 }, time: 16 },
+  powerCell: { at: 'workshop', name: 'Power cell', text: 'Lithium in an iron case, for batteries and vehicles.', takes: { lithium: 3, ironBar: 1 }, gives: { powerCell: 1 }, time: 20 },
+  organics: { at: 'hydro', name: 'Organics', text: 'Beans, greens and algae. Slow to grow.', takes: { water: 4 }, gives: { organics: 6 }, time: 60 },
+  meals: { at: 'habitat', name: 'Meals', text: 'One round for a crew of four.', takes: { organics: 3, water: 1 }, gives: { meals: 4 }, time: 20 },
+  signal: { at: 'comms', name: 'Call the crew', text: 'Warm up the transmitter and reach the Long Patience. The power has to last until it is done.', takes: {}, gives: {}, time: 120, once: true },
+};
+
+/** Things you make once and keep. time: seconds to make. */
+export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId }> = {
+  drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mine twice as fast by hand.', cost: { ironBar: 4, copper: 4 }, time: 25 },
+  pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 30 units instead of 14.', cost: { ironBar: 5 }, time: 20 },
+  tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 4, glass: 2 }, time: 25 },
+  rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 10, glass: 4, powerCell: 1 }, time: 60 },
+  arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time.', cost: { ironBar: 8, copper: 6 }, time: 40, needs: 'rover' },
+  rack: { at: 'depot', name: 'Cargo rack', text: 'Rover carries 140 units.', cost: { ironBar: 4, titanBar: 3 }, time: 40, needs: 'rover' },
+  cell: { at: 'depot', name: 'Long-range cell', text: 'Three times the driving range.', cost: { titanBar: 2, powerCell: 3 }, time: 40, needs: 'rover' },
 };
 
 /** What the commander wears and carries. Each slot starts with something basic, and some have a better one to make. */
@@ -65,10 +110,18 @@ export const TUNE = {
   roverSize: [60, 140], // without, with the cargo rack
   roverRange: [900, 2600], // metres, without and with the long-range cell
   suitAir: 110, // seconds
-  basePower: 60,
+  basePower: 60, // the ship's own battery
   batteryPower: 100,
+  shipMakes: 1, // power from the ship itself
+  powerRate: 0.12, // stored power per second for each unit made or used
+  powerRestart: 5, // stored power before a dead group switches back on
   mineTime: { hand: 0.95, cutter: 0.5, rover: 0.28 }, // seconds per unit
-  buildTime: 3,
+  queue: 5, // jobs one building can have waiting
+  cablePiece: 4, // metres one piece of cable reaches
+  cableLongest: 60, // metres
+  startCable: 16, // pieces the ship brings
+  chestSize: 60, // items one chest or locker holds
+  mealEvery: 210, // seconds between crew meals, half a day
   regrowEvery: 5,
   regrowBy: 0.12,
   crewGatherEvery: 9,
