@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { BLD } from './data.ts';
 import { inside, type Game } from './game.ts';
-import { clamp, lerp, smooth, turn } from './maths.ts';
+import { clamp, lerp, smooth, turn, type Point } from './maths.ts';
 import { el } from './page.ts';
 import { groundAt } from './planet.ts';
 import type { Building } from './state.ts';
@@ -30,6 +30,32 @@ export function turnCamera(dx: number, dy: number): void {
 }
 export const zoomCamera = (by: number) => { look.zoom = clamp(look.zoom * by, 9, 105); };
 
+/** While laying out the base the camera hangs high over a point of its own instead of following the commander. */
+let over: T.Vector3 | null = null, lookBefore = { pitch: 0, zoom: 0 };
+export function lookOver(from: Point | null): void {
+  if (!!from === !!over) return;
+  if (from) { lookBefore = { pitch: look.pitch, zoom: look.zoom }; over = new T.Vector3(from.x, groundAt(from.x, from.z), from.z); look.pitch = 1.12; look.zoom = max(look.zoom, 66); } else { over = null; Object.assign(look, lookBefore); }
+}
+/** Slide that point along with the fingers, in pixels. */
+export function slideOver(dx: number, dy: number): void {
+  if (!over) return;
+  const metres = 2 * zoomNow * Math.tan(camera.fov * PI / 360) / innerHeight, x = -dx * metres, z = -dy * metres / sin(pitchNow), s = sin(look.yaw), c = cos(look.yaw);
+  over.x = clamp(over.x + x * c + z * s, -330, 330); over.z = clamp(over.z - x * s + z * c, -330, 330);
+  over.y = groundAt(over.x, over.z);
+}
+const ray = new T.Raycaster(), onGlass = new T.Vector2();
+/** The place on the ground under a point of the screen, or null for the sky. */
+export function groundUnder(x: number, y: number): Point | null {
+  ray.setFromCamera(onGlass.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera);
+  const { origin: o, direction: d } = ray.ray;
+  if (d.y > -0.05) return null;
+  // Step down to where the ray passes below the ground, then halve in on the spot.
+  let from = 0, to = 0;
+  while (o.y + d.y * to > groundAt(o.x + d.x * to, o.z + d.z * to)) { from = to; if ((to += 2) > 900) return null; }
+  for (let i = 0; i < 8; i++) { const t = (from + to) / 2; if (o.y + d.y * t > groundAt(o.x + d.x * t, o.z + d.z * t)) from = t; else to = t; }
+  return { x: o.x + d.x * to, z: o.z + d.z * to };
+}
+
 const centre = new T.Vector3(0, 3, 0);
 const indoors = new T.Vector3();
 let dimNow = 0, roomNow: Building | null = null, zoomOut = START.zoom;
@@ -37,7 +63,7 @@ let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = STAR
 /** Coming closer also brings the camera down, towards eye level. */
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
 /** Start a game with the camera already in place. */
-export function resetCamera(): void { Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
+export function resetCamera(): void { over = null; Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
 
 /** Pull the camera in when a building would block the view. */
 function clearDistance(g: Game, wanted: number): number {
@@ -70,14 +96,14 @@ export function aimGameCamera(g: Game, d: number): void {
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   // Indoors it comes close and looks down into the room, and goes back out afterwards.
-  const here = inside(g);
+  const here = over ? null : inside(g);
   if (here !== roomNow) {
     if (here && !roomNow) { zoomOut = look.zoom; look.zoom = min(look.zoom, g.s.inRover ? 27 : 20); }
     if (!here && roomNow) look.zoom = max(look.zoom, zoomOut);
     roomNow = here;
   }
   dimOutside(dimNow = lerp(dimNow, here ? 1 : 0, min(1, d * 4)));
-  if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(focus);
+  if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(over ?? focus);
   // The camera glides: it zooms, tilts and follows with a little give.
   zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));
   pitchNow = lerp(pitchNow, here ? max(0.72, look.pitch) : wantedPitch(), min(1, d * (here ? 4 : 9)));

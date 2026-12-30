@@ -2,7 +2,7 @@
 import { clamp } from './maths.ts';
 import { el, show } from './page.ts';
 import { wakeSound } from './sound.ts';
-import { look, turnCamera, zoomCamera } from './view.ts';
+import { look, slideOver, turnCamera, zoomCamera } from './view.ts';
 
 export type Controls = {
   playing: () => boolean; // in a game with no sheet open
@@ -11,6 +11,8 @@ export type Controls = {
   third: () => void; // build, rotate
   menu: () => void; // open or close the menu
   gear: () => void; // open the commander menu
+  drawing: () => boolean; // one finger draws on the ground, two move the picture
+  draw: (stage: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => void;
 };
 
 const { hypot, sin, cos, min } = Math;
@@ -19,6 +21,7 @@ const keys = new Set<string>();
 const thumb = { id: -1, x: 0, y: 0, moveX: 0, moveY: 0 };
 const fingers = new Map<number, [number, number]>();
 let pinch = 0;
+let pen = -1; // the finger that is drawing
 let held = false; // the large button, by touch or key
 let padHeld = false;
 const pad = { moveX: 0, moveY: 0, before: [] as boolean[] };
@@ -27,7 +30,7 @@ const pad = { moveX: 0, moveY: 0, before: [] as boolean[] };
 export function letGo(): void {
   keys.clear();
   held = padHeld = false;
-  thumb.id = -1;
+  thumb.id = pen = -1;
   thumb.moveX = thumb.moveY = pinch = 0;
   fingers.clear();
   show(stick, false);
@@ -48,6 +51,11 @@ export function listen(c: Controls): void {
     wakeSound();
     if (!c.playing()) return;
     try { view.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (c.drawing()) {
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 1) { pen = e.pointerId; c.draw('start', e.clientX, e.clientY); } else if (pen >= 0) { pen = -1; c.draw('cancel', 0, 0); } // a second finger means moving the picture
+      return;
+    }
     if (e.pointerType !== 'mouse' && thumb.id < 0 && e.clientX < innerWidth * 0.45) {
       Object.assign(thumb, { id: e.pointerId, x: e.clientX, y: e.clientY });
       stick.style.left = e.clientX + 'px';
@@ -66,7 +74,10 @@ export function listen(c: Controls): void {
     }
     const was = fingers.get(e.pointerId);
     if (!was) return;
-    if (fingers.size === 1) turnCamera((e.clientX - was[0]) * 0.0055, (e.clientY - was[1]) * 0.004);
+    if (c.drawing()) {
+      if (e.pointerId === pen) c.draw('move', e.clientX, e.clientY);
+      else slideOver((e.clientX - was[0]) / fingers.size, (e.clientY - was[1]) / fingers.size);
+    } else if (fingers.size === 1) turnCamera((e.clientX - was[0]) * 0.0055, (e.clientY - was[1]) * 0.004);
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size === 2) {
       const [a, b] = [...fingers.values()], apart = hypot(a[0] - b[0], a[1] - b[1]);
@@ -76,6 +87,7 @@ export function listen(c: Controls): void {
   });
   const lift = (e: PointerEvent) => {
     if (e.pointerId === thumb.id) { thumb.id = -1; thumb.moveX = thumb.moveY = 0; show(stick, false); }
+    if (e.pointerId === pen) { pen = -1; c.draw(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); }
     fingers.delete(e.pointerId);
     pinch = 0;
   };
