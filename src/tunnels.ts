@@ -1,14 +1,13 @@
 // Draws the mines: the mouths in the hillsides, and the tunnels of the one you are in. Their walls face inwards only, so you always look in past the nearest one.
 import * as T from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, type Point } from './maths.ts';
 import { atMouth, mines, rockAt, rough, toRock, tunnelsOf, veinSpots, type Mine } from './mines.ts';
-import { as, box, decal, discard, housing, lit, meshes, model, tube, type Decal, type Part, type Spot } from './models.ts';
+import { as, box, decal, housing, lit, meshes, model, tube, type Decal, type Part, type Spot } from './models.ts';
 import { groundAt } from './planet.ts';
-import { boulderShapes, cliffShapes } from './stones.ts';
+import { boulderShapes, pebbleShapes } from './stones.ts';
 import { strut } from './structures.ts';
-import { cragMaterial, kitMaterial, softSpot, tunnelMaterial } from './surfaces.ts';
+import { cragMaterial, softSpot, tunnelMaterial } from './surfaces.ts';
 import { scene } from './world.ts';
 
 const { sin, cos, floor, hypot, max, min, atan2, PI } = Math;
@@ -60,8 +59,8 @@ function shine(space: Space, lamps: Lamp[], x: number, y: number, z: number): vo
 /** Heights up the wall, how far out it leans there, how uneven it is, and how much light still reaches it. */
 const WALL = [[-0.5, -0.2, 0.2, 0.7], [0.4, 0.05, 0.5, 1], [1.3, 0.15, 0.7, 1], [2.3, 0.05, 0.8, 1], [3.3, 0.2, 0.9, 0.8], [4.3, 0.65, 1, 0.45], [5.2, 1.4, 1, 0.12], [5.9, 2.4, 1, 0]];
 function rockShape(m: Mine, space: Space, lamps: Lamp[]): T.BufferGeometry {
-  const places: number[] = [], index: number[] = [], shades: number[] = [], shared = new Map<string, number>(), edge: Point[] = [];
-  const spot = (x: number, y: number, z: number, shade: number) => { places.push(x, y, z); shades.push(shade); return shades.length - 1; };
+  const places: number[] = [], index: number[] = [], shades: number[] = [], opens: number[] = [], shared = new Map<string, number>(), edge: Point[] = [];
+  const spot = (x: number, y: number, z: number, shade: number, ox = 0, oz = 0) => { places.push(x, y, z); shades.push(shade); opens.push(ox, oz); return shades.length - 1; };
   // Where the outline crosses a side of a square. grow: draw it this much further out.
   const cutOf = (c: { x: number; z: number; off: number }[], grow: number) => {
     const inside: Point[] = [], cut: Point[] = [];
@@ -77,10 +76,10 @@ function rockShape(m: Mine, space: Space, lamps: Lamp[]): T.BufferGeometry {
     const key = 'w' + p.x.toFixed(2) + ',' + p.z.toFixed(2);
     let first = shared.get(key);
     if (first !== undefined) return first;
-    const way = toRock(m, p.x, p.z), low = groundAt(p.x, p.z);
+    const way = toRock(m, p.x, p.z), broad = toRock(m, p.x, p.z, 1.6), low = groundAt(p.x, p.z);
     edge.push(p);
     WALL.forEach(([y, out, uneven, shade], i) => {
-      const o = max(-0.3, out + uneven * (rough((p.x + y * 0.5) / 1.5, (p.z - y * 0.8) / 1.5) * 0.55 + rough(p.x / 0.8 + y, p.z / 0.8 - y) * 0.22)), q = spot(p.x + way.x * o, low + y + (i > 1 ? rough(p.x / 2.2, p.z / 2.2 + 9) * 0.5 * i / 4 : 0), p.z + way.z * o, shade);
+      const o = max(-0.3, out + uneven * (rough((p.x + y * 0.5) / 1.5, (p.z - y * 0.8) / 1.5) * 0.55 + rough(p.x / 0.8 + y, p.z / 0.8 - y) * 0.22)), q = spot(p.x + way.x * o, low + y + (i > 1 ? rough(p.x / 2.2, p.z / 2.2 + 9) * 0.5 * i / 4 : 0), p.z + way.z * o, shade, i ? -broad.x : 0, i ? -broad.z : 0);
       if (!i) shared.set(key, first = q);
     });
     return first!;
@@ -94,14 +93,13 @@ function rockShape(m: Mine, space: Space, lamps: Lamp[]): T.BufferGeometry {
     for (let k = 1; k < cut.length; k += 2) {
       let [a, b] = [cut[k - 1], cut[k]];
       const way = toRock(m, (a.x + b.x) / 2, (a.z + b.z) / 2);
-      if ((b.z - a.z) * way.x - (b.x - a.x) * way.z < 0) [a, b] = [b, a];
+      if ((b.z - a.z) * way.x - (b.x - a.x) * way.z > 0) [a, b] = [b, a];
       const u = column(a), v = column(b);
       for (let l = 0; l < WALL.length - 1; l++) index.push(u + l, u + l + 1, v + l, v + l, u + l + 1, v + l + 1);
     }
   }
   // Fallen rock along the foot of the walls.
-  const roll = dice(m.id * 311 + 17), stones = boulderShapes(true), put = new T.Matrix4(), at = new T.Vector3(), low = places.length / 3;
-  void low;
+  const roll = dice(m.id * 311 + 17), stones = boulderShapes(true), put = new T.Matrix4(), at = new T.Vector3();
   for (const p of edge) if (roll() < 0.16 && p.z < -2) {
     const way = toRock(m, p.x, p.z), size = 0.22 + roll() ** 2 * 0.95, out = 0.25 - size * 0.5, x = p.x + way.x * out, z = p.z + way.z * out, stone = stones[floor(roll() * stones.length)], first = places.length / 3;
     if (veinSpots.some(v => hypot(v.x - x, v.z - z) < 2)) continue;
@@ -110,7 +108,17 @@ function rockShape(m: Mine, space: Space, lamps: Lamp[]): T.BufferGeometry {
     for (let i = 0; i < from.count; i++) { at.fromBufferAttribute(from, i).applyMatrix4(put); spot(at.x, at.y, at.z, 1); }
     for (let i = 0; i < stone.index!.count; i++) index.push(first + stone.index!.getX(i));
   }
-  stones.forEach(s => s.dispose());
+  // Loose stones on the floor.
+  const pebbles = pebbleShapes();
+  for (let i = 0; i < 900; i++) {
+    const x = space.x0 + roll() * space.nx * S, z = space.z0 + roll() * space.nz * S, size = 0.05 + roll() ** 4 * 0.3, stone = pebbles[floor(roll() * pebbles.length)], first = places.length / 3;
+    if (space.at(x, z) > -0.3 || z > -1) continue;
+    put.makeRotationFromEuler(new T.Euler(roll(), roll() * 6, roll())).scale(at.set(size, size, size)).setPosition(x, groundAt(x, z) + size * 0.25, z);
+    const from = stone.attributes.position;
+    for (let k = 0; k < from.count; k++) { at.fromBufferAttribute(from, k).applyMatrix4(put); spot(at.x, at.y, at.z, 1); }
+    for (let k = 0; k < stone.index!.count; k++) index.push(first + stone.index!.getX(k));
+  }
+  [...stones, ...pebbles].forEach(s => s.dispose());
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
   g.setIndex(index);
@@ -126,6 +134,7 @@ function rockShape(m: Mine, space: Space, lamps: Lamp[]): T.BufferGeometry {
     for (const v of veins) { const k = max(0, 1 - hypot(x - v.x, z - v.z) / 5.2); if (k > most) { most = k; tint.set(LOOK.mineral[v.kind]); } }
     if (most) seam.set([tint.r * M.seam, tint.g * M.seam, tint.b * M.seam, most], i * 4);
   }
+  g.setAttribute('open', new T.Float32BufferAttribute(opens, 2));
   g.setAttribute('glow', new T.BufferAttribute(glow, 4)); g.setAttribute('from', new T.BufferAttribute(from, 3)); g.setAttribute('seam', new T.BufferAttribute(seam, 4));
   return g;
 }
@@ -173,7 +182,7 @@ function furnish(m: Mine): Kit {
   const down = (list: Part[], x: number, z: number, ry: number, up = 0) => parts.push(...spin(list, x, groundAt(x, z) + up, z, ry));
   // The way in, with the light of the sky behind it.
   down(frame(2.35, true), m.middle, -0.6, 0); down(frame(2.35, true), m.middle, -4.6, 0);
-  lamps.push(lampAt({ x: m.middle, z: 1.5 }, 2.6, M.day, 9, 17), lampAt({ x: m.middle, z: -4.6 }, 2.9, M.lamp, 3));
+  lamps.push(lampAt({ x: m.middle, z: 1.5 }, 2.6, M.day, 15, 18), lampAt({ x: m.middle, z: -4.6 }, 2.9, M.lamp, 7));
   decals.push(decal(m.name.toUpperCase(), 1.3, 0.22, [m.middle, groundAt(m.middle, -4.6) + 3.56, -4.41]));
   // Frames along the tunnels. Some of their lamps have failed.
   ways.forEach((w, n) => { for (let i = 1; i < w.length - 1; i += 2) {
@@ -181,19 +190,19 @@ function furnish(m: Mine): Kit {
     const l = side(-1), r = side(1), mid = { x: a.x + cos(ry) * (r - l) / 2, z: a.z - sin(ry) * (r - l) / 2 };
     if ((l + r) / 2 > 3.6 || veins.some(v => distance(v, mid) < 4)) continue;
     down(frame((l + r) / 2, on), mid.x, mid.z, ry);
-    if (on) lamps.push(lampAt(mid, 2.9, M.lamp, 3.4));
+    if (on) lamps.push(lampAt(mid, 2.9, M.lamp, 9));
   } });
   // Every room has a work light, and things standing around the walls.
   rooms.slice(1).forEach((r, n) => {
     const cold = n % 3 === 2, from = roll() * 6.28;
     let set = 0;
     for (let k = 0; k < 24 && set < 4; k++) {
-      const a = from + k * 0.9, clearOf = (p: Point, far: number) => veins.every(v => distance(v, p) > far) && ways.every(w => w.every(q => distance(q, p) > 2.6 || distance(q, r) < 0.1));
+      const a = from + k * 0.9, clearOf = (p: Point, far: number) => veins.every(v => distance(v, p) > far) && ways.every(w => w.every((q, i) => !i || [0, 0.25, 0.5, 0.75].every(t => hypot(lerp(q.x, w[i - 1].x, t) - p.x, lerp(q.z, w[i - 1].z, t) - p.z) > 2.6 || distance(q, r) < 3.5)));
       let far = 1; while (far < 14 && rockAt(m, r.x + sin(a) * far, r.z + cos(a) * far) < -0.95) far += 0.1;
       const p = { x: r.x + sin(a) * far, z: r.z + cos(a) * far };
       if (far < 2.5 || !clearOf(p, 3.4) || rails.some(q => distance(q, p) < 1.9)) continue;
       const face = a + PI, what = set++;
-      if (what === 0) { down(workLight(cold ? M.cold : M.lamp), p.x, p.z, face); lamps.push(lampAt({ x: p.x + sin(face) * 0.5, z: p.z + cos(face) * 0.5 }, 2.35, cold ? M.cold : M.lamp, 6.5, 18)); }
+      if (what === 0) { down(workLight(cold ? M.cold : M.lamp), p.x, p.z, face); lamps.push(lampAt({ x: p.x + sin(face) * 0.5, z: p.z + cos(face) * 0.5 }, 2.35, cold ? M.cold : M.lamp, 17, 20)); }
       else if (what === 1 && r.r > 6.5) down(drillRig(), p.x + sin(face) * 0.9, p.z + cos(face) * 0.9, a + 0.3);
       else { down(crate(roll() < 0.5 ? C.hull : C.frame), p.x, p.z, face + roll() * 0.4 - 0.2); if (roll() < 0.5) down(crate(C.hull), p.x, p.z, face + roll() * 0.8 - 0.4, 0.82); }
     }
@@ -213,24 +222,22 @@ function layRails(m: Mine): Part[] {
   }
   const c = list[floor(last * 0.72)], d = list[floor(last * 0.72) + 1];
   parts.push(...spin(cart(LOOK.deposit[m.kind][1]), c.x, groundAt(c.x, c.z) - 0.02, c.z, atan2(d.x - c.x, d.z - c.z)));
-  cartAt = c;
   return parts;
 }
-let cartAt: Point = { x: 0, z: 0 };
 
 /* ---------- The mine you are in ---------- */
 let shown: { m: Mine; group: T.Group; lamps: Lamp[]; space: Space; motes: T.Points } | null = null;
 function build(m: Mine): NonNullable<typeof shown> {
   const group = new T.Group(), track = layRails(m), kit = furnish(m), veins = veinSpots.filter(v => v.mine === m.id), space = new Space(m);
   // Veins shine a little of their own colour onto the floor and walls.
-  const lamps = [...kit.lamps, ...veins.map(v => lampAt({ x: v.x + sin(v.angle) * 0.9, z: v.z + cos(v.angle) * 0.9 }, 1.3, LOOK.mineral[v.kind], 2.2, 9))];
+  const lamps = [...kit.lamps, ...veins.map(v => lampAt({ x: v.x + sin(v.angle) * 0.9, z: v.z + cos(v.angle) * 0.9 }, 1.3, LOOK.mineral[v.kind], 6, 10))];
   const rock = new T.Mesh(rockShape(m, space, lamps), tunnelMaterial);
   group.add(rock);
   const kitModel = model([...track, ...kit.parts], kit.decals), shape = kitModel.solid, at = shape.attributes.position, face = shape.attributes.normal, finish = shape.attributes.finish;
   // The same lamps on everything people left behind.
   for (let i = 0; i < at.count; i++) if (!finish.getW(i)) {
     shine(space, lamps, at.getX(i), at.getY(i), at.getZ(i));
-    finish.setW(i, 0.011 + (sum.r + sum.g + sum.b) / 3 * (0.12 + 0.6 * max(0, mostly.x * face.getX(i) + mostly.y * face.getY(i) + mostly.z * face.getZ(i))));
+    finish.setW(i, min(0.3, 0.011 + (sum.r + sum.g + sum.b) / 3 * (0.06 + 0.32 * max(0, mostly.x * face.getX(i) + mostly.y * face.getY(i) + mostly.z * face.getZ(i)))));
   }
   const things = meshes(kitModel);
   things.traverse(o => { o.castShadow = o.receiveShadow = false; });
@@ -245,7 +252,7 @@ function build(m: Mine): NonNullable<typeof shown> {
     group.add(p);
     return p;
   };
-  points(lamps.filter(l => l.power > 2.5), 5.5, 0.2);
+  points(lamps.filter(l => l.power > 6.5), 6.5, 0.3);
   const roll = dice(m.id + 41), specks: { x: number; y: number; z: number; colour: T.Color }[] = [];
   for (let k = 0; k < 6000 && specks.length < 700; k++) { const x = space.x0 + roll() * space.nx * S, z = space.z0 + roll() * space.nz * S; if (space.at(x, z) > -0.4) continue; const y = groundAt(x, z) + 0.3 + roll() * 3.6; shine(space, lamps, x, y, z); specks.push({ x, y, z, colour: sum.clone().multiplyScalar(0.5) }); }
   const motes = points(specks, 0.09, 0.8);
@@ -272,12 +279,10 @@ export function lampHere(p: Point): { colour: T.Color; strength: number } {
   if (strength > 0) sum.multiplyScalar(1 / strength);
   return { colour: sum, strength };
 }
-/** Where the rails and the cart lie, for tests. */
-export const cartOf = (m: Mine): Point => { layRails(m).forEach(p => p.shape.dispose()); return cartAt; };
 
 /* ---------- The mouths ---------- */
 {
-  const boulders = boulderShapes(), cliffs = cliffShapes(), roll = dice(77), spots: { shape: T.BufferGeometry; pose: T.Matrix4 }[] = [], turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3();
+  const boulders = boulderShapes(), roll = dice(77), spots: { shape: T.BufferGeometry; pose: T.Matrix4 }[] = [], turn = new T.Quaternion(), at = new T.Vector3(), size = new T.Vector3();
   for (const m of mines) {
     const y = groundAt(m.x, m.z);
     const stone = (which: number, side: number, up: number, out: number, big: number, tall = 1, deep = 1) => { const p = atMouth(m, side, out); spots.push({ shape: boulders[which], pose: new T.Matrix4().compose(at.set(p.x, y + up, p.z), turn.setFromEuler(new T.Euler((roll() - 0.5) * 0.5, m.angle + roll() * 6, (roll() - 0.5) * 0.5)), size.set(big, big * tall, big * deep)) }); };
@@ -296,6 +301,4 @@ export const cartOf = (m: Mine): Point => { layRails(m).forEach(p => p.shape.dis
     scene.add(g);
   }
   for (const shape of boulders) { const mine = spots.filter(s => s.shape === shape), mesh = new T.InstancedMesh(shape, cragMaterial, mine.length); mine.forEach((s, i) => mesh.setMatrixAt(i, s.pose)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh); }
-  cliffs.forEach(c => c.dispose());
 }
-void mergeVertices; void discard; void kitMaterial;

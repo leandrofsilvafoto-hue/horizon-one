@@ -121,13 +121,15 @@ export const cutMaterial = rockMaterial.clone();
 cutMaterial.onBeforeCompile = rockMaterial.onBeforeCompile;
 cutMaterial.defines = { ...cutMaterial.defines, CUT: '' };
 
+/** How strongly minerals shine by themselves. More of it down in the dark of a mine. */
+export const oreShine = { value: 1 };
 /** Bare rock: boulders, cliffs, pillars, pebbles. The scan is laid on from three sides in world size, so big and small stones have the same grain. Dust settles on top.
     With ORE it is a mineral outcrop: finish holds roughness, how much ore runs through the stone, and how much it is crystal; the vertex colour is the ore. */
 function cragLike(ore: boolean): T.MeshStandardMaterial {
   const m = new T.MeshStandardMaterial({ color: LOOK.crag, roughness: 0.92, metalness: 0, vertexColors: ore, side: ore ? T.FrontSide : T.DoubleSide }); // scanned cliffs are open at the back
   if (ore) m.defines = { ...m.defines, ORE: '' };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { crag, settled: { value: new T.Color(LOOK.ground.mid) } });
+    Object.assign(s.uniforms, { crag, oreShine, settled: { value: new T.Color(LOOK.ground.mid) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace, vUp, vOwn;
         #ifdef ORE
         attribute vec4 finish; varying vec4 vFinish;
@@ -142,7 +144,7 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
         #ifdef ORE
         vFinish = finish;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D crag; uniform vec3 settled; varying vec3 vPlace, vUp, vOwn;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D crag; uniform vec3 settled; uniform float oreShine; varying vec3 vPlace, vUp, vOwn;
         #ifdef ORE
         varying vec4 vFinish;
         #endif`)
@@ -179,7 +181,7 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
     if (ore) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // Light caught inside: a little at the rim of crystals, less in the veins, so a deposit can still be found at night.
         float edgeOn = 1. - abs(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z));`);
+        totalEmissiveRadiance += oreShine * vColor.rgb * (vFinish.z * (.02 + .28 * edgeOn * edgeOn) * (.4 + 1.2 * big) + vein * .02 * (1. - vFinish.z) + (oreShine - 1.) * .007 * (.3 + grain));`);
   };
   return m;
 }
@@ -192,14 +194,15 @@ export const seeThrough = { value: new T.Vector2() };
 tunnelMaterial.onBeforeCompile = s => {
   Object.assign(s.uniforms, { crag, rockMap: rock, groundSlabs, seeThrough });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 glow, seam; attribute vec3 from; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.)).xyz; vUp = normal; vGlow = glow; vSeam = seam; vFrom = from;');
+      attribute vec4 glow, seam; attribute vec3 from; attribute vec2 open; varying float vTurned; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.)).xyz; vUp = normal; vGlow = glow; vSeam = seam; vFrom = from; vTurned = abs(open.x) + abs(open.y) > .1 ? dot(open, normalize(cameraPosition.xz - vPlace.xz)) : 1.;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D crag, rockMap, groundSlabs; uniform vec2 seeThrough; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
+      uniform sampler2D crag, rockMap, groundSlabs; uniform vec2 seeThrough; varying float vTurned; varying vec4 vGlow, vSeam; varying vec3 vPlace, vUp, vFrom;`)
     .replace('#include <color_fragment>', `
+      if (vTurned < .17) discard; // the wall between you and the tunnel, seen from behind
       if (vPlace.y > seeThrough.y + .5 && vFogDepth < seeThrough.x - 2.2) {
         float middle = length(vViewPosition.xy * vec2(1., .8)) / (2.6 + vFogDepth * .3);
-        if (middle < .75 + .5 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;
+        if (middle < .9 + .2 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;
       }
       vec3 way = normalize(vUp), side = pow(abs(way), vec3(5.)); side /= side.x + side.y + side.z;
       vec3 fromX = texture2D(crag, vPlace.zy * .19).rgb, fromY = mix(texture2D(crag, vPlace.xz * .21).rgb, texture2D(groundSlabs, vPlace.xz * .16).rgb, .55), fromZ = texture2D(crag, vPlace.xy * .19).rgb;

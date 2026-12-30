@@ -77,9 +77,9 @@ export function rockAt(m: Mine, x: number, z: number): number {
   }
   return off + (rough(x / 5.3, z / 5.3) * 0.7 + rough(x / 2.1 + 40, z / 2.1) * 0.35) * clamp(-z / 5, 0, 1);
 }
-/** Which way the rock is nearest, as a step of one metre. */
-export function toRock(m: Mine, x: number, z: number): Point {
-  const e = 0.3, dx = rockAt(m, x + e, z) - rockAt(m, x - e, z), dz = rockAt(m, x, z + e) - rockAt(m, x, z - e), l = hypot(dx, dz) || 1;
+/** Which way the rock is nearest, as a step of one metre. e: how closely to look; more leaves out small bumps. */
+export function toRock(m: Mine, x: number, z: number, e = 0.3): Point {
+  const dx = rockAt(m, x + e, z) - rockAt(m, x - e, z), dz = rockAt(m, x, z + e) - rockAt(m, x, z - e), l = hypot(dx, dz) || 1;
   return { x: dx / l, z: dz / l };
 }
 /** The floor goes down the further in you are. */

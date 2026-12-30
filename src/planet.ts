@@ -49,7 +49,7 @@ for (const m of mines) {
   const level = groundAt(m.x, m.z);
   for (let j = 0; j <= CELLS; j++) for (let i = 0; i <= CELLS; i++) {
     const dx = i * CELL - SIZE / 2 - m.x, dz = j * CELL - SIZE / 2 - m.z, out = dx * sin(m.angle) + dz * cos(m.angle), side = Math.abs(dx * cos(m.angle) - dz * sin(m.angle)), q = j * (CELLS + 1) + i;
-    if (out > -6.5 && out < 11 && side < 8) heights[q] = lerp(level, heights[q], smooth(5, 11, out));
+    if (out > -10 && out < 11 && side < 8) heights[q] = lerp(level, heights[q], smooth(5, 11, out));
   }
 }
 

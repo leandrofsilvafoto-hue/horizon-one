@@ -6,9 +6,10 @@ import { hasOre, type Deposit } from './game.ts';
 import { simpler } from './far.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, smooth, type Point } from './maths.ts';
+import { nearMouth } from './mines.ts';
 import { CELL, CELLS, SIZE, depositSpots, exactHeight, groundAt, heights, noise, rocks, stars as starSpots } from './planet.ts';
 import { archShape, boulderShapes, cliffShapes, columnShapes, depositShape } from './stones.ts';
-import { cragMaterial, cut, cutMaterial, oreMaterial, rockMaterial, softSpot } from './surfaces.ts';
+import { cragMaterial, cut, cutMaterial, oreMaterial, oreShine, rockMaterial, softSpot } from './surfaces.ts';
 
 const { sin, cos, abs, hypot, PI } = Math;
 export const scene = new T.Scene();
@@ -86,7 +87,7 @@ export function cutGround(at: { x: number; z: number; angle: number } | null, ed
 
   const shapes = boulderShapes(), plainBoulders = boulderShapes(true);
   for (const big of [true, false]) shapes.forEach((shape, k) => {
-    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % shapes.length === k), field = scatter(shape, cragMaterial, some, !big, undefined, plainBoulders[k]);
+    const some = rocks.filter((r, i) => r.size > 0.9 === big && i % shapes.length === k && !nearMouth(r, 1)), field = scatter(shape, cragMaterial, some, !big, undefined, plainBoulders[k]);
     some.forEach((r, i) => {
       const s = r.size * 1.15;
       helper.position.set(r.x, groundAt(r.x, r.z) + s * 0.22, r.z);
@@ -234,7 +235,7 @@ const shadeSteps = (p: Pool) => p.radius > 4 ? 10 : 5;
 {
   // Boulders never move, so their shade is laid once, in squares that are skipped when out of view.
   const squares = new Map<string, Pool[]>();
-  for (const r of rocks) if (r.size > 0.9) {
+  for (const r of rocks) if (r.size > 0.9 && !nearMouth(r, 1)) {
     const key = Math.floor(r.x / 110) + ',' + Math.floor(r.z / 110);
     squares.set(key, [...squares.get(key) ?? [], { x: r.x, z: r.z, radius: r.size * 2.1, colour: '#000' }]);
   }
@@ -450,6 +451,24 @@ function aimSun(centre: T.Vector3, across: number): void {
   sun.position.copy(shadowAt).addScaledVector(sunWay, 170);
 }
 
+/** Down in a mine there is no sky: only the lamps, whose light the rock already holds (see tunnels.ts), the helmet, and this much of the nearest lamps on whoever walks there. */
+let below: { colour: T.Color; strength: number } | null = null;
+export const goBelow = (l: { colour: T.Color; strength: number } | null): void => { below = l; };
+function lightMine(centre: T.Vector3): void {
+  const M = LOOK.mine;
+  sun.intensity = 0;
+  sun.shadow.needsUpdate = false;
+  fill.color.set(M.fill[0]); fill.groundColor.set(M.fill[1]); fill.intensity = M.fillStrength;
+  scene.environmentIntensity = 0.12;
+  fog.color.set(M.dark); fog.near = 16; fog.far = 78;
+  mist.colour.set(M.mist); mist.thick = M.mistThick;
+  lamp.color.copy(below!.colour);
+  lamp.intensity = Math.min(below!.strength, 6) * 6;
+  lamp.position.set(centre.x, centre.y + 2.6, centre.z);
+  torch.intensity = M.torch * torchPower;
+  dustMaterial.color.setScalar(0.25);
+}
+
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
 export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500, seen: T.PerspectiveCamera | null = null): void {
   keepNear(centre.x, centre.z, reach, seen);
@@ -483,5 +502,9 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   if (coverYaw !== coverNow) hangGiant(coverYaw);
   if (coverYaw !== null) lightCover(centre);
   heaven.position.copy(camera);
+  heaven.visible = !below;
+  oreShine.value = below ? 5 : 1;
+  if (below) return lightMine(centre);
+  if (fog.far !== LOOK.fog.far) { fog.near = LOOK.fog.near; fog.far = LOOK.fog.far; fill.color.set(L.skyFill); fill.groundColor.set(L.groundFill); }
   sun.shadow.needsUpdate = oddFrame = !oddFrame; // redrawing shadows every second frame halves their cost and cannot be seen
 }

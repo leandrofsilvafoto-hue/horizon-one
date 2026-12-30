@@ -38,7 +38,7 @@ import { surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
-import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
+import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, watchFrameRate } from './view.ts';
 import { movePuffs, puff, showCrags, showDeposits } from './world.ts';
 
 let game: Game | null = null;
@@ -105,6 +105,7 @@ function handle(e: GameEvent): void {
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, e.building, e.station) : openBuilding(game!, e.building);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
