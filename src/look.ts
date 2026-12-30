@@ -57,7 +57,7 @@ export const LOOK = {
   ship: { pale: '#c3cace', grey: '#7d868d', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
 
   // The opening film.
-  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
+  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
 
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },

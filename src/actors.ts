@@ -13,6 +13,7 @@ import { groundAt } from './planet.ts';
 import { berth, portShip } from './port.ts';
 import { floorUnder, roomAt } from './plans.ts';
 import { softSpot } from './surfaces.ts';
+import { landingDust, settleDust } from './dust.ts';
 import { aimTorch, kickDust, puff, scene } from './world.ts';
 
 const { sin, cos, atan2 } = Math;
@@ -103,6 +104,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   if (landing) { if (filmTime >= FILM.sky) comeDown(ship, 0, groundAt(0, 0), 0, g.ship.heading, filmTime - FILM.touchdown, d); }
   else {
     settleShip(g.ship.heading);
+    settleDust(d);
     glare.visible = false;
     rampOut = Math.max(0, rampOut - d * 0.5); // the ramp folds away once the commander is out
     ship.pose({ ...LANDED, ramp: rampOut });
@@ -130,6 +132,7 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   glare.material.opacity = o === ship ? shine : shine * 0.3; // a black deck shows it much more than dust does
   glare.scale.setScalar(22 + at.height * 0.9);
   glare.position.set(x - sin(heading) * 3, ground + 0.12, z - cos(heading) * 3);
+  if (o === ship) return landingDust(x, z, t, at.lift);
   if (!d || at.height > 26 || at.lift < 0.05) return;
   // Dust rolls out from under the engines.
   for (let i = 0; i < 3; i++) {
