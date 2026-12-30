@@ -43,8 +43,8 @@ function doorway(kind: BuildingKind, accent: string, sections: number, number: s
 /** Louvres on a wall: a dark hollow with slats. Faces +x when side is 1, -x when it is -1. */
 const louvres = (x: number, y: number, z: number, wide: number, high: number, side: number): Part[] => [box(0.06, high, wide, C.dark, x, y, z), ...Array.from({ length: Math.round(high / 0.16) }, (_, i) => box(0.1, 0.05, wide - 0.1, C.metal, x + side * 0.04, y - high / 2 + 0.1 + i * 0.16, z, 0, 0, -side * 0.5))];
 
-/** Shelves of plants for the greenhouse. Also used in its room, because they show through the glass. */
-export function growingRacks(): Part[] {
+/** Shelves of plants for the greenhouse. The ones that show through the glass from outside have fewer leaves. */
+export function growingRacks(outside = false): Part[] {
   // One broad, cupped leaf, both sides.
   const [o, l, r, u, v, t] = [[0, 0, 0], [-0.13, 0.13, 0.08], [0.13, 0.13, 0.08], [-0.12, 0.23, 0.15], [0.12, 0.23, 0.15], [0, 0.27, 0.2]], LEAF = [o, r, l, l, r, v, l, v, u, u, v, t, o, l, r, l, v, r, l, u, v, u, t, v].flat();
   const p: Part[] = [], GREEN: Finish = [0, 0.7, 0, 0.1], leaf = new T.BufferGeometry();
@@ -59,8 +59,8 @@ export function growingRacks(): Part[] {
     const n = Math.round(long / 0.52);
     for (let i = 0; i < n; i++) for (const side of [-0.2, 0.2]) {
       const size = 0.75 + ((i * 7 + k * 3 + (side > 0 ? 5 : 0)) % 5) * 0.13, colour = C.leaf[(i + k + (side > 0 ? 1 : 0)) % C.leaf.length];
-      for (let a = 0; a < 6; a++) p.push({ shape: leaf.clone().scale(size, size, size), colour, at: [x + side, y + 0.1, lerp(from + 0.35, to - 0.35, i / (n - 1))], turn: [a % 2 ? -0.35 : 0.2, a * 1.047 + i, 0], finish: GREEN });
-      if ((i + k) % 4 === 0) p.push(as([0, 0.4, 0, 0.3], ball(0.06, C.fruit, x + side * 1.5, y + 0.26 * size, lerp(from + 0.35, to - 0.35, i / (n - 1)) + 0.1)));
+      for (let a = 0; a < 6; a += outside ? 2 : 1) p.push({ shape: leaf.clone().scale(size, size, size), colour, at: [x + side, y + 0.1, lerp(from + 0.35, to - 0.35, i / (n - 1))], turn: [a % 2 ? -0.35 : 0.2, a * 1.047 + i, 0], finish: GREEN });
+      if ((i + k) % 4 === 0) p.push(as([0, 0.4, 0, 0.3], part(new T.SphereGeometry(outside ? 0.08 : 0.06, outside ? 4 : 8, outside ? 3 : 6), [C.fruit, x + side * 1.5, y + 0.26 * size, lerp(from + 0.35, to - 0.35, i / (n - 1)) + 0.1])));
     }
   }
   return p;
@@ -197,7 +197,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
   hydro(accent) {
     // A long greenhouse: clear panes between white ribs, plants showing through.
     const d = doorway('hydro', accent, 5, '07'), out = vault(0.14), full: [number, number][] = [[-3.92, 0.25], ...out, [3.92, 0.25]], sill = (s: number): [number, number][] => [[s * 3.94, 0.25], [s * 3.94, 1.2], [s * 3.62, 1.2], [s * 3.62, 0.25]];
-    const p = [housing(8.5, 0.42, 12, 0.08, C.dark, 0, 0.08, 0), ...[-1, 1].map(s => prism(sill(s), 11.2, 0.03, C.hull, 0, 0, 0)), ...growingRacks().map(q => { q.shape.translate(0, 0, 0); return { ...q, at: [q.at[0], q.at[1] + 0.3, q.at[2]] as Spot }; }), ...d.frame];
+    const p = [housing(8.5, 0.42, 12, 0.08, C.dark, 0, 0.08, 0), ...[-1, 1].map(s => prism(sill(s), 11.2, 0.03, C.hull, 0, 0, 0)), ...growingRacks(true).map(q => ({ ...q, at: [q.at[0], q.at[1] + 0.3, q.at[2]] as Spot })), ...d.frame];
     const skin = shell(vault(0.16), vault(-0.06));
     for (let i = 0; i < 6; i++) p.push(prism(skin, i % 5 ? 0.16 : 0.4, 0.03, C.hull, 0, 0, -5.4 + i * 2.16));
     for (const [x, y] of [[-3.78, 2.5], [-2.9, 3.86], [-1.43, 4.68], [0, 4.7], [1.43, 4.68], [2.9, 3.86], [3.78, 2.5]]) p.push(box(0.09, 0.09, 10.8, C.metal, x, y, 0));

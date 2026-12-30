@@ -90,7 +90,8 @@ test('a version 2 base loads wired up, with its power kept', () => {
   assert.equal(Math.round(gridOf(g, 0).stored), 200);
   assert.equal(gridOf(g, 0).size, 260);
   assert.ok(g.s.buildings.every(b => isPowered(g, b)));
-  assert.deepEqual(readSave(stateToSave(g)), stateToSave(g));
+  const saved = stateToSave(g);
+  assert.deepEqual(readSave(saved), saved);
 });
 
 test('a building goes up in the time it says', () => {
