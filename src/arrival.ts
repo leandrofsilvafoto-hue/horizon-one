@@ -11,7 +11,7 @@ import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
 import { groundScan } from './surfaces.ts';
 import { camera, renderer } from './view.ts';
-import { NOISE, farGiant, nebulaMap, scene } from './world.ts';
+import { NOISE, centreSky, farGiant, nebulaMap, scene } from './world.ts';
 
 const { sin, cos } = Math;
 const F = LOOK.film, SIZE = 2000; // the planet's radius here
@@ -254,9 +254,29 @@ function inSpace(t: number): T.Scene {
   return s.room;
 }
 
+const CROSSING = 4.1; // seconds before the view cuts to the landing place
 /** The landing, seen from the ground. The game camera has already been aimed, and the film ends by easing into it. */
 function onGround(g: Game, t: number): void {
-  const left = FILM.touchdown - t, k = between(t, FILM.sky, FILM.touchdown + 1.5), body = landerShip().group.position;
+  // It arrives still burning, and the fire dies as it slows.
+  const heat = 1.3 * smooth(FILM.sky + 4.4, FILM.sky + 1.6, t);
+  if (heat > 0 && !skyFire) landerShip().group.add(skyFire = makeFire());
+  if (skyFire) {
+    skyFire.visible = heat > 0.01;
+    skyFire.scale.setScalar(2);
+    skyFire.material.uniforms.heat.value = heat;
+    skyFire.material.uniforms.time.value = t;
+  }
+  if (t < FILM.sky + CROSSING) {
+    // From a hill to the side: it crosses the sky over the mountains.
+    eye.set(250, groundAt(250, 40) + 2.5, 40);
+    aim.copy(landerShip().group.position);
+    aim.y = lerp(eye.y, aim.y, 0.8);
+    shoot(38);
+    centreSky(camera.position);
+    engineSound(0.5, 0.5);
+    return;
+  }
+  const left = FILM.touchdown - t, k = between(t, FILM.sky + CROSSING, FILM.touchdown + 1.5), body = landerShip().group.position;
   endEye.copy(camera.position);
   endTurn.copy(camera.quaternion);
   // Low in front of the landing place, drifting round to the side the ramp is on.
@@ -265,7 +285,7 @@ function onGround(g: Game, t: number): void {
   aim.copy(body).y += 2.6;
   aim.lerp(middle.set(0, body.y + 2.2, 0), smooth(30, 0, body.y) * 0.4);
   shake(t, 0.05 * smooth(60, 6, body.y) * smooth(-0.4, 0.2, left));
-  shoot(glide(left, 11, 5, 24, 50));
+  shoot(glide(left, 6.9, 4, 34, 50));
   const home = smooth(FILM.touchdown + 2.4, FILM.end, t);
   if (home > 0) {
     camera.position.lerp(endEye, home);
@@ -273,6 +293,7 @@ function onGround(g: Game, t: number): void {
     camera.fov = lerp(camera.fov, 52 * (wideness() > 1 ? 62 / 52 : 1), home);
     camera.updateProjectionMatrix();
   }
+  centreSky(camera.position);
   engineSound(left > 0 ? 0.25 + 0.75 * smooth(500, 10, body.length()) : 1 - smooth(0, 1, -left), 0.7);
 }
 
@@ -282,7 +303,7 @@ const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
   [0.9, 6.6, 'HELIX', 'Mission 01. Horizon One.'],
   [9.6, 15.6, 'Veyra', 'First world beyond the solar system'],
   [17.4, 22.4, 'Atmosphere entry', 'Hull 1,640 °C'],
-  [26, 31.5, 'Landing site 01', 'No one has stood here before'],
+  [24.9, 27.8, 'Landing site 01', 'No one has stood here before'],
 ];
 let shown = -1;
 function write(t: number): void {
@@ -299,7 +320,7 @@ function write(t: number): void {
   veil.opacity = String(clamp(Math.max(dark, blaze), 0, 1));
 }
 
-let playing = false;
+let playing = false, skyFire: ReturnType<typeof makeFire> | null = null;
 /** Draw this moment of the film. Returns the scene to show, or null for the real one. */
 export function showArrival(g: Game | null, t: number): T.Scene | null {
   if (!g || g.cutscene?.kind !== 'landing') { if (playing) endFilm(); return null; }
@@ -321,6 +342,7 @@ function comeBack(): void {
 }
 function endFilm(): void {
   playing = false;
+  if (skyFire) { skyFire.removeFromParent(); skyFire.geometry.dispose(); skyFire.material.dispose(); skyFire = null; }
   comeBack();
   engineSound(0, 0);
   show(el('film'), false);

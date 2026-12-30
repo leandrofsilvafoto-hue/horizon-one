@@ -17,7 +17,7 @@ export function descent(t: number): Descent {
     back: 620 * (Math.max(0, left - 2) / 9) ** 2,
     height: 260 * (left / 11) ** 2.2,
     pitch: 0.24 * smooth(9.5, 7, left) * smooth(2.2, 4.2, left),
-    boosters: smooth(9, 4.6, left),
+    boosters: smooth(7.6, 4.4, left),
     legs: smooth(6, 3.8, left),
     ramp: smooth(0.8, 2.4, t),
     main: smooth(5, 7.5, left),

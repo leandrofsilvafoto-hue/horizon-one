@@ -87,10 +87,10 @@ function specks(room: number, material: T.MeshBasicMaterial, size: number, fall:
   scene.add(mesh);
   let next = 0;
   return {
-    add(x: number, y: number, z: number, colour: string, power: number, count: number, spread: number, scale: number): void {
+    add(x: number, y: number, z: number, colour: string, power: number, count: number, spread: number, scale: number, rise = 0.8): void {
       for (let i = 0; i < count; i++) {
         next = (next + 1) % room;
-        Object.assign(list[next], { x, y, z, vx: (Math.random() - 0.5) * spread, vy: Math.random() * spread * 0.8, vz: (Math.random() - 0.5) * spread, life: 1, size: scale * (0.6 + Math.random()) });
+        Object.assign(list[next], { x, y, z, vx: (Math.random() - 0.5) * spread, vy: Math.random() * spread * rise, vz: (Math.random() - 0.5) * spread, life: 1, size: scale * (0.6 + Math.random()) });
         mesh.setColorAt(next, tint.set(colour).multiplyScalar(power));
       }
       mesh.instanceColor!.needsUpdate = true;
@@ -113,7 +113,7 @@ const sparks = specks(140, new T.MeshBasicMaterial({ map: softSpot, transparent:
 const dust = specks(90, dustMaterial, 0.9, 0.6, 1.6);
 /** Glowing sparks. */
 export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
-export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size);
+export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1, rise = 0.8): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size, rise);
 export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); }
 
 /* ---------- Pools of light on the ground ---------- */
@@ -326,6 +326,9 @@ function lightCover(centre: T.Vector3): void {
   fill.intensity = C.fill;
   lamp.intensity = torch.intensity = 0;
 }
+
+/** Keep the sky centred on a camera that is somewhere else than the game's. */
+export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
 export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null): void {

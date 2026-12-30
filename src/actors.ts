@@ -112,8 +112,10 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   glare.position.set(x - sin(heading) * 3, ground + 0.12, z - cos(heading) * 3);
   if (!d || at.height > 26 || at.lift < 0.05) return;
   // Dust rolls out from under the engines.
-  const a = Math.random() * 6.28, far = 3 + Math.random() * 5;
-  kickDust(x + sin(a) * far, ground + 0.4, z + cos(a) * far, 2, 7 + 9 * at.lift, 3.6 * (1 - at.height / 30));
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * 6.28, far = 4 + Math.random() * 9;
+    kickDust(x + sin(a) * far, ground + 0.5, z + cos(a) * far, 1, 10 + 16 * at.lift, 4.6 * (1 - at.height / 34), 0.13);
+  }
 }
 
 /** The commander walks from the door, down the ramp, to where play begins. Null before they appear. */
