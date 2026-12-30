@@ -1,0 +1,26 @@
+{
+  "name": "horizon-one",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "build": "tsc --noEmit && vite build",
+    "test:browser": "vite build && node test/browser.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/saira": "6.0.1",
+    "@fontsource/saira-condensed": "6.0.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

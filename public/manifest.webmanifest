@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Horizon One",
+  "short_name": "Horizon One",
+  "description": "You land first, and you land alone. An offline 3D space base-building game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#1b1f1e",
+  "theme_color": "#1b1f1e",
+  "categories": ["games"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

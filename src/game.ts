@@ -1,0 +1,103 @@
+// The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
+import { BLD, CORPS, DAY, MINERALS, TUNE, type BuildingKind, type Cost, type DepositKind, type Minerals } from './data.ts';
+import { distance, type Point } from './maths.ts';
+import { depositSpots, type DepositSpot } from './planet.ts';
+import type { Building, State } from './state.ts';
+
+export type Deposit = DepositSpot & { amount: number };
+
+/** Things that just happened, for sound, sparks and messages. The simulation never touches the screen. */
+export type GameEvent =
+  | { type: 'toast'; text: string; time?: number }
+  | { type: 'radio'; text: string }
+  | { type: 'sound'; name: SoundName }
+  | { type: 'mined'; deposit: Deposit }
+  | { type: 'open'; at: 'workshop' | 'depot' }
+  | { type: 'readLog' }
+  | { type: 'zoom'; inRover: boolean }
+  | { type: 'save' };
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown';
+
+/** A short moment the player watches rather than plays. */
+export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
+export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
+export type Target = { kind: 'workshop' | 'depot' | 'zero' };
+
+export type Input = { x: number; z: number; mine: boolean }; // x and z: which way to go, in world directions, length 0 to 1
+
+export type Game = {
+  s: State;
+  deposits: Deposit[];
+  input: Input;
+  events: GameEvent[];
+  cutscene: Cutscene | null;
+  placing: Placing | null;
+  target: Deposit | null; // in reach to mine
+  use: Target | null; // in reach to open or listen to
+  canBoard: boolean;
+  mining: boolean;
+  speed: number; // rover, metres per second
+  mineTimer: number;
+  walked: number; // drives the walking animation
+  stride: number; // 0 to 1
+  wheel: number;
+  net: number; // power per second, shown on the bar
+  crewTimer: number; crewNext: number;
+  regrowTimer: number; saveTimer: number;
+};
+
+export function makeGame(s: State): Game {
+  return {
+    s, deposits: depositSpots.map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
+    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null,
+    target: null, use: null, canBoard: false, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    net: 0, crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
+  };
+}
+
+/** Copy the live deposits back into the state, ready to be written. */
+export function stateToSave(g: Game): State {
+  g.s.deposits = {};
+  for (const d of g.deposits) if (d.amount < d.full) g.s.deposits[d.id] = +d.amount.toFixed(2);
+  g.s.savedAt = Date.now();
+  return structuredClone(g.s);
+}
+
+export const LANDER: Point = { x: 0, z: 0 };
+export const total = (m: Minerals) => MINERALS.reduce((n, k) => n + m[k], 0);
+export const me = (g: Game): Point => g.s.inRover ? g.s.rover! : g.s;
+export const bag = (g: Game) => g.s.inRover ? g.s.rover!.cargo : g.s.pack;
+export const packSize = (g: Game) => TUNE.packSize[g.s.upgrades.pack ? 1 : 0];
+export const roverSize = (g: Game) => TUNE.roverSize[g.s.upgrades.rack ? 1 : 0];
+export const bagSize = (g: Game) => g.s.inRover ? roverSize(g) : packSize(g);
+export const bagFull = (g: Game) => total(bag(g)) >= bagSize(g);
+export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * CORPS[g.s.corp].air;
+export const roverRange = (g: Game) => TUNE.roverRange[g.s.upgrades.cell ? 1 : 0];
+export const powerSize = (g: Game) => TUNE.basePower + TUNE.batteryPower * countOnline(g, 'battery');
+export const sunHeight = (s: State) => Math.sin(s.time / DAY * 2 * Math.PI);
+
+export const canAfford = (g: Game, cost: Cost) => MINERALS.every(k => g.s.stores[k] >= (cost[k] ?? 0));
+export const pay = (g: Game, cost: Cost) => { for (const k of MINERALS) g.s.stores[k] -= cost[k] ?? 0; };
+
+const online = (b: Building) => b.built >= 1;
+export const countOnline = (g: Game, kind: BuildingKind) => g.s.buildings.filter(b => b.kind === kind && online(b)).length;
+export const isOnline = (g: Game, kind: BuildingKind) => g.s.buildings.some(b => b.kind === kind && online(b));
+export const findBuilding = (g: Game, kind: BuildingKind) => g.s.buildings.find(b => b.kind === kind) ?? null;
+const within = (g: Game, kind: BuildingKind, metres: number) => g.s.buildings.some(b => b.kind === kind && online(b) && distance(b, me(g)) < metres);
+
+/** Less than one whole unit left means there is nothing to take yet. */
+export const hasOre = (d: Deposit) => d.amount >= 1;
+export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)): Deposit | null {
+  let best: Deposit | null = null, reach = Infinity;
+  for (const d of g.deposits) if (d.kind === kind && hasOre(d)) { const m = distance(d, from); if (m < reach) { reach = m; best = d; } }
+  return best;
+}
+
+export const canMine = (g: Game) => !!g.target && !bagFull(g) && (g.target.kind !== 'titan' || g.s.inRover);
+export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || (g.s.power > 0 && (within(g, 'oxygen', 45) || within(g, 'habitat', 10)));
+export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);
+export const canCharge = (g: Game) => {
+  const r = g.s.rover;
+  return !!r && (distance(r, LANDER) < 26 || g.s.buildings.some(b => b.kind === 'depot' && distance(b, r) < 15));
+};
+export const radiusOf = (b: Building) => BLD[b.kind].radius;

@@ -1,0 +1,194 @@
+// Starts the game and runs the loop: read input, step the simulation, draw.
+import '@fontsource/saira/latin-400.css';
+import '@fontsource/saira/latin-500.css';
+import '@fontsource/saira/latin-600.css';
+import '@fontsource/saira/latin-700.css';
+import '@fontsource/saira-condensed/latin-500.css';
+import '@fontsource/saira-condensed/latin-700.css';
+import './style.css';
+import { actorDust, focus, remember, resetActors, showActors, type Before } from './actors.ts';
+import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
+import type { CorpId } from './data.ts';
+import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
+import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
+import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
+import { LOOK, applyPageColours } from './look.ts';
+import { setUpOffline } from './offline.ts';
+import { el, show } from './page.ts';
+import { groundAt } from './planet.ts';
+import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
+import { closeSheet, openBuild, openLog, openMenu, openUpgrades, sheetOpen } from './sheets.ts';
+import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, startPlacing, tick } from './simulation.ts';
+import { play, setMuted } from './sound.ts';
+import type { State } from './state.ts';
+import { drawThumbs } from './thumbs.ts';
+import { setUpTitle, showTitle } from './title.ts';
+import { aimGameCamera, aimTitleCamera, draw, fitScreen, fps, look, resetCamera, watchFrameRate } from './view.ts';
+import { movePuffs, puff, showDeposits } from './world.ts';
+
+let game: Game | null = null;
+let slot = 0;
+let before: Before | null = null;
+let settings: Settings;
+let saveFailed = false;
+
+/* ---------- Starting, saving, leaving ---------- */
+
+function startGame(into: number, s: State): void {
+  slot = into;
+  saveFailed = false;
+  game = makeGame(structuredClone(s));
+  dress(s.corp);
+  before = remember(game);
+  showDeposits(game.deposits);
+  showBuildings(game.s.buildings);
+  resetHud();
+  begin(game);
+  showActors(game, before, 0, 0);
+  resetCamera();
+  show(el('title'), false);
+  show(el('hud'), true);
+}
+
+/** Put the lander, commander and buildings in one corporation's colours. */
+function dress(corp: CorpId): void {
+  resetActors(corp);
+  resetBuildings(LOOK.accent[corp]);
+}
+
+async function saveGame(): Promise<void> {
+  // During a cutscene the last save already holds the moment before it.
+  if (!game || game.cutscene) return;
+  try { await writeSlot(slot, stateToSave(game)); saveFailed = false; }
+  catch { if (!saveFailed) toast('Saving is not working on this device. Make a backup from the title screen.', 8); saveFailed = true; }
+}
+
+async function quit(): Promise<void> {
+  await saveGame();
+  game = null;
+  showPlacing(null);
+  resetHud();
+  show(el('hud'), false);
+  await showTitle();
+}
+
+/* ---------- What the simulation tells us ---------- */
+
+function handle(e: GameEvent): void {
+  switch (e.type) {
+    case 'toast': return toast(e.text, e.time);
+    case 'radio': return radio(e.text);
+    case 'sound': return play(e.name);
+    case 'save': return void saveGame();
+    case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 17) : Math.min(look.zoom, 13); return;
+    case 'open': return upgrades(e.at);
+    case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
+  }
+}
+function upgrades(at: 'workshop' | 'depot'): void {
+  letGo();
+  const g = game!;
+  openUpgrades(g, at, id => {
+    if (!craft(g, id)) return;
+    runEvents();
+    if (id === 'rover') closeSheet(); else upgrades(at);
+  });
+}
+function runEvents(): void { while (game?.events.length) handle(game.events.shift()!); refreshHud(); }
+
+/* ---------- What the player asks for ---------- */
+
+function menu(): void {
+  letGo();
+  openMenu(settings, id => {
+    if (id === 'go') closeSheet();
+    if (id === 'quit') { closeSheet(); void quit(); }
+    if (id === 'sound') settings.muted = !settings.muted;
+    if (id === 'fps') settings.showFps = !settings.showFps;
+    if (id === 'sound' || id === 'fps') { applySettings(); void writeSettings(settings); menu(); }
+  });
+}
+function applySettings(): void { setMuted(settings.muted); show(el('fps'), settings.showFps); }
+
+const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
+const controls: Controls = {
+  playing: () => !!game && !sheetOpen(),
+  action: act(pressAction),
+  second: act(pressSecond),
+  third: act(g => {
+    if (g.placing) return rotatePlacing(g);
+    if (g.s.inRover) return toast('Leave the rover to build.');
+    letGo();
+    openBuild(g, kind => { startPlacing(g, kind); runEvents(); });
+  }),
+  menu: () => {
+    if (sheetOpen()) closeSheet();
+    else if (game?.placing) act(pressSecond)();
+    else if (game) menu();
+  },
+};
+
+/* ---------- The loop ---------- */
+
+let last = 0, owed = 0;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const real = Math.max(0, (now - last) / 1000), d = Math.min(0.1, real);
+  last = now;
+  watchFrameRate(real);
+  readController(controls, d);
+  const g = game;
+  if (!g) aimTitleCamera();
+  else {
+    const running = !sheetOpen();
+    if (running) {
+      owed += d;
+      while (owed >= TICK && game === g && !sheetOpen()) {
+        owed -= TICK;
+        before = remember(g);
+        g.input = { ...direction(), mine: holdingAction() };
+        tick(g);
+        if (g.events.length) runEvents();
+      }
+      actorDust(g);
+      buildingDust(g.s.buildings);
+    }
+    showDeposits(g.deposits);
+    showBuildings(g.s.buildings);
+    showPlacing(g.placing);
+    showActors(g, before!, Math.min(1, owed / TICK), running ? d : 0);
+    aimGameCamera(g, d);
+    if (running) showHud(g, d);
+    if (settings.showFps) el('fps').textContent = fps + ' fps';
+  }
+  movePuffs(d);
+  draw();
+}
+
+/** Going to the background: save, and be paused on return. */
+function leave(): void {
+  letGo();
+  void saveGame();
+  if (game && !sheetOpen()) menu();
+}
+
+async function boot(): Promise<void> {
+  applyPageColours();
+  const [canSave] = await Promise.all([openSaves(), document.fonts.load('700 40px "Saira Condensed"', '01').catch(() => {})]);
+  settings = await readSettings();
+  applySettings();
+  drawThumbs();
+  fitScreen();
+  addEventListener('resize', fitScreen);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  addEventListener('pagehide', leave);
+  listen(controls);
+  setUpTitle(startGame, corp => { if (!game) dress(corp); });
+  await showTitle();
+  focus.set(0, 3, 0);
+  requestAnimationFrame(t => { last = t; frame(t); });
+  void setUpOffline(canSave);
+  Object.assign(window, { horizon: { get game() { return game; }, get fps() { return fps; } } }); // for tests and poking around
+}
+void boot();

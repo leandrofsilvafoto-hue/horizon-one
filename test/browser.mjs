@@ -1,0 +1,232 @@
+// Plays the built game in a real browser at iPad size, then cuts the connection and kills the app.
+// Run after a build: npm run build && node test/browser.mjs [folder for screenshots] [parts, such as newGame,updating]
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+const shots = process.argv[2] || mkdtempSync(join(tmpdir(), 'horizon-'));
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const old = readFileSync(new URL('./prototype-save.json', import.meta.url), 'utf8');
+const shot = (page, name) => page.screenshot({ path: join(shots, name + '.png') });
+const state = page => page.evaluate(() => { const g = window.horizon.game; return g && structuredClone(g.s); });
+
+/** A fresh device: its own web server and its own browser storage. */
+async function device() {
+  const server = { newer: false };
+  const files = createServer((q, r) => {
+    const path = q.url.split('?')[0].replace(/^\/game\//, '');
+    try { r.setHeader('content-type', types[extname(path || 'index.html')] ?? 'text/plain'); const body = readFileSync(join('dist', path || 'index.html')); r.end(path === 'sw.js' && server.newer ? body + '// newer' : body); } catch { r.statusCode = 404; r.end(); }
+  });
+  await new Promise(ok => files.listen(0, ok));
+  const url = `http://localhost:${files.address().port}/game/`, profile = mkdtempSync(join(tmpdir(), 'horizon-profile-'));
+
+  const errors = [], outside = [];
+  async function open() {
+    const context = await chromium.launchPersistentContext(profile, {
+      channel: 'chrome', viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true,
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
+    const page = context.pages()[0] ?? await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', r => { if (!r.url().startsWith(url) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+    await page.goto(url);
+    await page.waitForSelector('#choices button');
+    return { context, page };
+  }
+  return { files, open, errors, outside, server, url };
+}
+
+async function newGame() {
+  const { files, open, errors, outside } = await device();
+  const { context, page } = await open();
+  await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await shot(page, '1-title');
+
+  // A new game in slot 1, by touch.
+  await page.tap('[data-slot="0"]');
+  await page.tap('[data-corp="solace"]');
+  await shot(page, '2-corporation');
+  await page.tap('[data-id=begin]');
+  await page.waitForTimeout(1500);
+  await shot(page, '3-landing');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  const touch = await context.newCDPSession(page);
+  const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y, id]) => ({ x, y, id })) });
+  const start = await state(page);
+  await finger('touchStart', [200, 550, 1]);
+  await finger('touchMove', [200, 480, 1]);
+  await page.waitForTimeout(1200);
+  await finger('touchMove', [260, 490, 1]);
+  await page.waitForTimeout(500);
+  await shot(page, '4-walking');
+  await finger('touchEnd');
+  const walked = await state(page);
+  assert.ok(Math.hypot(walked.x - start.x, walked.z - start.z) > 1, 'the left thumb moves the commander');
+  await finger('touchStart', [800, 400, 2]);
+  await finger('touchMove', [900, 420, 2]);
+  await finger('touchEnd');
+
+  // Mine by holding the large button.
+  await page.evaluate(() => { const g = window.horizon.game, d = g.deposits[0]; g.s.x = d.x - 3; g.s.z = d.z; });
+  await page.waitForSelector('#action:not(.hide)');
+  const box = await page.locator('#action').boundingBox();
+  await finger('touchStart', [box.x + 50, box.y + 50, 3]);
+  await page.waitForFunction(() => window.horizon.game.s.pack.iron >= 3, null, { timeout: 60000 });
+  await shot(page, '5-mining');
+  await finger('touchEnd');
+  await page.waitForTimeout(300);
+  const rest = (await state(page)).pack.iron;
+  await page.waitForTimeout(1500);
+  assert.equal((await state(page)).pack.iron, rest, 'letting go stops mining');
+
+  // Pausing stops time. Quit saves.
+  await page.tap('#menu');
+  const paused = (await state(page)).time;
+  await page.waitForTimeout(600);
+  assert.equal((await state(page)).time, paused, 'the menu pauses the game');
+  await shot(page, '6-menu');
+  await page.tap('[data-id=quit]');
+  await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="0"]')?.textContent));
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(outside, [], 'nothing loads from another site');
+  await context.close();
+  files.close();
+}
+
+async function savesAndOffline() {
+  const { files, open, errors, outside } = await device();
+  let { context, page } = await open();
+  await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  // The prototype's save goes into slot 2, and bad text is refused.
+  await page.tap('[data-id=import]');
+  await page.fill('textarea', 'nonsense');
+  await page.tap('[data-id=put1]');
+  assert.match(await page.textContent('#sheet [role=status]'), /not a Horizon One save/);
+  await page.fill('textarea', old);
+  await shot(page, '7-import');
+  await page.tap('[data-id=put1]');
+  await page.waitForFunction(() => /landing pad/.test(document.querySelector('[data-slot="1"]')?.textContent));
+  await shot(page, '8-slots');
+  await page.tap('[data-slot="1"]');
+  await page.tap('[data-id=continue]');
+  await page.waitForTimeout(3500);
+  await shot(page, '9-base');
+
+  // Build a landing pad and drive.
+  await page.tap('#third');
+  await page.waitForTimeout(300);
+  await shot(page, '10-build');
+  await page.tap('[data-id=solar]');
+  await page.waitForTimeout(700);
+  await shot(page, '11-placing');
+  await page.tap('#second');
+  await page.evaluate(() => { const g = window.horizon.game, r = g.s.rover; g.s.x = r.x + 3; g.s.z = r.z + 2; });
+  await page.waitForFunction(() => document.querySelector('#second').textContent === 'Drive' && !document.querySelector('#second').classList.contains('hide'));
+  await page.tap('#second');
+  await page.waitForTimeout(2500);
+  await shot(page, '12-rover');
+  assert.equal((await state(page)).inRover, true);
+
+  // Kill the app without warning and turn the network off. It must open and carry on.
+  await page.evaluate(() => { window.horizon.game.s.stores.iron = 77; });
+  await page.waitForFunction(() => window.horizon.game.saveTimer > 1);
+  await page.waitForFunction(() => window.horizon.game.saveTimer < 1, null, { timeout: 60000 });
+  await page.waitForTimeout(300);
+  const before = await state(page);
+  const crash = await context.newCDPSession(page);
+  await crash.send('Browser.crash').catch(() => {});
+  await context.close().catch(() => {});
+  files.closeAllConnections();
+  await new Promise(ok => files.close(ok));
+  ({ context, page } = await open());
+  await page.waitForTimeout(500);
+  await page.tap('[data-slot="1"]');
+  await page.tap('[data-id=continue]');
+  await page.waitForTimeout(2500);
+  const after = await state(page);
+  assert.equal(after.stores.iron, 77, 'the save survives a force quit');
+  assert.equal(after.inRover, true);
+  assert.ok(after.played > before.played - 7, `lost ${before.played - after.played} seconds`);
+  assert.ok(await page.evaluate(() => document.fonts.check('700 40px "Saira Condensed"') && [...document.fonts].some(f => f.status === 'loaded')), 'fonts work offline');
+  await shot(page, '13-offline');
+
+  // Backup out, erase, backup in.
+  await page.tap('#menu');
+  await page.tap('[data-id=quit]');
+  await page.waitForSelector('#title:not(.hide)');
+  await page.tap('[data-slot="1"]');
+  await page.evaluate(() => { navigator.canShare = () => false; });
+  const [file] = await Promise.all([page.waitForEvent('download'), page.tap('[data-id=file]')]);
+  const text = readFileSync(await file.path(), 'utf8');
+  await page.tap('[data-id=erase]');
+  await page.tap('[data-id=yes]');
+  await page.waitForFunction(() => /Empty/.test(document.querySelector('[data-slot="1"]')?.textContent));
+  await page.tap('[data-id=import]');
+  await page.fill('textarea', text);
+  await page.tap('[data-id=put2]');
+  await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="2"]')?.textContent));
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(outside, [], 'nothing loads from another site');
+  await context.close();
+  files.close();
+}
+
+async function otherScreens() {
+  const { files, open, errors, outside } = await device();
+  const { context, page } = await open();
+  await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  await page.tap('[data-id=import]');
+  await page.fill('textarea', old);
+  await page.tap('[data-id=put2]');
+  await page.waitForSelector('[data-slot="2"]:has-text("landing pad")');
+  // Portrait and phone.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForTimeout(700);
+  await shot(page, '14-portrait-title');
+  await page.tap('[data-slot="2"]');
+  await page.tap('[data-id=continue]');
+  await page.waitForTimeout(2000);
+  await shot(page, '15-portrait');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(700);
+  await shot(page, '16-phone');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(700);
+  await shot(page, '17-phone-landscape');
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual(outside, [], 'nothing loads from another site');
+  await context.close();
+  files.close();
+}
+
+async function updating() {
+  // Update checks never finish in a browser opened with a kept profile, so this part opens the page in a plain one.
+  const { files, url, server } = await device(), errors = [];
+  const context = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await context.newPage({ hasTouch: true });
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
+  server.newer = true; // a new version goes up
+  await page.reload();
+  await page.waitForSelector('[data-id=update]', { timeout: 15000 });
+  await Promise.all([page.waitForEvent('load'), page.tap('[data-id=update]')]);
+  await page.waitForFunction(() => document.querySelector('#appState').textContent === 'Ready to play offline.', null, { timeout: 30000 });
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('[data-id=update]').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+  files.close();
+}
+
+// The parts do not depend on each other, so they run side by side.
+const parts = { newGame, savesAndOffline, otherScreens, updating };
+await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
+console.log('Browser test passed. Screenshots in', shots);
