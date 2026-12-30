@@ -311,7 +311,10 @@ export function pressSecond(g: Game): void {
   if (g.paving) { g.paving = null; return; }
   if (s.inRover && r) {
     s.inRover = false;
-    s.x = r.x + cos(r.heading) * 2.4; s.z = r.z - sin(r.heading) * 2.4;
+    // Out on the side with the most room, so nobody ends up squeezed in between the rover and a wall.
+    const beside = (side: number, far: number): Point => ({ x: r.x + cos(r.heading) * side * far, z: r.z - sin(r.heading) * side * far });
+    const side = [1.2, 0.6].flatMap(room => [1, -1].map(k => ({ k, room }))).find(o => !blocked(g, beside(o.k, 2.25 + o.room), o.room, true))?.k ?? 1;
+    Object.assign(s, beside(side, 2.4));
     g.speed = 0;
     sound(g, 'exit');
     g.events.push({ type: 'zoom', inRover: false });
