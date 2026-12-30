@@ -21,6 +21,9 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is]::before { content: ''; flex: none; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .55em; vertical-align: -.28em; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 [data-is="Mine"] { --icon: url("./icons/pick.svg"); }
 [data-is="Open"] { --icon: url("./icons/tool.svg"); }
+[data-is="Connect"] { --icon: url("./icons/plug-connected.svg"); }
+[data-is="Take up"] { --icon: url("./icons/plug-connected-x.svg"); }
+[data-is="Repeat"] { --icon: url("./icons/repeat.svg"); }
 [data-is="Listen"] { --icon: url("./icons/headphones.svg"); }
 [data-is="Place"] { --icon: url("./icons/check.svg"); }
 [data-is="Exit"] { --icon: url("./icons/door-exit.svg"); }

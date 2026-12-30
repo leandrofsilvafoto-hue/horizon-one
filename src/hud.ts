@@ -1,16 +1,18 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import * as T from 'three';
-import { BLD, CORPS, DAY, MINERALS, RES, TUNE } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, powerSize, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, RES } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { el, show } from './page.ts';
+import { workOf } from './jobs.ts';
+import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { play } from './sound.ts';
-import { STEPS } from './story.ts';
+import { STEPS, currentStep, stepNumber } from './story.ts';
 import { camera } from './view.ts';
 
 const { hypot, round, floor, abs } = Math;
@@ -75,11 +77,18 @@ function noteworthy(g: Game): Note | null {
   const s = g.s, p = me(g), t = g.target;
   if (g.cutscene) return null;
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
+  if (g.cabling) {
+    const c = g.cabling, at = c.to === null ? null : placeOf(s, c.to);
+    return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
+  }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
-  if (g.use) { const b = s.buildings.filter(b => b.kind === g.use!.kind).sort((a, b) => distance(a, p) - distance(b, p))[0]; return { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name, text: 'Online' }; }
+  if (g.use) {
+    const b = buildingById(s, g.use.building)!, work = workOf(g, b);
+    return { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : undefined };
+  }
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + ' deposit', ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
-  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * TUNE.buildTime))} left`, progress: site.built };
+  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
   return null;
 }
@@ -92,7 +101,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = STEPS[g.s.step], goal = g.cutscene ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const step = currentStep(g.s), goal = g.cutscene ? null : step.where(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -117,10 +126,10 @@ export function showHud(g: Game, d: number): void {
   if (key !== goalKey) {
     goalKey = key;
     const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
-    write(text[0], `Objective ${pad(s.step + 1)}/${STEPS.length}`);
+    write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
     write(text[1], step.title);
     write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : ''));
-    text[3].innerHTML = needs.map(n => n && `<div style="--mineral:${LOOK.mineral[MINERALS.find(k => RES[k].name === n[1])!]};--share:${+n[2] / +n[3]}"><span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`).join('');
+    text[3].innerHTML = needs.map(n => n && `<div style="--mineral:${LOOK.mineral[ITEMS.find(k => RES[k].name === n[1])!]};--share:${+n[2] / +n[3]}"><span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`).join('');
     corner = [el('topLeft'), el('topRight')].map(e => e.getBoundingClientRect().bottom + 60);
   }
   if (goal) write(marker.children[1], round(distance(goal, p)) + ' m');
@@ -138,7 +147,8 @@ export function showHud(g: Game, d: number): void {
   write(air[3], breathing ? s.oxygen < 0.995 ? 'Refilling' : 'Air supply' : `${clock(s.oxygen * suitAir(g))} left`);
   el('air').classList.toggle('low', low);
   el('hud').classList.toggle('danger', low && !breathing);
-  line(0, [[s.power / powerSize(g), 'var(--text)']], `${round(s.power)}/${powerSize(g)}  ${g.net >= 0 ? '+' : '−'}${abs(g.net).toFixed(1)}`, s.power < 8);
+  const grid = gridOf(g, 0);
+  line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)}/${grid.size}  ${grid.net >= 0 ? '+' : '−'}${abs(grid.net).toFixed(1)}`, grid.stored < 8);
   line(1, MINERALS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
   show(el('lines').children[2], !!s.rover);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
@@ -160,6 +170,7 @@ export function showHud(g: Game, d: number): void {
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', 'Rotate'); }
+  else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
     label('second', s.inRover ? 'Exit' : g.canBoard ? 'Drive' : '');

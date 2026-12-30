@@ -1,10 +1,19 @@
 // What a saved game contains, and how older saves are brought up to date.
-import { BLD, CORPS, DAY, MINERALS, UPG, type BuildingKind, type CorpId, type Minerals, type UpgradeId } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
-export type Building = { kind: BuildingKind; x: number; z: number; angle: number; built: number }; // built: 0 to 1
-export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Minerals };
+export type MakeId = RecipeId | UpgradeId;
+/** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
+export type Job = { make: MakeId; left: number; paid: boolean; again: boolean };
+/** built: 0 to 1. charge: power stored, for battery banks. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
+export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean };
+/** A cable between two buildings, by id. The ship is SHIP. */
+export type Cable = { a: number; b: number };
+export const SHIP = 0;
+export const STEP_IDS = ['sample', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'battery', 'hydro', 'organics', 'meals', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export type StepId = typeof STEP_IDS[number];
+export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
 export type State = {
   version: number;
   corp: CorpId;
@@ -12,24 +21,31 @@ export type State = {
   played: number; // seconds the player has spent
   savedAt: number; // clock time of the last save, 0 before the first landing
   x: number; z: number; heading: number; oxygen: number; inRover: boolean;
-  stores: Minerals; pack: Minerals; mined: Minerals;
-  power: number;
+  stores: Stock; pack: Stock;
+  mined: Stock; made: Stock; // totals since landing
+  power: number; // stored in the ship itself; battery banks keep their own
+  nextId: number; // for the next building
+  cables: Cable[];
   buildings: Building[];
   upgrades: Partial<Record<UpgradeId, true>>;
   rover: RoverState | null;
   deposits: Record<string, number>; // only the ones that are not full
-  step: number; // index into STEPS
+  step: StepId;
+  called: boolean; // the communications hub has reached the crew
+  mealTimer: number; // seconds until the crew eats
+  hungry: boolean;
   crew: number;
   foundZero: boolean;
 };
 
-export const noMinerals = (): Minerals => ({ iron: 0, silica: 0, ice: 0, titan: 0 });
+export const stock = (some: Partial<Stock> = {}): Stock => ({ ...Object.fromEntries(ITEMS.map(k => [k, 0])) as Stock, ...some });
+export const newBuilding = (id: number, kind: BuildingKind, x: number, z: number, angle: number, built = 0): Building => ({ id, kind, x, z, angle, built, charge: 0, jobs: [] });
 
 export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
-  stores: noMinerals(), pack: noMinerals(), mined: noMinerals(),
-  power: 30, buildings: [], upgrades: {}, rover: null, deposits: {}, step: 0, crew: 0, foundZero: false,
+  stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
+  power: 30, nextId: 1, cables: [], buildings: [], upgrades: {}, rover: null, deposits: {}, step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -46,7 +62,35 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
     deposits: Object.fromEntries(Object.entries(old.nodes).map(([id, v]: any) => [id, v[0]])),
     step: old.step, crew: old.crew, foundZero: !!old.zero,
   }),
+  // Version 3 adds cables, jobs, goods and named steps. Old bases come wired up, so nothing that worked goes dark.
+  2: old => {
+    const goods = { copper: 0, lithium: 0, ironBar: 0, glass: 0, cable: 0, titanBar: 0, circuit: 0, powerCell: 0, water: 0, organics: 0, meals: 0 };
+    const buildings = old.buildings.map((b: any, i: number) => ({ id: i + 1, kind: b.kind, x: b.x, z: b.z, angle: b.angle, built: b.built, charge: 0, jobs: [] }));
+    let power = old.power - 60;
+    for (const b of buildings) if (b.kind === 'battery' && b.built >= 1) { b.charge = Math.min(100, Math.max(0, power)); power -= 100; }
+    const steps = ['sample', 'solar', 'oxygen', 'foundry', 'foundry', 'foundry', 'foundry', 'foundry', 'foundry', 'foundry', 'crew', 'signal', 'home'];
+    return {
+      ...old, version: 3,
+      stores: { ...old.stores, ...goods, cable: 16, meals: old.crew ? 24 : 0 },
+      pack: { ...old.pack, ...goods }, mined: { ...old.mined, ...goods }, made: { iron: 0, silica: 0, ice: 0, titan: 0, ...goods },
+      rover: old.rover && { ...old.rover, cargo: { ...old.rover.cargo, ...goods } },
+      power: Math.min(60, old.power), buildings, nextId: buildings.length + 1, cables: joinAll(buildings),
+      step: steps[old.step], called: old.step >= 10, mealTimer: 210, hungry: false,
+    };
+  },
 };
+
+/** The shortest set of cables that reaches every building from the ship. */
+export function joinAll(buildings: { id: number; x: number; z: number }[]): Cable[] {
+  const cables: Cable[] = [], near = new Map(buildings.map(b => [b, { id: 0, far: Math.hypot(b.x, b.z) }]));
+  while (near.size) {
+    const [next, from] = [...near].reduce((best, o) => o[1].far < best[1].far ? o : best);
+    near.delete(next);
+    cables.push({ a: from.id, b: next.id });
+    for (const [b, n] of near) { const far = Math.hypot(b.x - next.x, b.z - next.z); if (far < n.far) { n.id = next.id; n.far = far; } }
+  }
+  return cables;
+}
 
 export class SaveError extends Error {}
 
@@ -69,16 +113,24 @@ export function readSave(raw: any): State {
 function check(s: State): void {
   const need = (ok: boolean) => { if (!ok) throw new Error('bad save'); };
   const number = (...v: unknown[]) => need(v.every(n => typeof n === 'number' && Number.isFinite(n)));
-  const minerals = (m: Minerals) => { number(...MINERALS.map(k => m[k])); need(MINERALS.every(k => m[k] >= 0)); };
+  const items = (m: Stock) => { number(...ITEMS.map(k => m[k])); need(ITEMS.every(k => m[k] >= 0)); };
   need(Object.hasOwn(CORPS, s.corp));
-  number(s.time, s.played, s.savedAt, s.x, s.z, s.heading, s.oxygen, s.power, s.step, s.crew);
-  need(Number.isInteger(s.step) && s.step >= 0 && s.step <= 12);
-  need(typeof s.inRover === 'boolean' && typeof s.foundZero === 'boolean');
-  [s.stores, s.pack, s.mined].forEach(minerals);
+  number(s.time, s.played, s.savedAt, s.x, s.z, s.heading, s.oxygen, s.power, s.crew, s.nextId, s.mealTimer);
+  need(STEP_IDS.includes(s.step));
+  need(typeof s.inRover === 'boolean' && typeof s.foundZero === 'boolean' && typeof s.called === 'boolean' && typeof s.hungry === 'boolean');
+  [s.stores, s.pack, s.mined, s.made].forEach(items);
   need(Array.isArray(s.buildings) && s.buildings.length <= 2000);
-  for (const b of s.buildings) { need(Object.hasOwn(BLD, b.kind)); number(b.x, b.z, b.angle, b.built); }
+  for (const b of s.buildings) { 
+    need(Object.hasOwn(BLD, b.kind)); number(b.x, b.z, b.angle, b.built, b.charge);
+    need(Number.isInteger(b.id) && b.id > SHIP && b.id < s.nextId && Array.isArray(b.jobs) && b.jobs.length <= 50);
+    for (const j of b.jobs) { need((Object.hasOwn(RECIPES, j.make) || Object.hasOwn(UPG, j.make)) && typeof j.paid === 'boolean' && typeof j.again === 'boolean'); number(j.left); }
+    if (b.chests) Object.values(b.chests).forEach(items);
+  }
+  const ids = new Set([SHIP, ...s.buildings.map(b => b.id)]);
+  need(ids.size === s.buildings.length + 1);
+  need(Array.isArray(s.cables) && s.cables.length <= 5000 && s.cables.every(c => c.a !== c.b && ids.has(c.a) && ids.has(c.b)));
   need(Object.keys(s.upgrades).every(k => Object.hasOwn(UPG, k)));
-  if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); minerals(s.rover.cargo); }
+  if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits));
 }

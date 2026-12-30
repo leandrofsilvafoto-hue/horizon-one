@@ -95,7 +95,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
     const r = to === 'commander' ? 1.05 : to === 'rover' ? 3.7 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: r * 2.75 };
+    view = to === 'commander' ? WHOLE : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: max(r * 2.75, to === 'rover' ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;

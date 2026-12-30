@@ -11,21 +11,20 @@ import './console.css';
 import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
-import { openBase } from './base.ts';
+import { openBase, openBuilding } from './base.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { direction, holdingAction, letGo, listen, readController, type Controls } from './input.ts';
-import type { UpgradeId } from './data.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { setUpOffline } from './offline.ts';
 import { el, show } from './page.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { openSaves, readSettings, writeSettings, writeSlot, type Settings } from './save.ts';
-import { closeSheet, openBuild, openLog, openMenu, openSettings, openUpgrades, setTabs, sheetOpen, type Tab } from './sheets.ts';
+import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
-import { TICK, begin, craft, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick } from './simulation.ts';
+import { TICK, begin, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesReady } from './surfaces.ts';
@@ -90,18 +89,9 @@ function handle(e: GameEvent): void {
     case 'save': return void saveGame();
     case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
-    case 'open': letGo(); return e.at === 'workshop' || e.at === 'depot' ? upgrades(e.at) : openBase(game!, e.at);
+    case 'open': letGo(); return openBuilding(game!, e.building);
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
-}
-function upgrades(at: 'workshop' | 'depot', seen?: UpgradeId): void {
-  letGo();
-  const g = game!;
-  openUpgrades(g, at, id => {
-    if (!craft(g, id)) return;
-    runEvents();
-    if (id === 'rover') closeSheet(); else upgrades(at, id);
-  }, seen);
 }
 function runEvents(): void { while (game?.events.length) handle(game.events.shift()!); refreshHud(); }
 
@@ -158,7 +148,7 @@ function openTab(tab: Tab): void {
 
 /* ---------- The loop ---------- */
 
-let last = 0, owed = 0;
+let last = 0, owed = 0, sinceRefresh = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = Math.max(0, (now - last) / 1000), d = Math.min(0.1, real);
@@ -168,25 +158,25 @@ function frame(now: number): void {
   const g = game;
   if (!g) { poseForTitle(); aimTitleCamera(); }
   else {
-    const running = !sheetOpen();
-    if (running) {
+    const playing = !sheetOpen();
+    if (playing || sheetRuns()) { // the base keeps working behind the menus of its buildings
       owed += d;
-      while (owed >= TICK && game === g && !sheetOpen()) {
+      while (owed >= TICK && game === g && (!sheetOpen() || sheetRuns())) {
         owed -= TICK;
         before = remember(g);
-        g.input = { ...direction(), mine: holdingAction() };
-        tick(g);
+        if (sheetOpen()) tickBase(g);
+        else { g.input = { ...direction(), mine: holdingAction() }; tick(g); }
         if (g.events.length) runEvents();
       }
-      actorDust(g);
-      buildingDust(g.s.buildings);
     }
+    if (playing) { actorDust(g); buildingDust(g.s.buildings); }
+    else if (sheetRuns() && (sinceRefresh += d) > 0.2) { sinceRefresh = 0; refreshSheet(); }
     showDeposits(g.deposits);
     showBuildings(g.s.buildings);
     showPlacing(g.placing);
-    showActors(g, before!, Math.min(1, owed / TICK), running ? d : 0);
+    showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
-    if (running) showHud(g, d);
+    if (playing) showHud(g, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);

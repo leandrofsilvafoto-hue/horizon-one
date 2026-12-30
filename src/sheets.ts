@@ -1,35 +1,58 @@
-// The menus over the game: build, workshop, depot, system and the Horizon Zero log. The commander menu is in commander.ts.
-import { BLD, BUILDINGS, MINERALS, RES, UPG, type BuildingKind, type Cost, type UpgradeId } from './data.ts';
-import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
+// The menus over the game: build, system and the Horizon Zero log. The commander menu is in commander.ts, the base and its buildings in base.ts.
+import { BLD, BUILDINGS, ITEMS, RECIPES, RES, TUNE, type BuildingKind, type Cost, type ItemKind } from './data.ts';
+import { countOnline, findBuilding, type Game } from './game.ts';
+import { clock } from './hud.ts';
+import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
 import type { Settings } from './save.ts';
-import { setStage, showGear } from './stage.ts';
+import { canBuild, startCable } from './simulation.ts';
+import { setStage } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
 import { thumbs } from './thumbs.ts';
 
 export type Tab = 'commander' | 'base' | 'build' | 'menu';
-let onClose: (() => void) | undefined;
+let onClose: (() => void) | undefined, redraw: (() => void) | undefined;
 export const sheetOpen = () => !el('sheet').classList.contains('hide');
+/** This menu shows work going on, so the base must not stand still behind it. */
+export const sheetRuns = () => sheetOpen() && !!redraw;
+export const refreshSheet = () => redraw?.();
 
-/** Open a menu. tap receives the data-id of any button pressed inside it. tab: which of the game menus this is, if any. */
-export function openSheet(title: string, html: string, tap: (id: string) => void, closed?: () => void, tab?: Tab): void {
+/** Change a page into another one, touching only what differs, so a button stays put under a finger and lists keep their place. */
+function patch(page: Element, to: Element): void {
+  const was = [...page.childNodes], now = [...to.childNodes];
+  for (let i = 0; i < Math.max(was.length, now.length); i++) {
+    const a = was[i], b = now[i];
+    if (!b) a.remove();
+    else if (!a) page.append(b);
+    else if (a.nodeName !== b.nodeName) a.replaceWith(b);
+    else if (a instanceof Element && b instanceof Element) {
+      for (const n of a.getAttributeNames()) if (!b.hasAttribute(n)) a.removeAttribute(n);
+      for (const n of b.getAttributeNames()) if (a.getAttribute(n) !== b.getAttribute(n)) a.setAttribute(n, b.getAttribute(n)!);
+      patch(a, b);
+    } else if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+  }
+}
+
+/**
+ * Open a menu. tap receives the data-id of any button pressed inside it. tab: which of the game menus this is, if any.
+ * live: draws the menu again, a few times a second, and keeps the base working while it is open.
+ */
+export function openSheet(title: string, html: string, tap: (id: string) => void, closed?: () => void, tab?: Tab, live?: () => void): void {
   const body = el('sheetBody'), again = sheetOpen() && el('sheetTitle').textContent === title;
-  const scrolled = again ? [body, ...body.querySelectorAll('.side')].map(e => e.scrollTop) : [], focused = again ? (document.activeElement as HTMLElement | null)?.dataset.id : undefined;
   el('sheetTitle').textContent = title;
-  body.innerHTML = html;
+  if (again) { const to = document.createElement('div'); to.innerHTML = html; patch(body, to); } else body.innerHTML = html;
   body.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.id; if (id) tap(id); };
-  el('leads').innerHTML = '';
+  if (!body.querySelector('.gear')) el('leads').innerHTML = '';
   show(el('tabs'), !!tab);
   for (const b of el('tabs').children) b.setAttribute('aria-current', String((b as HTMLElement).dataset.tab === tab));
   if (!body.querySelector('.window')) setStage(null);
   el('sheet').classList.toggle('staged', !!body.querySelector('.window'));
   el('sheet').classList.toggle('fresh', !again);
   onClose = closed;
+  redraw = live;
   show(el('sheet'), true);
   document.body.classList.add('paused');
-  [body, ...body.querySelectorAll('.side')].forEach((e, i) => { e.scrollTop = scrolled[i] ?? 0; });
-  if (focused) body.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus();
 }
 export function closeSheet(): void {
   if (!sheetOpen()) return;
@@ -38,7 +61,7 @@ export function closeSheet(): void {
   setStage(null);
   (document.activeElement as HTMLElement | null)?.blur();
   const done = onClose;
-  onClose = undefined;
+  onClose = redraw = undefined;
   done?.();
 }
 el('shut').onclick = closeSheet;
@@ -52,41 +75,40 @@ export const row = (...buttons: string[]) => `<div class="row">${buttons.join(''
 /** Facts, one thin line each. */
 export const facts = (...all: [name: string, value: string][]) => `<dl>${all.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 /** What something costs, against what the base has. */
-export const costList = (g: Game, cost: Cost) => '<div class="costs">' + MINERALS.filter(k => cost[k]).map(k => {
+export const costList = (g: Game, cost: Cost) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
   const have = g.s.stores[k], need = cost[k]!;
   return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
-}).join('') + '</div>';
-export const item = (id: string, picture: string, name: string, note: string, on: boolean, ready: boolean) =>
-  `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${picture ? `<img alt="" src="${picture}">` : ''}<span><b>${name}</b><small>${note}</small></span></button>`;
+}).join('') + '</div>' + whereFrom(g, cost);
+/** Where to get what is missing and does not come out of the ground. */
+const whereFrom = (g: Game, cost: Cost) => {
+  const from = ITEMS.filter(k => g.s.stores[k] < (cost[k] ?? 0) && !RES[k].raw).map(k => `${RES[k].name}: ${BLD[RECIPES[recipeFor(k)!].at].name.toLowerCase()}.`);
+  return from.length ? `<p class="hint">${from.join(' ')}</p>` : '';
+};
+export const photo = (picture: string) => `<img alt="" src="${picture}">`;
+/** A coloured stone, for an item. */
+export const gem = (k: ItemKind) => `<i class="gem" style="--mineral:${LOOK.mineral[k]}"></i>`;
+/** One line of a list. art: a photo or gem, or nothing. */
+export const item = (id: string, art: string, name: string, note: string, on: boolean, ready: boolean) =>
+  `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${art}<span><b>${name}</b><small>${note}</small></span></button>`;
 /** A picture of the building with a line under it. */
 export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
 export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
-const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
+/** The button that starts a cable. */
+export const wire = (note: string) => `<button class="item wire" data-id="cable"><i data-is="Connect"></i><span><b>Connect a cable</b><small>${note}</small></span></button>`;
+export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
-const NEXT: BuildingKind[] = ['solar', 'oxygen', 'habitat', 'workshop', 'depot', 'pad'];
+const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'hydro', 'depot', 'spaceport', 'comms'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
-  const all = BUILDINGS.filter(k => !(k === 'pad' && findBuilding(g, 'pad'))), b = BLD[seen], ok = canAfford(g, b.cost);
-  const list = all.map(k => { const n = countOnline(g, k), can = canAfford(g, BLD[k].cost); return item(k, thumbs[k], BLD[k].name, (can ? 'Ready to build' : 'Needs minerals') + (n ? `, ${n} online` : ''), k === seen, can); });
+  const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = g.s.stores.cable;
+  const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (can ? 'Ready to build' : 'Needs materials') + (n ? `, ${n} online` : ''), k === seen, can); });
   setStage(seen);
-  openSheet('Build', deck(list.join(''), `<h3>${b.name}</h3><p>${b.text}</p>`
-    + facts([b.power < 0 ? 'Uses' : 'Makes', b.power ? `${Math.abs(b.power)} power` : 'No power needed'], ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + costList(g, b.cost) + act(seen, ok, ok ? 'Place' : 'Not enough minerals')), id => {
+  openSheet('Build', deck(list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
+    + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
+    + costList(g, b.cost) + act(seen, ok, ok ? 'Place' : 'Not enough materials')), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
-    choose(id as BuildingKind);
+    if (id === 'cable') startCable(g); else choose(id as BuildingKind);
   }, undefined, 'build');
-}
-
-export function openUpgrades(g: Game, at: 'workshop' | 'depot', make: (id: UpgradeId) => void, seen?: UpgradeId): void {
-  const has = g.s.upgrades, all = (Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at), locked = (k: UpgradeId) => !!UPG[k].needs && !has[UPG[k].needs!];
-  const now = seen ?? all.find(k => !has[k] && !locked(k)) ?? all[0], u = UPG[now], ok = !has[now] && !locked(now) && canAfford(g, u.cost);
-  const note = (k: UpgradeId) => has[k] ? 'Fitted' : locked(k) ? 'Needs the rover' : canAfford(g, UPG[k].cost) ? 'Ready to make' : 'Needs minerals';
-  if (at === 'depot') setStage('rover', { arm: !!has.arm || now === 'arm', rack: !!has.rack || now === 'rack' });
-  else { setStage('commander'); showGear(({ drill: 'tool', pack: 'pack', tank: 'air' } as const)[now as 'drill' | 'pack' | 'tank']); }
-  openSheet(BLD[at].name, deck(portrait(thumbs[at], `${countOnline(g, at)} online, uses ${Math.abs(BLD[at].power)} power`) + all.map(k => item(k, '', UPG[k].name, note(k), k === now, !has[k] && !locked(k) && canAfford(g, UPG[k].cost))).join(''),
-    `<h3>${u.name}</h3><p>${u.text}</p>` + (has[now] ? '' : costList(g, u.cost)) + act(now, ok, has[now] ? 'Fitted' : locked(now) ? 'Needs the rover' : ok ? 'Make it' : 'Not enough minerals')), id => {
-    if (id.startsWith('see:')) openUpgrades(g, at, make, id.slice(4) as UpgradeId); else make(id as UpgradeId);
-  });
 }
 
 const HOW_TO: [string, string][] = [

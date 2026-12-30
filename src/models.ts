@@ -294,6 +294,11 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     for (let i = 0; i < 7; i++) p.push(box(0.75, 0.03, 0.35, i % 2 ? C.frame : accent, -3.6 + i * 1.2, 0.32, 4.35, 0, 0.5, 0));
     return model(p, [decal('@HELIX', 4.4, 1.15, [0, 5.09, -0.35], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.46, [s * 5.12, 1.5, -0.35], 0, s * PI / 2, C.dark))], 1.1);
   },
+  // Plain stand-ins until these three have their own shapes.
+  foundry: () => model([housing(10, 0.5, 9, 0.1, C.dark, 0, 0.15, 0), housing(8.4, 4, 6.4, 0.12, C.hull, 0, 2.3, 0), tube(0.7, 0.9, 5, 24, C.band, 2.4, 4.6, -1.4), tube(0.7, 0.9, 4.2, 24, C.band, 0, 4.4, -1.4), lit(box(3, 1.8, 0.2, C.signal, 0, 1.5, 3.2), 2)]),
+  hydro: () => model([housing(12.4, 0.5, 9.4, 0.1, C.dark, 0, 0.15, 0), arch(4.2, 4.2, 0.3, 11, [C.hull, 0, 0.3, 0]), lit(arch(4.24, 4.24, 0.1, 9, [C.statusOk, 0, 0.3, 0], 0.2, 0.8), 0.5)]),
+  comms: () => model([tube(4.6, 4.8, 0.5, 40, C.dark, 0, 0.2, 0), housing(4, 2.2, 3, 0.1, C.hull, 0, 1.4, 1), tube(0.12, 0.45, 13, 12, C.frame, 0, 7, -1), lit(ball(0.2, C.signal, 0, 13.7, -1), 6), turned([[0.1, 0], [1, 0.25], [1.7, 0.8], [1.6, 0.85], [0.1, 0.1]], 28, C.hull, 0, 9, -0.5, 1.2, 0, 0)]),
+  spaceport: accent => model([turned([[0, 0], [15, 0], [14.9, 0.25], [14.4, 0.48], [0, 0.5]], 72, C.dark), turned([[12.5, 0.49], [12.5, 0.53], [12.1, 0.53], [12.1, 0.49]], 72, accent), housing(3, 8, 3, 0.1, C.hull, -11, 4.5, -7)]),
   pad(accent) {
     const p = [
       turned([[0, 0], [8, 0], [7.95, 0.2], [7.5, 0.48], [0, 0.5]], 64, C.dark), turned([[6.9, 0.49], [6.9, 0.53], [6.6, 0.53], [6.6, 0.49]], 64, C.metal), turned([[4.4, 0.49], [4.4, 0.52], [4.25, 0.52], [4.25, 0.49]], 64, accent),
@@ -368,10 +373,12 @@ export function depositShape(kind: DepositKind): T.BufferGeometry {
   const [a, b, c, d] = LOOK.deposit[kind], stone: Finish = [0, 0.95, 4, 0];
   const base = (radius: number, colour: string, ...at: number[]) => as(stone, rock(radius, colour, ...at));
   const dim = (p: Part) => as([0.15, 0.1, -1, 0.35], p), hot = (p: Part) => as([0.1, 0.12, -1, 1.1], p);
-  return merge({
+  return merge(({
     iron: () => [base(1.1, a, 0, 0.45, 0), base(0.8, b, 1, 0.3, 0.5), base(0.6, a, -0.8, 0.2, 0.6), hot(crystal(0.2, 0.9, d, 0.3, 1.1, 0.4, 0.3, 0, -0.2)), dim(crystal(0.24, 0.8, c, -0.5, 0.8, 0.5, 0.5, 0, 0.5)), hot(crystal(0.16, 0.7, d, 1.1, 0.7, 0.8, 0.6, 0, -0.4)), dim(crystal(0.2, 0.7, c, 0.6, 0.9, -0.3, -0.4, 0, -0.5))],
     silica: () => [base(0.8, a, 0, 0, 0), base(0.6, b, 0.7, 0, 0.2), dim(crystal(0.34, 2.5, c, 0, 0, 0, 0.1, 0, 0.1)), hot(crystal(0.16, 1.7, d, 0.35, 0.1, 0.35, 0.3, 0.4, -0.25)), dim(crystal(0.26, 1.8, c, 0.5, 0, 0.2, 0.2, 0, -0.5)), dim(crystal(0.24, 1.6, d, -0.4, 0, 0.3, 0.3, 0, 0.5)), dim(crystal(0.2, 1.3, c, 0.1, 0, -0.5, -0.5, 0, 0))],
     ice: () => [base(0.9, a, 0, -0.1, 0), as([0.1, 0.12, 0, 0.12], tube(1.7, 2, 0.3, 9, b, 0, 0.1, 0)), dim(crystal(0.6, 1.5, c, 0.3, 0, 0.1, 0.1, 0, -0.2)), hot(crystal(0.2, 1.1, d, -0.1, 0.1, 0.7, 0.4, 0, 0.1)), dim(crystal(0.42, 1.1, c, -0.7, 0, 0.4, 0, 0, 0.35)), dim(crystal(0.3, 0.8, d, 0.7, 0, -0.7, -0.4, 0, -0.3))],
     titan: () => [base(1, a, 0, 0.1, 0), base(0.7, b, 0.9, 0.1, 0.3), as([0.7, 0.25, 0, 0], crystal(0.55, 3.6, a, 0, 0, 0, 0.08, 0, 0.12)), as([0.7, 0.25, 0, 0], crystal(0.4, 2.4, b, 0.7, 0, 0.3, 0.1, 0, -0.35)), hot(crystal(0.17, 2.2, d, 0.2, 0.2, 0.55, 0.22, 0, -0.1)), dim(crystal(0.24, 1.5, c, -0.4, 0.1, 0.5, 0.4, 0, 0.4)), hot(crystal(0.12, 1.2, d, 0.9, 0.3, 0.7, 0.5, 0, -0.5))],
-  }[kind]());
+    copper: () => [base(1, a, 0, 0.35, 0), base(0.75, b, 0.9, 0.25, -0.4), base(0.6, a, -0.8, 0.2, -0.5), dim(crystal(0.42, 0.7, c, 0.2, 0.9, 0.3, 0.2, 0, 0.3)), hot(crystal(0.24, 0.6, d, 0.9, 0.7, 0, 0.3, 0, -0.5)), dim(crystal(0.34, 0.6, c, -0.6, 0.6, 0, -0.2, 0, 0.6)), hot(crystal(0.18, 0.5, d, 0, 0.8, 0.8, 0.8, 0, 0))],
+    lithium: () => [base(0.9, a, 0, 0.05, 0), base(0.6, b, 0.8, 0.05, 0.4), ...[0, 1, 2, 3, 4].map(i => (i % 2 ? hot : dim)(crystal(0.17, 1.1 + i * 0.22, i % 2 ? d : c, (i - 2) * 0.3, 0.1, sin(i * 2) * 0.35, sin(i) * 0.35, 0, (2 - i) * 0.24)))],
+  } as Record<DepositKind, () => Part[]>)[kind]());
 }
