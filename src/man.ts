@@ -84,7 +84,7 @@ function share(x: number, y: number, z: number): [number, number][] {
 }
 
 const bodyShapes: T.BufferGeometry[] = [];
-const FINE = [1.3, 2.05]; // how coarse the skin is: close up, and from the usual camera height
+const FINE = [1.35, 2.7]; // how coarse the skin is: close up, and from the usual camera height
 /** Worked out once, then shared by everybody. */
 function shape(level: 0 | 1): T.BufferGeometry {
   if (bodyShapes[level]) return bodyShapes[level];

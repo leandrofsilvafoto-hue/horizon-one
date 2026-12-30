@@ -59,7 +59,17 @@ export function poseForTitle(): void {
 }
 
 /** Finer bodies when the camera is close. */
-export const showDetail = (near: boolean): void => man.close(near);
+export function showDetail(near: boolean, ring: number): void {
+  man.close(near);
+  marker.visible = ring > 0 && man.group.visible;
+  marker.position.copy(man.group.position).y += 0.12;
+  marker.material.opacity = ring * 0.6;
+}
+/** A thin ring on the ground, so the commander is easy to find among the crew from high up. */
+const marker = new T.Mesh(new T.RingGeometry(0.86, 0.95, 56).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: LOOK.commanderRing, transparent: true, depthWrite: false }));
+marker.visible = false;
+marker.renderOrder = 1;
+scene.add(marker);
 
 /** What the camera should follow. */
 export const focus = new T.Vector3();

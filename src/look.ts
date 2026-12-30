@@ -94,6 +94,7 @@ export const LOOK = {
   // The finished picture. glow: how much lights bleed into the dark. contact: how dark it gets where things meet. grain also hides banding in the dark sky.
   picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
 
+  commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },
   radar: { back: '#0b0f13e8', ring: '#3a4853', building: '#9babb5', home: '#ffffff' },
   thumb: { back: '#1a2128', ground: '#20262c' },

@@ -19,7 +19,7 @@ paintNebula(renderer);
 export const camera = new T.PerspectiveCamera(34, 1, 0.5, 1600);
 
 /** The usual view: from above and well back, like a strategy game. Pinch to go anywhere from beside the commander to high over the base. */
-const START = { yaw: PI * 0.2, pitch: 0.76, zoom: 46 };
+const START = { yaw: PI * 0.2, pitch: 0.76, zoom: 54 };
 export const look = { ...START, draggedAt: 0 };
 export function turnCamera(dx: number, dy: number): void {
   look.yaw -= dx;
@@ -56,7 +56,7 @@ export function aimTitleCamera(): void {
   camera.position.y = max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 0.7);
   const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
   camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
-  showDetail(true);
+  showDetail(true, 0);
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
 
@@ -78,8 +78,10 @@ export function aimGameCamera(g: Game, d: number): void {
   camera.position.y = max(camera.position.y + riseNow, groundAt(camera.position.x, camera.position.z) + 1.2);
   // Look a little above the commander when the camera is low, to keep the horizon and sky in the picture.
   camera.lookAt(centre.x, centre.y + (watching ? 0 : far * 0.14 * clamp(1.1 - pitchNow * 1.6, 0, 1)), centre.z);
-  showDetail(far < 22);
-  light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far);
+  // How far away the ground at the top of the picture is. Low down the camera sees to the horizon.
+  const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
+  showDetail(far < 30, smooth(20, 34, far));
+  light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach);
 }
 
 /** other: a scene to show in place of the planet's surface. */
@@ -98,8 +100,9 @@ export function fitScreen(): void {
   camera.updateProjectionMatrix();
 }
 /** The cover is a wide shot. The game looks through a longer lens, which keeps buildings upright and calm. */
+export const gameLens = (): number => innerWidth < innerHeight ? 44 : 34;
 function lens(cover: boolean): void {
-  const tall = innerWidth < innerHeight, wide = cover ? tall ? 62 : 52 : tall ? 44 : 34;
+  const wide = !cover ? gameLens() : innerWidth < innerHeight ? 62 : 52;
   if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); }
 }
 

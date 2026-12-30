@@ -236,7 +236,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     };
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * PI * 2;
-      p.push(flat(petal(0.5, 3.1, 0.236), 0.05, C.metal, 0.02, a), flat(petal(0.62, 3, 0.212), 0.03, C.solarCell, 0.08, a, [0.6, 0.12, 0, 0]));
+      p.push(flat(petal(0.5, 3.1, 0.236), 0.05, C.metal, 0.02, a), flat(petal(0.62, 3, 0.212), 0.03, C.solarCell, 0.08, a, [0.35, 0.34, 0, 0]));
     }
     const ringAt = (r: number, thick: number, up: number, colour: string) => part(new T.TorusGeometry(r, thick, 6, 48).translate(0, 0, up).rotateX(tilt - PI / 2).translate(0, high, 0), [colour]);
     p.push(ringAt(1.35, 0.022, 0.13, C.metal), ringAt(2.15, 0.022, 0.13, C.metal), part(new T.SphereGeometry(0.5, 24, 12).scale(1, 1, 0.45).translate(0, 0, 0.08).rotateX(tilt - PI / 2).translate(0, high, 0), [C.hull]), lit(ringAt(0.46, 0.03, 0.14, C.lamp), 1.6));
@@ -320,10 +320,10 @@ export function makeRover(accent: string): RoverMesh {
   // One moulded body: a rounded cab that runs into the load bay, with glass wrapped around the front.
   const shell = melt(0.3, brick([0, 2.36, 1.55], 2.42, 1.7, 3, 0.5), brick([0, 1.9, -1.35], 2.5, 1.05, 3.2, 0.34)), glass = brick([0, 2.62, 1.72], 2.5, 0.86, 3, 0.42);
   const keep = (s: Solid, more: number): Solid => ({ ...s, away: (x, y, z) => s.away(x, y, z) + more }), both = (a: Solid, b: Solid): Solid => ({ ...a, away: (x, y, z) => Math.max(a.away(x, y, z), b.away(x, y, z)) });
-  const slab: Solid = { from: [-9, -9, -9], to: [9, 9, 9], away: (x, y, z) => Math.max(y - 2.98, 2.2 + Math.max(0, 0.9 - z) * 0.5 - y, 0.35 - z, Math.min(Math.abs(Math.abs(x) - 0.92) < 0.045 && z > 2.6 ? 0.1 : -1, 9)) };
+  const slab: Solid = { from: [-9, -9, -9], to: [9, 9, 9], away: (_x, y, z) => Math.max(y - 2.98, 2.2 + Math.max(0, 0.9 - z) * 0.5 - y, 0.35 - z) };
   group.add(meshes(model([
     box(2, 0.5, 5.7, C.dark, 0, 1.18, 0), box(2.4, 0.16, 5.2, C.frame, 0, 1.4, 0),
-    moulded(carve(0.05, shell, both(keep(glass, -0.1), slab)), 0.095, C.hull), as([0.9, 0.08, 0, 0], moulded(keep(shell, 0.05), 0.15, C.solarCell)),
+    moulded(carve(0.05, shell, both(keep(glass, -0.14), slab)), 0.105, C.hull), as([0.9, 0.08, 0, 0], moulded(keep(shell, 0.07), 0.19, C.solarCell)),
     moulded(brick([0, 1.46, 3.1], 2.5, 0.42, 0.5, 0.18), 0.1, C.dark), box(1.5, 0.12, 0.06, C.band, 0, 1.86, 3.07), moulded(brick([0, 3.24, 1.3], 1.5, 0.2, 1.5, 0.09), 0.09, C.hull), tube(0.13, 0.16, 0.22, 18, C.hull, -0.45, 3.42, 1.1), tube(0.15, 0.13, 0.07, 18, C.dark, -0.45, 3.56, 1.1),
     moulded(brick([0, 2.4, -1.5], 2, 0.16, 2.3, 0.07), 0.09, C.dark), box(1.2, 0.5, 0.1, C.dark, 0, 1.9, -2.93), box(0.3, 0.12, 0.05, accent, 0, 2.22, -2.95), box(2.2, 0.26, 0.3, C.dark, 0, 1.42, -2.85),
     tube(0.03, 0.04, 1.7, 6, C.dark, 0.85, 3.95, 0.6), lit(ball(0.05, C.signal, 0.85, 4.82, 0.6), 5),

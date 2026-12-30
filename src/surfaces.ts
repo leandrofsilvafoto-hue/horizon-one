@@ -92,8 +92,8 @@ rockMaterial.onBeforeCompile = s => {
         return vec3(-off / max(length(off), 1e-4) * slope * deep, rim * .5 - .3 * (1. - smoothstep(.5, .95, d)));
       }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2));
-      vec3 pits = crater(ground2 + warp, 47., 1.15, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * mix(.0, 1., smoothstep(30., 46., length(ground2))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .75, .5) * .8;
+      vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
+      vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .75, .5) * .8;
       vec2 flatOn = vPlace.xz, turned = vec2(flatOn.x * .8 - flatOn.y * .6, flatOn.x * .6 + flatOn.y * .8);
       vec3 far3 = texture2D(groundWide, turned * .0137 + .3).rgb, mid3 = texture2D(groundWide, flatOn * .052).rgb, cliff3 = texture2D(groundWide, (abs(vUp.x) > abs(vUp.z) ? vPlace.zy : vPlace.xy) * .021).rgb, near3 = texture2D(groundClose, turned * .19).rgb;
       float swell = smoothstep(.25, .8, texture2D(rockMap, flatOn.yx * .021 + .37).b);
