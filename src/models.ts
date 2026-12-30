@@ -6,7 +6,6 @@ import type { BuildingKind, DepositKind } from './data.ts';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import scans from './scans/rocks.json';
-import { brick, carve, cover, melt, type Solid } from './solid.ts';
 import { kitMaterial } from './surfaces.ts';
 
 const { sin, cos, min, hypot, PI } = Math;
@@ -42,15 +41,8 @@ export const pipe = (thick: number, colour: string, ...points: Spot[]) =>
 export const around = (n: number, make: (a: number, x: number, z: number, i: number) => Part[], from = 0) =>
   Array.from({ length: n }, (_, i) => { const a = from + i / n * PI * 2; return make(a, sin(a), cos(a), i); }).flat();
 
-/** A moulded shape with no hard corners anywhere. size: how fine its skin is. */
-const moulded = (solid: Solid, size: number, ...r: Rest): Part => {
-  const skin = cover(solid, size), g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(skin.places, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(skin.normals, 3));
-  return part(g.setIndex(skin.index), r);
-};
-/** A plain block with well rounded corners. */
-const pillow = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(new RoundedBoxGeometry(w, h, d, 3, r), rest);
+/** A plate or housing with a crisp cut edge of width r. */
+const housing = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(toCreasedNormals(new RoundedBoxGeometry(w, h, d, 1, r), 0.3), rest);
 /** An arched shell lying along z: half as wide as a, b high, t thick, d long. from and to pick part of the arch, 0 and 1 being its feet. */
 function arch(a: number, b: number, t: number, d: number, [colour, x, y, z, rx, ry, rz]: Rest, from = 0, to = 1, soft = 0.07): Part {
   const edge = (inset: number, n = 28) => Array.from({ length: n + 1 }, (_, i) => {
@@ -221,7 +213,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     // A flower of twelve glass petals, tilted to the sun.
     const tilt = 0.52, high = 2.15, p = [
       turned([[0, 0], [1.15, 0], [1.1, 0.14], [0.62, 0.3], [0.34, 0.62], [0.2, 1.1], [0.17, high - 0.1], [0, high - 0.1]], 28, C.dark), ball(0.34, C.hull, 0, high - 0.12, 0),
-      pillow(0.95, 0.5, 0.7, 0.2, C.hull, 1.35, 0.26, -0.75), lit(box(0.3, 0.06, 0.05, C.statusOk, 1.35, 0.32, -0.4), 4), pipe(0.045, C.dark, [0.1, 0.5, -0.2], [0.55, 0.1, -0.7], [1.1, 0.22, -0.8])];
+      housing(0.95, 0.5, 0.7, 0.084, C.hull, 1.35, 0.26, -0.75), lit(box(0.3, 0.06, 0.05, C.statusOk, 1.35, 0.32, -0.4), 4), pipe(0.045, C.dark, [0.1, 0.5, -0.2], [0.55, 0.1, -0.7], [1.1, 0.22, -0.8])];
     const flat = (shape: T.Shape, depth: number, colour: string, up: number, turn: number, finish?: Finish): Part => {
       const g = new T.ExtrudeGeometry(shape, { depth, bevelSize: 0.03, bevelThickness: 0.02, bevelSegments: 1, curveSegments: 6 }).rotateZ(turn).translate(0, 0, up).rotateX(tilt - PI / 2).translate(0, high, 0);
       return finish ? as(finish, part(g, [colour])) : part(g, [colour]);
@@ -243,7 +235,7 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
     return model(p, [], 0.5);
   },
   battery() {
-    const p = [pillow(3.9, 0.5, 2.5, 0.24, C.dark, 0, 0.16, 0), pillow(3.2, 1.3, 0.7, 0.3, C.frame, 0, 0.95, -0.55)], decals: Decal[] = [];
+    const p = [housing(3.9, 0.5, 2.5, 0.101, C.dark, 0, 0.16, 0), housing(3.2, 1.3, 0.7, 0.126, C.frame, 0, 0.95, -0.55)], decals: Decal[] = [];
     for (let i = 0; i < 3; i++) {
       const x = -1.14 + i * 1.14;
       p.push(turned([[0, 0.3], [0.5, 0.3], [0.53, 0.42], [0.53, 1.75], [0.49, 2.05], [0.36, 2.28], [0.16, 2.38], [0, 2.4]], 30, C.hull, x, 0, 0.1), tube(0.545, 0.545, 0.2, 30, C.band, x, 0.62, 0.1), tube(0.545, 0.545, 0.09, 30, C.band, x, 1.72, 0.1), pipe(0.05, C.metal, [x, 2.36, 0.1], [x, 2.5, -0.2], [x, 2, -0.62], [x, 1.4, -0.7]));
@@ -278,26 +270,26 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
   },
   workshop() {
     const w = -0.75, p = [
-      pillow(7.3, 0.5, 6, 0.24, C.dark, 0, 0.12, 0),
+      housing(7.3, 0.5, 6, 0.101, C.dark, 0, 0.12, 0),
       // An arched hall, glazed at the front.
       arch(2.75, 3.15, 0.3, 4.7, [C.hull, w, 0.3, -0.25]), arch(2.6, 3, 9, 0.2, [C.frame, w, 0.3, -2.4]), arch(2.5, 2.9, 9, 0.1, [C.dark, w, 0.3, 1.72]), ...[-2.1, -0.25, 1.75].map(z => arch(2.82, 3.23, 0.2, 0.26, [C.band, w, 0.3, z])),
       lit(arch(2.1, 2.45, 9, 0.06, [C.window, w, 0.4, 1.8]), 0.65), arch(2.52, 2.92, 0.1, 0.1, [C.frame, w, 0.3, 1.84]), ...[-0.9, 0, 0.9].map(x => box(0.07, 2.4, 0.1, C.dark, w + x, 1.5, 1.86)), box(4.4, 0.08, 0.12, C.dark, w, 1.2, 1.86), lit(arch(2.46, 2.86, 0.06, 0.06, [C.window, w, 0.3, 2.02]), 3.4),
       lit(arch(2.77, 3.17, 0.1, 3.4, [C.lamp, w, 0.3, -0.25], 0.47, 0.53), 0.8),
       // A round store beside it, with a bench and tanks in front.
       turned([[0, 0.3], [1.35, 0.3], [1.38, 0.45], [1.36, 1.6], [1.2, 2.05], [0.85, 2.38], [0.4, 2.52], [0, 2.54]], 40, C.hull, 2.2, 0, -0.9), tube(1.395, 1.395, 0.16, 40, C.band, 2.2, 0.75, -0.9), lit(tube(1.375, 1.38, 0.08, 40, C.window, 2.2, 1.55, -0.9), 2), tube(0.2, 0.3, 1, 18, C.dark, 2.2, 2.9, -0.9), hoop(0.2, 0.04, C.metal, 2.2, 3.4, -0.9),
-      pillow(1.5, 0.7, 0.75, 0.16, C.frame, 2.35, 0.65, 1.7), lit(box(0.8, 0.04, 0.4, C.airGlow, 2.35, 1.01, 1.7), 1.2), limbShape(0.24, 0.7, C.metal, 1.1, 0.62, 2.45, 0, 0, PI / 2), limbShape(0.24, 0.7, C.hull, 1.1, 1.02, 2.5, 0, 0, PI / 2), pipe(0.09, C.metal, [1.1, 2.4, -1.6], [1.6, 2.9, -1.5], [2.1, 2.6, -1.1]), pipe(0.07, C.metal, [2.2, 0.5, 0.45], [2.5, 0.5, 0.9], [2.4, 0.8, 1.4])];
+      housing(1.5, 0.7, 0.75, 0.067, C.frame, 2.35, 0.65, 1.7), lit(box(0.8, 0.04, 0.4, C.airGlow, 2.35, 1.01, 1.7), 1.2), limbShape(0.24, 0.7, C.metal, 1.1, 0.62, 2.45, 0, 0, PI / 2), limbShape(0.24, 0.7, C.hull, 1.1, 1.02, 2.5, 0, 0, PI / 2), pipe(0.09, C.metal, [1.1, 2.4, -1.6], [1.6, 2.9, -1.5], [2.1, 2.6, -1.1]), pipe(0.07, C.metal, [2.2, 0.5, 0.45], [2.5, 0.5, 0.9], [2.4, 0.8, 1.4])];
     return model(p, [decal('@HELIX', 3, 0.8, [w, 3.52, -1.2], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.44, [w + s * 2.79, 1.15, -1.15], s * 0, s * PI / 2, C.dark))], 1);
   },
   depot(accent) {
     const p = [
-      pillow(11, 0.56, 9.6, 0.26, C.dark, 0, 0.03, 0),
+      housing(11, 0.56, 9.6, 0.109, C.dark, 0, 0.03, 0),
       // A long arched hangar, open at the front.
       arch(5.1, 4.75, 0.38, 8.2, [C.hull, 0, 0.28, -0.3]), arch(4.8, 4.45, 9, 0.24, [C.frame, 0, 0.28, -4.1]), ...[-4.15, -1.65, 0.95, 3.6].map(z => arch(5.2, 4.86, 0.24, 0.42, [C.band, 0, 0.28, z])),
       lit(arch(4.66, 4.32, 0.09, 0.12, [accent, 0, 0.28, 3.86]), 2.2), ...[0.36, 0.64].map(k => lit(arch(4.7, 4.36, 0.07, 7, [C.window, 0, 0.28, -0.3], k - 0.012, k + 0.012), 3.4)),
       arch(5.13, 4.78, 0.1, 6.6, [C.solarCell, 0, 0.28, -0.35], 0.27, 0.36), arch(5.13, 4.78, 0.1, 6.6, [C.solarCell, 0, 0.28, -0.35], 0.64, 0.73),
       lit(arch(4.1, 3.8, 9, 0.06, [C.window, 0, 0.5, -3.94]), 0.1),
       // Inside: stores, a console and a hoist.
-      pillow(1.7, 1, 1.1, 0.16, C.frame, -3, 0.8, -3), pillow(1.2, 1.6, 0.8, 0.2, C.hull, 3, 1.1, -3.3), lit(box(0.8, 0.4, 0.06, C.airGlow, 3, 1.4, -2.88), 2), limbShape(0.38, 0.6, C.metal, 1.6, 1, -3.3), limbShape(0.38, 0.6, C.hull, 0.7, 1, -3.4),
+      housing(1.7, 1, 1.1, 0.067, C.frame, -3, 0.8, -3), housing(1.2, 1.6, 0.8, 0.084, C.hull, 3, 1.1, -3.3), lit(box(0.8, 0.4, 0.06, C.airGlow, 3, 1.4, -2.88), 2), limbShape(0.38, 0.6, C.metal, 1.6, 1, -3.3), limbShape(0.38, 0.6, C.hull, 0.7, 1, -3.4),
       tube(0.08, 0.08, 7.6, 12, C.metal, 0, 3.75, 1, 0, 0, PI / 2), ball(0.3, C.band, 1.4, 3.7, 1), pipe(0.035, C.dark, [1.4, 3.6, 1], [1.4, 3.2, 1], [1.4, 2.7, 1])];
     for (let i = 0; i < 7; i++) p.push(box(0.75, 0.03, 0.35, i % 2 ? C.frame : accent, -3.6 + i * 1.2, 0.32, 4.35, 0, 0.5, 0));
     return model(p, [decal('@HELIX', 4.4, 1.15, [0, 5.09, -0.35], -PI / 2, 0, C.dark), ...[-1, 1].map(s => decal('HELIX', 1.7, 0.46, [s * 5.12, 1.5, -0.35], 0, s * PI / 2, C.dark))], 1.1);
@@ -317,20 +309,26 @@ export const buildingModel: Record<BuildingKind, (accent: string) => Model> = {
 export type RoverMesh = { group: T.Group; wheels: T.Mesh[]; arm: T.Group; rack: T.Group };
 export function makeRover(accent: string): RoverMesh {
   const group = new T.Group();
-  // One moulded body: a rounded cab that runs into the load bay, with glass wrapped around the front.
-  const shell = melt(0.3, brick([0, 2.36, 1.55], 2.42, 1.7, 3, 0.5), brick([0, 1.9, -1.35], 2.5, 1.05, 3.2, 0.34)), glass = brick([0, 2.62, 1.72], 2.5, 0.86, 3, 0.42);
-  const keep = (s: Solid, more: number): Solid => ({ ...s, away: (x, y, z) => s.away(x, y, z) + more }), both = (a: Solid, b: Solid): Solid => ({ ...a, away: (x, y, z) => Math.max(a.away(x, y, z), b.away(x, y, z)) });
-  const slab: Solid = { from: [-9, -9, -9], to: [9, 9, 9], away: (_x, y, z) => Math.max(y - 2.98, 2.2 + Math.max(0, 0.9 - z) * 0.5 - y, 0.35 - z) };
+  // Folded metal: a cab with a raked nose and cut corners, black glass set into it, and a boxed load bay full of machinery.
+  const slab = (points: [number, number][], wide: number, cutBack: number, ...r: Rest) => part(new T.ExtrudeGeometry(new T.Shape(points.map(([z, y]) => new T.Vector2(-z, y))), { depth: wide - cutBack * 2, bevelSize: cutBack, bevelThickness: cutBack, bevelOffset: -cutBack, bevelSegments: 1 }).translate(0, 0, cutBack - wide / 2).rotateY(PI / 2), r);
+  const GLASS: Finish = [0.9, 0.07, 0, 0], rake = Math.atan2(0.78, 0.98);
   group.add(meshes(model([
-    box(2, 0.5, 5.7, C.dark, 0, 1.18, 0), box(2.4, 0.16, 5.2, C.frame, 0, 1.4, 0),
-    moulded(carve(0.05, shell, both(keep(glass, -0.14), slab)), 0.105, C.hull), as([0.9, 0.08, 0, 0], moulded(keep(shell, 0.07), 0.19, C.solarCell)),
-    moulded(brick([0, 1.46, 3.1], 2.5, 0.42, 0.5, 0.18), 0.1, C.dark), box(1.5, 0.12, 0.06, C.band, 0, 1.86, 3.07), moulded(brick([0, 3.24, 1.3], 1.5, 0.2, 1.5, 0.09), 0.09, C.hull), tube(0.13, 0.16, 0.22, 18, C.hull, -0.45, 3.42, 1.1), tube(0.15, 0.13, 0.07, 18, C.dark, -0.45, 3.56, 1.1),
-    moulded(brick([0, 2.4, -1.5], 2, 0.16, 2.3, 0.07), 0.09, C.dark), box(1.2, 0.5, 0.1, C.dark, 0, 1.9, -2.93), box(0.3, 0.12, 0.05, accent, 0, 2.22, -2.95), box(2.2, 0.26, 0.3, C.dark, 0, 1.42, -2.85),
-    tube(0.03, 0.04, 1.7, 6, C.dark, 0.85, 3.95, 0.6), lit(ball(0.05, C.signal, 0.85, 4.82, 0.6), 5),
+    box(1.9, 0.5, 5.7, C.dark, 0, 1.16, 0), box(2.3, 0.14, 5.3, C.frame, 0, 1.4, 0),
+    slab([[0.1, 1.46], [2.86, 1.46], [3.16, 1.74], [3.16, 2.14], [2.38, 3.12], [2.1, 3.2], [0.5, 3.2], [0.1, 2.86]], 2.46, 0.2, C.hull),
+    as(GLASS, box(1.86, 1.02, 0.07, C.solarCell, 0, 2.63, 2.775, -rake)), box(0.07, 1.04, 0.1, C.hull, 0.42, 2.63, 2.785, -rake), box(2, 0.07, 0.12, C.frame, 0, 2.17, 3.12), box(1.98, 0.06, 0.12, C.frame, 0, 3.08, 2.4),
+    as(GLASS, slab([[1.42, 2.24], [2.72, 2.24], [2.16, 2.94], [1.42, 2.94]], 2.5, 0.01, C.solarCell)), as(GLASS, slab([[0.48, 2.36], [1.28, 2.36], [1.28, 2.94], [0.62, 2.94], [0.48, 2.8]], 2.5, 0.01, C.solarCell)),
+    // Door lines, hinges, handles and vents.
+    ...[-1, 1].flatMap(s => [box(0.02, 1.3, 0.03, C.dark, s * 1.232, 2.1, 1.35), box(0.02, 1.3, 0.03, C.dark, s * 1.232, 2.1, 0.4), box(0.02, 0.03, 0.95, C.dark, s * 1.232, 1.5, 0.87), box(0.06, 0.05, 0.22, C.metal, s * 1.245, 2.08, 1.1), ...[1.7, 2.7].map(y => box(0.05, 0.14, 0.06, C.frame, s * 1.24, y, 0.38)), ...[0, 1, 2, 3].map(i => box(0.04, 0.03, 0.42, C.dark, s * 1.235, 1.62 + i * 0.08, 1.95))]),
+    housing(2.6, 0.34, 0.42, 0.07, C.dark, 0, 1.44, 3.12), box(2.1, 0.1, 0.1, C.metal, 0, 1.36, 3.36), box(1.3, 0.2, 0.06, C.frame, 0, 1.94, 3.16), ...[0, 1, 2].map(i => box(1.2, 0.03, 0.05, C.dark, 0, 1.88 + i * 0.06, 3.19)),
+    housing(1.7, 0.16, 1.3, 0.05, C.frame, 0, 3.26, 1.25), housing(0.7, 0.18, 0.5, 0.04, C.hull, 0.4, 3.4, 0.95), tube(0.13, 0.16, 0.22, 18, C.hull, -0.45, 3.44, 1.1), tube(0.15, 0.13, 0.07, 18, C.dark, -0.45, 3.58, 1.1),
+    // Load bay: side walls with ribs, a flat bed, gear along the flanks.
+    housing(2.36, 0.5, 3, 0.06, C.frame, 0, 1.72, -1.45), box(2.1, 0.08, 2.7, C.dark, 0, 2.02, -1.45), ...[-1, 1].flatMap(s => [slab([[-2.95, 1.62], [-0.05, 1.62], [-0.05, 2.62], [-0.45, 2.62], [-0.8, 2.3], [-2.95, 2.3]], 0.12, 0.03, C.hull, s * 1.2, 0, 0), ...[-2.6, -1.85, -1.1].map(z => box(0.07, 0.6, 0.09, C.band, s * 1.27, 1.96, z)), pipe(0.035, C.metal, [s * 1.24, 1.55, 0.1], [s * 1.27, 1.52, -1.4], [s * 1.24, 1.55, -2.8])]),
+    box(2.3, 0.62, 0.1, C.hull, 0, 1.96, -2.93), box(1.2, 0.4, 0.06, C.dark, 0, 1.94, -2.99), ...[0, 1, 2, 3].map(i => box(1.1, 0.03, 0.05, C.frame, 0, 1.82 + i * 0.08, -3.02)), box(0.3, 0.1, 0.05, accent, 0, 2.2, -2.99), housing(2.3, 0.24, 0.34, 0.05, C.dark, 0, 1.42, -2.95),
+    tube(0.03, 0.04, 1.7, 6, C.dark, 0.95, 4.05, 0.6), lit(ball(0.05, C.signal, 0.95, 4.92, 0.6), 5),
     // Mudguards and suspension arms.
-    ...[-1, 1].flatMap(s => [-2, 0, 2].flatMap(z => [arch(1.02, 1.06, 0.1, 0.74, [C.hull, s * 1.5, 0.74, z, 0, PI / 2, 0], 0.17, 0.83, 0.04), pipe(0.08, C.metal, [s * 0.8, 1.25, z - 0.3], [s * 1.1, 1.1, z - 0.15], [s * 1.35, 0.9, z])])),
-    ...[-0.92, 0.92].flatMap(x => [limbShape(0.13, 0.26, C.dark, x * 0.92, 1.95, 2.98, 0, 0, PI / 2), lit(limbShape(0.075, 0.22, C.lamp, x * 0.92, 1.95, 3.06, 0, 0, PI / 2), 6), lit(box(0.26, 0.07, 0.05, C.lamp, x * 0.75, 1.46, 3.36), 4), lit(box(0.3, 0.07, 0.1, C.lamp, x * 0.6, 3.27, 2.06), 4), lit(box(0.3, 0.1, 0.06, C.signal, x, 2, -2.93), 3)]),
-  ], [...[-1, 1].map(s => decal('@HELIX', 1.7, 0.42, [s * 1.262, 1.95, -1.5], 0, s * PI / 2, C.dark)), decal('@HELIX', 1.2, 0.32, [0, 3.35, 1.45], -PI / 2, 0, C.dark)], 1.2, true)));
+    ...[-1, 1].flatMap(s => [-2, 0, 2].flatMap(z => [arch(1.02, 1.06, 0.1, 0.74, [C.hull, s * 1.5, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.02), arch(1.05, 1.09, 0.05, 0.1, [C.band, s * 1.86, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.01), pipe(0.08, C.metal, [s * 0.8, 1.25, z - 0.3], [s * 1.1, 1.1, z - 0.15], [s * 1.35, 0.9, z])])),
+    ...[-0.92, 0.92].flatMap(x => [box(0.36, 0.26, 0.1, C.dark, x * 0.98, 1.93, 3.16), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 - 0.08, 1.95, 3.22), 6), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 + 0.08, 1.95, 3.22), 6), lit(box(0.26, 0.07, 0.05, C.lamp, x * 0.75, 1.5, 3.345), 4), lit(box(0.3, 0.07, 0.1, C.lamp, x * 0.7, 3.27, 1.93), 4), lit(box(0.3, 0.1, 0.06, C.signal, x * 0.95, 1.98, -3), 3)]),
+  ], [...[-1, 1].map(s => decal('@HELIX', 0.66, 0.17, [s * 1.272, 2.13, -1.47], 0, s * PI / 2, C.dark)), decal('HELIX', 0.9, 0.24, [-0.25, 3.35, 1.65], -PI / 2, 0, C.dark)], 1.2, true)));
   // Fat tyres with deep lugs and a dished hub.
   const wheel = merge([
     turned([[0.42, -0.36], [0.66, -0.38], [0.78, -0.28], [0.81, 0], [0.78, 0.28], [0.66, 0.38], [0.42, 0.36]], 32, C.tyre, 0, 0, 0, 0, 0, PI / 2),
@@ -349,7 +347,7 @@ export function makeRover(accent: string): RoverMesh {
     ...[0, 1, 2, 3].map(i => tube(0.36 - i * 0.09, 0.27 - i * 0.09 + 0.02, 0.3, 14, C.drill, 0, 1.6 - i * 0.26, 4.5 + i * 0.14, -0.5))]));
   const rack = meshes(model([
     ...[-1, 1].flatMap(s => [box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -0.4), box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -2.7), box(0.08, 0.08, 2.4, C.frame, s * 1.25, 3.15, -1.55)]),
-    pillow(1.12, 0.85, 1.08, 0.2, C.hull, -0.6, 2.75, -0.95), pillow(1.12, 0.85, 1.08, 0.2, C.band, 0.6, 2.75, -2.1), box(0.3, 0.1, 0.02, accent, 0.6, 2.9, -2.65), ...[-0.27, 0.27].flatMap(k => [limbShape(0.25, 0.55, C.metal, 0.6 + k, 2.62, -0.95, PI / 2), limbShape(0.25, 0.55, C.hull, -0.6 + k, 2.62, -2.1, PI / 2)])]));
+    housing(1.12, 0.85, 1.08, 0.084, C.hull, -0.6, 2.75, -0.95), housing(1.12, 0.85, 1.08, 0.084, C.band, 0.6, 2.75, -2.1), box(0.3, 0.1, 0.02, accent, 0.6, 2.9, -2.65), ...[-0.27, 0.27].flatMap(k => [limbShape(0.25, 0.55, C.metal, 0.6 + k, 2.62, -0.95, PI / 2), limbShape(0.25, 0.55, C.hull, -0.6 + k, 2.62, -2.1, PI / 2)])]));
   group.add(arm, rack);
   group.rotation.order = 'YXZ';
   return { group, wheels, arm, rack };

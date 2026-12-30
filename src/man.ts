@@ -33,7 +33,7 @@ const LINES: [Joint, Spot, Spot][] = [
 
 /* ---------- Body ---------- */
 type Layer = { solid: Solid; colour: string; finish: Finish; size: number; bone?: Joint };
-const SOFT: Finish = [0, 0.82, 0, 0], ARMOUR: Finish = [0.04, 0.34, 0, 0], RUBBER: Finish = [0.1, 0.6, 0, 0];
+const SOFT: Finish = [0, 0.78, 2.3, 0], ARMOUR: Finish = [0.12, 0.44, 2.62, 0], RUBBER: Finish = [0.1, 0.6, 0, 0];
 const both = (make: (side: 'L' | 'R') => Layer): Layer[] => [make('L'), { ...make('R'), solid: mirror(make('L').solid) }];
 
 function layers(): Layer[] {
@@ -43,32 +43,42 @@ function layers(): Layer[] {
   const body = melt(0.09, egg([0, 1.46, 0], 0.185, 0.2, 0.125), egg([0, 1.2, 0], 0.142, 0.2, 0.108), egg([0, 1.0, -0.012], 0.165, 0.12, 0.122), limb([-0.15, 1.56, -0.01], [0.15, 1.56, -0.01], 0.07, 0.07), limb([0, 1.58, 0], [0, 1.74, 0], 0.075, 0.075));
   const suit = melt(0.055, body, leg, mirror(leg), arm, mirror(arm));
   const thigh = limb([0.103, 0.9, 0.004], [0.113, 0.6, 0.014], 0.113, 0.083), shin = melt(0.05, limb([0.113, 0.46, 0.012], [0.119, 0.15, -0.02], 0.074, 0.062), egg([0.115, 0.38, -0.03], 0.07, 0.13, 0.068));
-  const chest = melt(0.07, egg([0, 1.475, 0.012], 0.205, 0.17, 0.145), brick([0, 1.44, 0.09], 0.25, 0.2, 0.1, 0.045, -0.12), limb([-0.12, 1.555, 0], [0.12, 1.555, 0], 0.088, 0.088));
+  const chest = melt(0.018, brick([0, 1.475, 0], 0.36, 0.27, 0.23, 0.04), brick([0, 1.49, 0.092], 0.29, 0.17, 0.09, 0.0015, -0.16), brick([0, 1.375, 0.085], 0.2, 0.09, 0.075, 0.0015, 0.18));
   const list: Layer[] = [
     { solid: suit, colour: C.suit, finish: [0, 0.72, 0, 0], size: 0.021 },
     // White armour in shapes that follow the body, with the graphite showing at every joint.
-    { solid: carve(0.02, chest, egg([0.3, 1.52, 0], 0.115, 0.17, 0.2), egg([-0.3, 1.52, 0], 0.115, 0.17, 0.2), limb([0, 1.6, 0.02], [0, 1.9, 0.02], 0.105, 0.14), brick([0, 1.22, 0], 0.6, 0.15, 0.6, 0.03)), colour: C.cloth, finish: ARMOUR, size: 0.017, bone: 'chest' },
-    { solid: cut(0.02, cut(0.02, melt(0.02, egg([0, 1.21, 0.0], 0.158, 0.12, 0.124)), [0, 1.275, 0], [0, -1, 0]), [0, 1.17, 0], [0, 1, 0]), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'waist' },
-    { solid: melt(0.015, carve(0.02, cut(0.02, egg([0, 0.99, -0.005], 0.182, 0.135, 0.14), [0, 1.055, 0], [0, -1, 0]), egg([0.16, 0.85, 0.02], 0.11, 0.16, 0.2), egg([-0.16, 0.85, 0.02], 0.11, 0.16, 0.2))), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'hips' },
-    { solid: carve(0.01, brick([0, 1.095, 0], 0.345, 0.062, 0.262, 0.03), egg([0, 1.095, 0], 0.05, 0.2, 0.05)), colour: C.dark, finish: RUBBER, size: 0.018, bone: 'hips' },
-    { solid: brick([0, 1.095, 0.13], 0.09, 0.06, 0.035, 0.014), colour: C.metal, finish: [0.9, 0.3, 0, 0], size: 0.012, bone: 'hips' },
+    { solid: carve(0.001, chest, egg([0.3, 1.52, 0], 0.115, 0.17, 0.2), egg([-0.3, 1.52, 0], 0.115, 0.17, 0.2), limb([0, 1.6, 0.02], [0, 1.9, 0.02], 0.105, 0.14), brick([0, 1.22, 0], 0.6, 0.15, 0.6, 0.03)), colour: C.cloth, finish: ARMOUR, size: 0.0125, bone: 'chest' },
+    // Belly: two overlapping bands.
+    { solid: cut(0.001, cut(0.001, egg([0, 1.21, 0.0], 0.156, 0.14, 0.124), [0, 1.288, 0], [0, -1, 0]), [0, 1.238, 0], [0, 1, 0]), colour: C.metal, finish: ARMOUR, size: 0.014, bone: 'waist' },
+    { solid: cut(0.001, cut(0.001, egg([0, 1.2, 0.0], 0.16, 0.14, 0.128), [0, 1.225, 0], [0, -1, 0]), [0, 1.165, 0], [0, 1, 0]), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'waist' },
+    { solid: melt(0.001, carve(0.001, cut(0.001, egg([0, 0.99, -0.005], 0.178, 0.135, 0.138), [0, 1.055, 0], [0, -1, 0]), egg([0.16, 0.85, 0.02], 0.11, 0.16, 0.2), egg([-0.16, 0.85, 0.02], 0.11, 0.16, 0.2))), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'hips' },
+    { solid: carve(0.01, brick([0, 1.095, 0], 0.335, 0.05, 0.256, 0.0015), egg([0, 1.095, 0], 0.05, 0.2, 0.05)), colour: C.dark, finish: RUBBER, size: 0.018, bone: 'hips' },
+    { solid: brick([0, 1.095, 0.13], 0.09, 0.06, 0.035, 0.0015), colour: C.metal, finish: [0.9, 0.3, 0, 0], size: 0.012, bone: 'hips' },
+    ...[[0.165, 0.055], [-0.165, 0.055], [0.12, -0.115], [-0.12, -0.115]].map(([x, z]): Layer => ({ solid: brick([x, 1.065, z], 0.075, 0.095, 0.06, 0.0015), colour: x > 0 === z > 0 ? C.metal : C.band, finish: RUBBER, size: 0.011, bone: 'hips' })),
     // Neck ring, helmet and visor.
     { solid: carve(0.015, egg([0, 1.665, 0], 0.158, 0.05, 0.15), limb([0, 1.5, 0], [0, 1.9, 0], 0.09, 0.09)), colour: C.metal, finish: [0.85, 0.3, 0, 0], size: 0.016, bone: 'chest' },
-    { solid: carve(0.018, melt(0.05, egg([0, 1.852, -0.01], 0.156, 0.172, 0.176), egg([0, 1.75, 0.03], 0.13, 0.075, 0.13)), egg([0, 1.855, 0.135], 0.14, 0.108, 0.11)), colour: C.cloth, finish: [0.05, 0.2, 0, 0], size: 0.013, bone: 'head' },
+    { solid: carve(0.001, melt(0.03, egg([0, 1.852, -0.01], 0.156, 0.172, 0.176), egg([0, 1.75, 0.03], 0.13, 0.075, 0.13)), egg([0, 1.855, 0.135], 0.14, 0.108, 0.11)), colour: C.cloth, finish: [0.1, 0.3, 2.35, 0], size: 0.0115, bone: 'head' },
     { solid: egg([0, 1.853, 0.022], 0.14, 0.13, 0.153), colour: C.visor, finish: [1, 0.06, 0, 0], size: 0.016, bone: 'head' },
-    { solid: melt(0.03, brick([0, 2.006, -0.03], 0.05, 0.028, 0.17, 0.013, 0.0)), colour: C.band, finish: RUBBER, size: 0.012, bone: 'head' },
+    ...both(() => ({ solid: melt(0.001, cut(0.001, egg([0.148, 1.85, -0.025], 0.045, 0.052, 0.052), [0.176, 0, 0], [-1, 0, 0]), brick([0.158, 1.9, 0.0], 0.03, 0.05, 0.09, 0.0015)), colour: C.band, finish: RUBBER, size: 0.0105, bone: 'head' })),
+    { solid: brick([0, 2.012, -0.03], 0.045, 0.024, 0.18, 0.0015), colour: C.band, finish: RUBBER, size: 0.012, bone: 'head' },
     // Air pack, shaped to the back.
-    { solid: carve(0.02, melt(0.05, brick([0, 1.45, -0.2], 0.33, 0.44, 0.17, 0.07, 0.05), brick([0, 1.6, -0.215], 0.25, 0.16, 0.15, 0.06), limb([-0.15, 1.33, -0.2], [-0.15, 1.53, -0.2], 0.062, 0.062), limb([0.15, 1.33, -0.2], [0.15, 1.53, -0.2], 0.062, 0.062)), brick([0, 1.57, -0.315], 0.13, 0.17, 0.05, 0.02)), colour: C.cloth, finish: ARMOUR, size: 0.017, bone: 'chest' },
-    { solid: melt(0.02, brick([0, 1.24, -0.2], 0.26, 0.1, 0.12, 0.035), brick([0, 1.56, -0.275], 0.13, 0.16, 0.05, 0.015)), colour: C.dark, finish: RUBBER, size: 0.017, bone: 'chest' },
-    ...both(s => ({ solid: carve(0.02, melt(0.03, egg([0.232, 1.548, -0.01], 0.098, 0.105, 0.105), limb([0.235, 1.53, -0.01], [0.3, 1.42, -0.015], 0.083, 0.066)), egg([0.09, 1.47, 0], 0.12, 0.2, 0.2)), colour: C.cloth, finish: ARMOUR, size: 0.015, bone: `arm${s}` })),
-    ...both(s => ({ solid: cut(0.015, cut(0.015, limb([0.36, 1.297, -0.018], [0.485, 1.083, 0], 0.066, 0.05), [0.382, 1.26, 0], [0.5, -0.85, 0]), [0.47, 1.109, 0], [-0.5, 0.85, 0]), colour: C.cloth, finish: ARMOUR, size: 0.013, bone: `elbow${s}` })),
+    { solid: carve(0.001, melt(0.001, brick([0, 1.45, -0.2], 0.3, 0.4, 0.17, 0.0015, 0.03), brick([0, 1.62, -0.19], 0.22, 0.12, 0.14, 0.0015), brick([0, 1.4, -0.285], 0.23, 0.16, 0.035, 0.0015)), brick([0, 1.575, -0.3], 0.14, 0.13, 0.07, 0.0015)), colour: C.cloth, finish: ARMOUR, size: 0.017, bone: 'chest' },
+    // Bottles strapped to its sides.
+    ...both(() => ({ solid: limb([0.183, 1.34, -0.2], [0.183, 1.54, -0.2], 0.041, 0.041), colour: C.metal, finish: [0.85, 0.3, 0, 0], size: 0.013, bone: 'chest' })),
+    ...both(() => ({ solid: melt(0.001, ...[1.36, 1.5].map(y => brick([0.175, y, -0.2], 0.115, 0.024, 0.1, 0.0015))), colour: C.band, finish: RUBBER, size: 0.0115, bone: 'chest' })),
+    { solid: melt(0.001, brick([0, 1.235, -0.2], 0.24, 0.07, 0.12, 0.0015), brick([0, 1.575, -0.262], 0.135, 0.125, 0.03, 0.0015)), colour: C.dark, finish: RUBBER, size: 0.017, bone: 'chest' },
+    ...both(s => ({ solid: carve(0.001, melt(0.001, cut(0.001, egg([0.226, 1.535, -0.01], 0.092, 0.108, 0.102), [0.24, 1.53, 0], [0.35, 1, 0]), cut(0.001, cut(0.001, limb([0.225, 1.53, -0.01], [0.33, 1.345, -0.015], 0.084, 0.066), [0.24, 1.522, 0], [0.4, -1, 0]), [0.305, 1.395, 0], [-0.5, 0.85, 0])), egg([0.09, 1.47, 0], 0.12, 0.2, 0.2)), colour: C.cloth, finish: ARMOUR, size: 0.015, bone: `arm${s}` })),
+    ...both(s => ({ solid: cut(0.001, cut(0.001, limb([0.36, 1.297, -0.018], [0.485, 1.083, 0], 0.066, 0.05), [0.382, 1.26, 0], [0.5, -0.85, 0]), [0.47, 1.109, 0], [-0.5, 0.85, 0]), colour: C.cloth, finish: ARMOUR, size: 0.013, bone: `elbow${s}` })),
     ...both(s => ({ solid: melt(0.022, egg([0.507, 1.035, 0.008], 0.036, 0.056, 0.045), limb([0.488, 1.08, 0], [0.497, 1.06, 0], 0.046, 0.044), ...[-0.026, -0.008, 0.01, 0.028].map((z, i) => melt(0.01, limb([0.522, 0.995, z + 0.006], [0.543, 0.95 - (i % 3 ? 0.006 : 0), z + 0.012], 0.0135, 0.0125), limb([0.543, 0.95, z + 0.012], [0.532, 0.918, z + 0.022], 0.0125, 0.0115))), limb([0.495, 1.03, 0.04], [0.503, 0.985, 0.066], 0.0165, 0.013)), colour: C.dark, finish: SOFT, size: 0.0105, bone: `hand${s}` })),
-    ...both(s => ({ solid: cut(0.02, carve(0.02, thigh, egg([0.02, 0.98, 0], 0.115, 0.13, 0.2)), [0.12, 0.655, 0], [0, 1, 0.12]), colour: C.cloth, finish: SOFT, size: 0.018, bone: `leg${s}` })),
-    ...both(s => ({ solid: carve(0.015, egg([0.113, 0.535, 0.055], 0.062, 0.078, 0.05), egg([0.113, 0.54, -0.01], 0.055, 0.09, 0.055)), colour: C.cloth, finish: ARMOUR, size: 0.014, bone: `knee${s}` })),
-    ...both(s => ({ solid: cut(0.018, cut(0.018, shin, [0, 0.445, 0], [0, -1, 0.1]), [0, 0.2, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.016, bone: `knee${s}` })),
+    ...both(s => ({ solid: cut(0.001, carve(0.001, thigh, egg([0.02, 0.98, 0], 0.115, 0.13, 0.2)), [0.12, 0.655, 0], [0, 1, 0.12]), colour: C.cloth, finish: SOFT, size: 0.018, bone: `leg${s}` })),
+    ...both(s => ({ solid: melt(0.001, brick([0.113, 0.54, 0.08], 0.088, 0.105, 0.034, 0.0015, 0.02), brick([0.113, 0.54, 0.098], 0.05, 0.06, 0.02, 0.0015, 0.02)), colour: C.cloth, finish: ARMOUR, size: 0.014, bone: `knee${s}` })),
+    ...both(s => ({ solid: cut(0.001, cut(0.001, shin, [0, 0.445, 0], [0, -1, 0.1]), [0, 0.2, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.016, bone: `knee${s}` })),
+    // Plates bolted to the front of the thigh and shin.
+    ...both(s => ({ solid: carve(0.001, brick([0.112, 0.77, 0.1], 0.095, 0.17, 0.034, 0.0015, 0.09)), colour: C.metal, finish: ARMOUR, size: 0.0115, bone: `leg${s}` })),
+    ...both(s => ({ solid: brick([0.116, 0.33, 0.068], 0.07, 0.19, 0.03, 0.0015, 0.11), colour: C.metal, finish: ARMOUR, size: 0.0115, bone: `knee${s}` })),
     // Boots with a dark sole.
-    ...both(s => ({ solid: cut(0.012, melt(0.045, limb([0.118, 0.17, -0.025], [0.118, 0.09, -0.028], 0.066, 0.068), limb([0.12, 0.07, -0.04], [0.131, 0.052, 0.135], 0.062, 0.05), egg([0.133, 0.05, 0.14], 0.056, 0.045, 0.062)), [0, 0.03, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.0155, bone: `foot${s}` })),
-    ...both(s => ({ solid: cut(0.006, cut(0.006, melt(0.04, limb([0.12, 0.03, -0.04], [0.132, 0.03, 0.135], 0.07, 0.062)), [0, 0.001, 0], [0, 1, 0]), [0, 0.034, 0], [0, -1, 0]), colour: C.tyre, finish: RUBBER, size: 0.0145, bone: `foot${s}` })),
+    ...both(s => ({ solid: cut(0.001, melt(0.018, limb([0.118, 0.17, -0.025], [0.118, 0.09, -0.028], 0.066, 0.068), limb([0.12, 0.07, -0.04], [0.131, 0.052, 0.135], 0.062, 0.05), egg([0.133, 0.05, 0.14], 0.056, 0.045, 0.062)), [0, 0.03, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.0155, bone: `foot${s}` })),
+    ...both(s => ({ solid: cut(0.001, cut(0.001, melt(0.04, limb([0.12, 0.03, -0.04], [0.132, 0.03, 0.135], 0.07, 0.062)), [0, 0.001, 0], [0, 1, 0]), [0, 0.034, 0], [0, -1, 0]), colour: C.tyre, finish: RUBBER, size: 0.0145, bone: `foot${s}` })),
   ];
   return list;
 }
@@ -84,13 +94,13 @@ function share(x: number, y: number, z: number): [number, number][] {
 }
 
 const bodyShapes: T.BufferGeometry[] = [];
-const FINE = [1.35, 2.7]; // how coarse the skin is: close up, and from the usual camera height
+const FINE = [1.3, 2.2]; // how coarse the skin is: close up, and from the usual camera height
 /** Worked out once, then shared by everybody. */
 function shape(level: 0 | 1): T.BufferGeometry {
   if (bodyShapes[level]) return bodyShapes[level];
-  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], bones: number[] = [], weights: number[] = [], index: number[] = [], c = new T.Color();
+  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], bones: number[] = [], weights: number[] = [], c = new T.Color();
   for (const l of layers()) {
-    const skin = cover(l.solid, l.size * FINE[level]), first = places.length / 3;
+    const skin = cover(l.solid, l.size * FINE[level]);
     c.set(l.colour);
     for (let i = 0; i < skin.places.length; i += 3) {
       const [x, y, z] = [skin.places[i], skin.places[i + 1], skin.places[i + 2]];
@@ -101,13 +111,12 @@ function shape(level: 0 | 1): T.BufferGeometry {
       const w: [number, number][] = l.bone ? [[NAMES.indexOf(l.bone), 1]] : share(x, y, z);
       for (let k = 0; k < 4; k++) { bones.push(w[k]?.[0] ?? 0); weights.push(w[k]?.[1] ?? 0); }
     }
-    for (const i of skin.index) index.push(first + i);
   }
   const g = new T.BufferGeometry(), set = (name: string, list: number[], n: number) => g.setAttribute(name, new T.Float32BufferAttribute(list, n));
   set('position', places, 3); set('normal', normals, 3); set('color', colours, 3); set('finish', finishes, 4); set('skinWeight', weights, 4);
-  g.setAttribute('panel', new T.Float32BufferAttribute(new Float32Array(places.length / 3 * 2), 2));
+  g.setAttribute('panel', new T.Float32BufferAttribute(Array.from({ length: places.length / 3 }, (_, i) => [(places[i * 3] + places[i * 3 + 2] * 0.6) * 1.7, places[i * 3 + 1] * 1.7]).flat(), 2));
   g.setAttribute('skinIndex', new T.Uint16BufferAttribute(bones, 4));
-  return bodyShapes[level] = g.setIndex(index);
+  return bodyShapes[level] = g;
 }
 
 /* ---------- Lamps, badge and tool ---------- */
@@ -120,9 +129,9 @@ function fittings(accent: string): [Joint, Model][] {
     return [joint, m];
   };
   return [
-    pin('chest', [shine(0.075, 0.014, 0.012, C.airGlow, 3, -0.012, 1.6, -0.302), shine(0.075, 0.009, 0.012, C.airGlow, 1.6, -0.012, 1.575, -0.302), shine(0.02, 0.05, 0.012, accent, 2.5, 0.045, 1.587, -0.302), shine(0.06, 0.02, 0.012, C.airGlow, 2.4, 0.045, 1.47, 0.157), shine(0.03, 0.02, 0.012, accent, 1.2, -0.05, 1.47, 0.157)],
-      [decal('@HELIX', 0.2, 0.052, [0, 1.4, -0.299], 0.05, PI, C.dark)]),
-    pin('head', [...[-1, 1].map(s => shine(0.022, 0.026, 0.012, C.lamp, 4, s * 0.127, 1.912, 0.057))]),
+    pin('chest', [shine(0.075, 0.014, 0.012, C.airGlow, 3, -0.012, 1.6, -0.28), shine(0.075, 0.009, 0.012, C.airGlow, 1.6, -0.012, 1.575, -0.28), shine(0.02, 0.05, 0.012, accent, 2.5, 0.045, 1.587, -0.28), shine(0.06, 0.02, 0.012, C.airGlow, 2.4, 0.07, 1.47, 0.139), shine(0.03, 0.02, 0.012, accent, 1.2, -0.07, 1.47, 0.139)],
+      [decal('@HELIX', 0.2, 0.052, [0, 1.4, -0.305], 0, PI, C.dark)]),
+    pin('head', [...[-1, 1].map(s => shine(0.022, 0.026, 0.012, C.lamp, 4, s * 0.158, 1.9, 0.048))]),
   ];
 }
 const toolModel = (): Model => {

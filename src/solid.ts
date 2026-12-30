@@ -53,45 +53,70 @@ export const cut = (soft: number, s: Solid, at: Spot, way: Spot): Solid => {
 };
 export const mirror = (s: Solid): Solid => ({ from: [-s.to[0], s.from[1], s.from[2]], to: [-s.from[0], s.to[1], s.to[2]], away: (x, y, z) => s.away(-x, y, z) });
 
-export type Skin = { places: number[]; normals: number[]; index: number[] };
-/** Cover a solid with triangles about `size` across, with smooth normals taken from the solid itself. */
+export type Skin = { places: number[]; normals: number[] };
+/** Cover a solid with triangles about `size` across. Corners land exactly on hard edges, so cut metal stays crisp and only true curves are smooth. */
 export function cover(s: Solid, size: number): Skin {
   const lo = s.from.map(v => v - size * 2), n = s.to.map((v, i) => ceil((v + size * 2 - lo[i]) / size) + 1), [nx, ny, nz] = n;
   const f = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => (k * ny + j) * nx + i;
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[id(i, j, k)] = s.away(lo[0] + i * size, lo[1] + j * size, lo[2] + k * size);
-  const places: number[] = [], normals: number[] = [], index: number[] = [], own = new Int32Array(f.length).fill(-1), e = size * 0.2;
+  const places: number[] = [], normals: number[] = [], e = size * 0.02, step = [1, nx, nx * ny];
   const slope = (x: number, y: number, z: number): Spot => {
     const g: Spot = [s.away(x + e, y, z) - s.away(x - e, y, z), s.away(x, y + e, z) - s.away(x, y - e, z), s.away(x, y, z + e) - s.away(x, y, z - e)], l = hypot(...g) || 1;
     return [g[0] / l, g[1] / l, g[2] / l];
   };
-  const step = [1, nx, nx * ny];
+  // Where the surface crosses each line of the grid, and which way it faces there: [t, nx, ny, nz].
+  const crossings = new Map<number, number[]>();
+  const crossing = (q: number, a: number, x: number, y: number, z: number): number[] => {
+    const key = q * 3 + a;
+    let c = crossings.get(key);
+    if (!c) { const t = f[q] / (f[q] - f[q + step[a]]); crossings.set(key, c = [t, ...slope(x + (a === 0 ? t * size : 0), y + (a === 1 ? t * size : 0), z + (a === 2 ? t * size : 0))]); }
+    return c;
+  };
+  const corner = new Map<number, Spot>();
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const q = id(i, j, k);
-    let inside = 0, count = 0, x = 0, y = 0, z = 0;
+    let inside = 0;
     for (let c = 0; c < 8; c++) if (f[q + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * step[2]] < 0) inside++;
     if (!inside || inside === 8) continue;
+    const hits: number[][] = [], mid = [0, 0, 0];
     for (let c = 0; c < 8; c++) for (let a = 0; a < 3; a++) {
       if (c >> a & 1) continue;
-      const u = q + (c & 1) + (c >> 1 & 1) * nx + (c >> 2) * step[2], p = f[u], r = f[u + step[a]];
-      if (p < 0 === r < 0) continue;
-      const t = p / (p - r);
-      x += (c & 1) + (a === 0 ? t : 0); y += (c >> 1 & 1) + (a === 1 ? t : 0); z += (c >> 2) + (a === 2 ? t : 0); count++;
+      const at = [c & 1, c >> 1 & 1, c >> 2], u = q + at[0] + at[1] * nx + at[2] * step[2];
+      if (f[u] < 0 === f[u + step[a]] < 0) continue;
+      const [t, x, y, z] = crossing(u, a, lo[0] + (i + at[0]) * size, lo[1] + (j + at[1]) * size, lo[2] + (k + at[2]) * size);
+      at[a] += t;
+      hits.push([...at, x, y, z]);
+      for (let m = 0; m < 3; m++) mid[m] += at[m];
     }
-    let at: Spot = [lo[0] + (i + x / count) * size, lo[1] + (j + y / count) * size, lo[2] + (k + z / count) * size], g = slope(...at);
-    for (let r = 0; r < 2; r++) { const d = max(-size, min(size, s.away(...at))) * 0.8; at = [at[0] - g[0] * d, at[1] - g[1] * d, at[2] - g[2] * d]; g = slope(...at); }
-    own[q] = places.length / 3;
-    places.push(...at);
-    normals.push(...g);
+    for (let m = 0; m < 3; m++) mid[m] /= hits.length;
+    // The spot that best fits all the faces passing through this cell.
+    let a = 0.06, b = 0, c = 0, d = 0.06, g = 0, h = 0.06, u = 0, v = 0, w = 0;
+    for (const [x, y, z, p, r, o] of hits) {
+      const off = p * (x - mid[0]) + r * (y - mid[1]) + o * (z - mid[2]);
+      a += p * p; b += p * r; c += p * o; d += r * r; g += r * o; h += o * o; u += p * off; v += r * off; w += o * off;
+    }
+    const A = d * h - g * g, B = c * g - b * h, D = b * g - c * d, all = a * A + b * B + c * D, keep = (v: number, m: number) => min(1.05, max(-0.05, mid[m] + v / all));
+    corner.set(q, [
+      lo[0] + (i + keep(A * u + B * v + D * w, 0)) * size,
+      lo[1] + (j + keep(B * u + (a * h - c * c) * v + (b * c - a * g) * w, 1)) * size,
+      lo[2] + (k + keep(D * u + (b * c - a * g) * v + (a * d - b * b) * w, 2)) * size]);
   }
+  const face = (p: Spot, q: Spot, r: Spot) => {
+    for (const v of [p, q, r]) {
+      places.push(...v);
+      normals.push(...slope(v[0] * 0.7 + (p[0] + q[0] + r[0]) * 0.1, v[1] * 0.7 + (p[1] + q[1] + r[1]) * 0.1, v[2] * 0.7 + (p[2] + q[2] + r[2]) * 0.1));
+    }
+  };
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const q = id(i, j, k);
     for (let a = 0; a < 3; a++) {
       const p = f[q] < 0, r = f[q + step[a]] < 0;
       if (p === r) continue;
-      const b = step[(a + 1) % 3], c = step[(a + 2) % 3], quad = [own[q], own[q - b], own[q - b - c], own[q - c]];
+      const b = step[(a + 1) % 3], c = step[(a + 2) % 3], quad = [q, q - b, q - b - c, q - c].map(v => corner.get(v)!);
       if (!p) quad.reverse();
-      index.push(quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]);
+      face(quad[0], quad[1], quad[2]);
+      face(quad[0], quad[2], quad[3]);
     }
   }
-  return { places, normals, index };
+  return { places, normals };
 }
