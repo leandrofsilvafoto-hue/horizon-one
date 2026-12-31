@@ -42,8 +42,8 @@ export function filmSound(t: number, held: boolean): void {
   if (t < leave) {
     // Space is nearly silent: only what the hull carries.
     const burn = Number.isFinite(M.crossing) ? during(t, M.crossing, M.patience, 1.2) : 0, launch = smooth(M.hangar + 1.8, M.hangar + 4, t) * smooth(leave + 0.3, leave - 1.5, t);
-    hum('hull', 0.42 * smooth(0, 2, t), { rate: 0.9, bus: 'near' });
-    hum('deep', 0.4 * smooth(0, 3, t) + 0.5 * burn, { rate: 0.85 + 0.25 * burn, bus: 'near' });
+    hum('hull', 0.22 * smooth(0, 2, t), { rate: 0.9, bus: 'near' });
+    hum('deep', 0.2 * smooth(0, 3, t) + 0.5 * burn, { rate: 0.85 + 0.25 * burn, bus: 'near' });
     hum('rocket', 0.55 * burn + 0.3 * launch, { rate: 0.75, cut: 500 + 500 * launch, bus: 'near' });
     hum('jet', 0.22 * launch, { rate: 0.7, cut: 2500, wet: 0.3, bus: 'near' });
   } else if (t < entry) {
@@ -51,7 +51,7 @@ export function filmSound(t: number, held: boolean): void {
     const pass = at(t, leave + 2.4, 0.75), away = 0.3 * smooth(leave, leave + 1, t) * (t < alongside ? 1 : 0.75);
     hum('rocket', away + 0.75 * pass, { rate: 0.9 - 0.12 * smooth(leave + 2, leave + 3, t), cut: 900 + 9000 * pass, bus: 'near' });
     hum('roar', 0.06 + 0.75 * pass, { rate: 1.05 - 0.25 * smooth(leave + 1.9, leave + 2.9, t), pan: 0.5 * smooth(leave + 2, leave + 4, t) * smooth(alongside, alongside - 1, t), cut: 1200 + 9000 * pass, bus: 'near' });
-    hum('deep', 0.4, { bus: 'near' });
+    hum('deep', 0.25, { bus: 'near' });
   } else if (t < G) {
     // Air: first a whisper, then a wall.
     const k = (t - entry) / (G - entry), heat = smooth(0.08, 0.65, k), shudder = 0.9 + 0.1 * Math.sin(t * 27);

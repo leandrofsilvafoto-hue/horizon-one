@@ -99,11 +99,11 @@ function drilling(g: Game): void {
   const k = HARD[g.target.kind] * (1 + 0.03 * sin(time * 9) + 0.02 * sin(time * 23)), up = g.s.upgrades, tough = g.target.kind === 'uranium' || g.target.kind === 'iridium', wet = isBelow(ears) ? 0.35 : 0.08;
   const run = (name: string, level: number, rate: number) => hum(name, level, { rate: rate * k, wet, bus: 'near', key: 'tool ' + name });
   if (g.s.inRover) {
-    if (tough) { run('grind', 1.7, 0.62); run('drill', 0.8, 0.42); run('deep', 1, 1.1); } // the core drill
-    else { run('hammerDrill', 1.7, 0.72); run('diesel', 0.7, 1.25); } // the drill arm: a hammer on a long lever
-  } else if (up.core && (tough || g.target.kind === 'titan')) { run('drill', 1, 0.6); run('grind', 1.1, 1.15); } // a diamond bit in the cutter
-  else if (up.drill) { run('pulse', 1.5, 1); run('jet', 0.35, 1.7); } // the pulse cutter: electric and sharp
-  else run('drill', 1.3, 1); // the hand cutter
+    if (tough) { run('grind', 0.65, 0.62); run('drill', 0.3, 0.42); run('deep', 0.5, 1.1); } // the core drill
+    else { run('hammerDrill', 0.62, 0.72); run('diesel', 0.4, 1.25); } // the drill arm: a hammer on a long lever
+  } else if (up.core && (tough || g.target.kind === 'titan')) { run('drill', 0.42, 0.6); run('grind', 0.42, 1.15); } // a diamond bit in the cutter
+  else if (up.drill) { run('pulse', 0.62, 1); run('jet', 0.14, 1.7); } // the pulse cutter: electric and sharp
+  else run('drill', 0.6, 1); // the hand cutter
 }
 /** One unit has come loose. */
 export function minedSound(kind: DepositKind, inRover: boolean): void {

@@ -22,14 +22,17 @@ let loading: Promise<void> | null = null;
 export function loadSounds(): Promise<void> {
   return loading ??= (async () => {
     const reader = decoder();
-    for (const [file, list] of [[effectsFile, index.effects], [orchestraFile, index.orchestra]] as const) {
+    const packs = await Promise.all([effectsFile, orchestraFile].map(async file => {
       const answer = await fetch(file);
       if (!answer.ok) throw new Error('No sounds');
-      const pack = await answer.arrayBuffer();
+      return answer.arrayBuffer();
+    }));
+    // Unpacked together and not waited for: one after the other, each would wait for a picture to be drawn.
+    [index.effects, index.orchestra].forEach((list, i) => {
       for (const [name, [at, size, from, to]] of Object.entries(list as Record<string, number[]>)) {
-        if (!clips.has(name)) clips.set(name, { data: await reader.decodeAudioData(pack.slice(at, at + size)), loop: to ? [from, to] : undefined });
+        void reader.decodeAudioData(packs[i].slice(at, at + size)).then(data => clips.set(name, { data, loop: to ? [from, to] : undefined }), () => {});
       }
-    }
+    });
   })().catch(() => { loading = null; });
 }
 
@@ -175,7 +178,7 @@ export function settleHums(d: number): void {
   for (const [key, h] of hums) {
     if (!h.asked) steer(h, [0, h.was[1], h.was[2], h.was[3]], 0.25);
     h.quiet = h.was[0] < 0.004 ? h.quiet + d : 0;
-    if (h.quiet > 2) { h.from.stop(clock()); h.level.disconnect(); h.place.disconnect(); hums.delete(key); }
+    if (h.quiet > 2) { h.from.onended = () => h.place.disconnect(); h.from.stop(clock()); hums.delete(key); }
     h.asked = false;
   }
 }

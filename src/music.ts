@@ -95,7 +95,7 @@ const SHOTS: Record<string, (a: number, b: number, at: (k: number) => number) =>
 };
 
 /** How strongly each shot is played, so the great moments have something to rise above. */
-const WEIGHT: Record<string, number> = { start: 0.62, moon: 0.8, mars: 0.85, belt: 0.6, crossing: 1.1, patience: 0.72, hangar: 0.7, depart: 0.9, alongside: 0.72, sky: 0.85 };
+const WEIGHT: Record<string, number> = { start: 0.62, moon: 0.8, mars: 0.85, belt: 0.6, crossing: 1.1, patience: 0.72, hangar: 0.7, depart: 0.9, alongside: 0.72, entry: 0.85, sky: 0.85 };
 /** The whole score of the opening, in order. */
 export function filmScore(): Note[] {
   const marks = [['start', 0], ...Object.entries(FILM)] as [string, number][], known = marks.filter(([name]) => name in SHOTS || name === 'end');
