@@ -1,0 +1,86 @@
+/* Where the parts of the overlay go, and how large they are. layout.ts names the kind of screen in data-fit on <html>.
+   Two columns and a middle hold everything that has words, so parts in one column push each other along instead of overlapping.
+   test/hud.mjs checks all of it on every device. */
+#hud { --edge: 14px; --map: 180px; --big: 124px; --small: 76px; --ring: 133px; --turn: 36deg; --low: 0px; }
+#left { position: absolute; left: calc(var(--left) + var(--edge)); top: calc(var(--top) + var(--edge)); bottom: calc(var(--bottom) + var(--edge)); width: 300px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+#left > *, #middle > * { flex: none; }
+#topLeft { display: grid; gap: 16px; width: 100%; }
+#vitals { gap: 20px; }
+#topRight { position: absolute; right: calc(var(--right) + 10px); top: calc(var(--top) + 10px); }
+#stores { position: absolute; left: 50%; top: env(safe-area-inset-top); transform: translateX(-50%); padding: 5px 6px 8px; }
+#stores div { column-gap: 7px; min-width: 82px; padding: 3px 8px; }
+#stores #tuck { width: 44px; }
+#place { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 9px 8px max(9px, calc(env(safe-area-inset-bottom) - 4px)); }
+#place div { padding: 0 13px; }
+
+/* What Mission Control says sits below the stores, short messages above the time and place */
+#middle { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 72px); bottom: calc(var(--bottom) + 66px); width: min(430px, 100vw - 700px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#radio { width: 100%; }
+#toast { margin-top: auto; max-width: 100%; }
+html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px)); }
+
+/* The buttons: the large one in the corner, the others around it, each always in its own place under the thumb */
+#actions { position: absolute; right: calc(var(--right) + var(--edge)); bottom: calc(var(--bottom) + var(--edge) + var(--low)); width: 0; height: 0; }
+#actions button { --a: calc(-9deg + var(--turn) * var(--slot)); position: absolute; width: var(--small); height: var(--small); min-height: 0; right: calc(var(--big) / 2 - var(--small) / 2 + var(--ring) * cos(var(--a))); bottom: calc(var(--big) / 2 - var(--small) / 2 + var(--ring) * sin(var(--a))); }
+#actions #scan { --slot: 0; } #actions #third { --slot: 1; } #actions #second { --slot: 2; } #actions #arms { --slot: 3; }
+#actions #action { right: 0; bottom: 0; width: var(--big); height: var(--big); }
+
+/* A computer: the vitals in the lower corner */
+[data-fit=desk] #vitals { margin-top: auto; order: 2; }
+[data-fit=desk] #bodyNote { margin-top: auto; } [data-fit=desk] #bodyNote:not(.hide) + #vitals, [data-fit=desk] #left:has(#bodyNote:not(.hide)) #vitals { margin-top: 0; }
+@media (max-width: 1420px) { [data-fit=desk] #place div:nth-child(3), [data-fit=desk] #place div:nth-child(6) { display: none; } }
+
+/* A tablet: the lower corners belong to the thumbs */
+[data-fit^=tablet] #hud { --map: 160px; }
+[data-fit^=tablet] #left { bottom: auto; gap: 14px; } [data-fit^=tablet] #topLeft { gap: 12px; }
+[data-fit^=tablet] #vitals { gap: 16px; } [data-fit^=tablet] #lines { width: 170px; gap: 9px; }
+[data-fit^=tablet] #stores { --count: 16px; } [data-fit^=tablet] #stores div { column-gap: 4px; min-width: 64px; padding: 3px 4px; } [data-fit^=tablet] #stores .symbol { width: 18px; height: 18px; } [data-fit^=tablet] #stores #tuck { width: 38px; }
+/* On its side there is just room for the stores between the commander and the map, and for messages between the vitals and the buttons */
+[data-fit=tablet-sideways] #stores { left: calc(var(--left) + 196px); right: calc(var(--right) + 234px); transform: none; justify-content: center; }
+[data-fit=tablet-sideways] #middle { left: calc(var(--left) + 384px); right: calc(var(--right) + 262px); width: auto; transform: none; } [data-fit=tablet-sideways] #radio { max-width: 460px; }
+@media (max-width: 1120px) { [data-fit=tablet-sideways] #stores div { grid-template-columns: auto; justify-items: center; min-width: 44px; padding: 2px 4px; row-gap: 2px; } [data-fit=tablet-sideways] #stores span { display: none; } }
+[data-fit=tablet-sideways] #place div:nth-child(3), [data-fit=tablet-sideways] #place div:nth-child(6) { display: none; }
+
+/* Upright: stores along the top, time and place along the bottom, messages above the buttons */
+[data-fit$=upright] #hud { --low: 48px; }
+[data-fit$=upright] #hud::before { background: linear-gradient(color-mix(in srgb, var(--shade) 78%, transparent) 90px, transparent 420px), linear-gradient(0deg, color-mix(in srgb, var(--shade) 80%, transparent) 60px, transparent 260px); }
+[data-fit$=upright] #stores { left: 0; right: 0; transform: none; justify-content: center; }
+[data-fit$=upright] #left, [data-fit$=upright] #topRight { top: calc(env(safe-area-inset-top) + 68px); }
+[data-fit$=upright] #middle { top: auto; bottom: calc(var(--bottom) + var(--edge) + var(--low) + var(--big) / 2 + var(--ring) + var(--small) / 2 + 12px); width: min(520px, 92vw); }
+[data-fit$=upright] #hud:has(#radio:not(.hide)) #goal > span { display: none; }
+[data-fit$=upright] #place { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+
+/* A phone: the same places, smaller. The words of the objective fold away, and a tap brings them back */
+[data-fit^=phone] #hud { --edge: 4px; --map: 108px; --big: 92px; --small: 60px; --ring: 110px; --turn: 34deg; }
+[data-fit^=phone] #actions button { --a: calc(-6deg + var(--turn) * var(--slot)); font-size: 12px; } [data-fit^=phone] #actions button::before { width: 20px; height: 20px; margin-bottom: 1px; }
+[data-fit^=phone] #actions #action { font-size: 12px; } [data-fit^=phone] #actions #action::before { width: 30px; height: 30px; }
+[data-fit^=phone] #stores { --count: 13px; padding: 4px 2px 5px; } [data-fit^=phone] #stores:not(.tucked) div { flex: 1; max-width: 56px; grid-template-columns: auto; justify-items: center; min-width: 0; padding: 1px 2px; row-gap: 2px; } [data-fit^=phone] #stores span { display: none; } [data-fit^=phone] #stores .symbol { width: 18px; height: 18px; } [data-fit^=phone] #stores #tuck { width: 34px; }
+[data-fit^=phone] #left { bottom: auto; width: 262px; gap: 10px; }
+[data-fit^=phone] #topLeft { grid-template-columns: 44px 1fr; gap: 10px; align-items: start; } [data-fit^=phone] #commander { min-height: 44px; } [data-fit^=phone] #commander span { display: none; } [data-fit^=phone] #face { width: 44px; height: 44px; }
+[data-fit^=phone] #goal { pointer-events: auto; padding-left: 10px; min-height: 44px; } [data-fit^=phone] #goal > b { font-size: 13px; margin-top: 2px; } [data-fit^=phone] #goal > span { font-size: 13px; }
+[data-fit^=phone] #goal > small::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+[data-fit^=phone] #goal.brief > span, [data-fit^=phone] #hud:has(#radio:not(.hide)) #goal > span { display: none; }
+/* Folded, the objective shows a symbol and a number for each thing it needs */
+[data-fit^=phone] .needs { grid-template-columns: 1fr; gap: 2px; margin-top: 5px; width: 170px; max-width: 100%; } [data-fit^=phone] .needs div, [data-fit^=phone] .needs b { font-size: 12px; } [data-fit^=phone] .needs .symbol { width: 15px; height: 15px; margin-right: 5px; }
+[data-fit^=phone] :is(#goal.brief, #hud:has(#radio:not(.hide)) #goal) .needs:has(.symbol) { width: auto; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 12px; } [data-fit^=phone] :is(#goal.brief, #hud:has(#radio:not(.hide)) #goal) .needs div:has(.symbol) span { display: none; }
+[data-fit^=phone] #vitals { gap: 14px; } [data-fit^=phone] #suit { width: 104px; } [data-fit^=phone] #arcs { width: 104px; height: 104px; } [data-fit^=phone] #body { width: 112px; margin: 0 -4px 0; } [data-fit^=phone] #body b { font-size: 15px; } [data-fit^=phone] #hud #body small { font-size: 11px; } [data-fit^=phone] #body small::before { display: none; }
+[data-fit^=phone] #air { width: 80px; height: 80px; margin: 12px; } [data-fit^=phone] #air b { font-size: 20px; } [data-fit^=phone] #hud #air small, [data-fit^=phone] #air span { font-size: 10px; margin: 0; }
+[data-fit^=phone] #lines { width: 140px; gap: 5px; } [data-fit^=phone] .line, [data-fit^=phone] .line b { font-size: 12px; } [data-fit^=phone] .line { row-gap: 3px; } [data-fit^=phone] .line span { font-size: 0; }
+[data-fit^=phone] #stick { width: 108px; height: 108px; margin: -54px 0 0 -54px; } [data-fit^=phone] #stick i { left: 30px; top: 30px; }
+[data-fit^=phone] #bodyNote { font-size: 13px; padding: 5px 16px 5px 9px; }
+[data-fit^=phone] #topRight { grid-template-columns: auto; justify-items: center; right: calc(var(--right) + 2px); gap: 6px; } [data-fit^=phone] #topRight > * { grid-column: 1; grid-row: auto; } [data-fit^=phone] #menu { width: 44px; height: 44px; min-height: 0; } [data-fit^=phone] #bearing { font-size: 12px; gap: 8px; padding: 3px 6px; }
+[data-fit^=phone] #radio, [data-fit^=phone] #toast { font-size: 14px; } [data-fit^=phone] #middle { gap: 6px; }
+[data-fit^=phone] .tools button, [data-fit^=phone] #roadTools button { padding: 0 9px; font-size: 12px; } [data-fit^=phone] .tools button::before, [data-fit^=phone] #roadTools button::before { display: block; margin: 0 auto 4px; }
+[data-fit^=phone] #place div { padding: 0 9px; } [data-fit^=phone] #place b { font-size: 13px; }
+[data-fit=phone-upright] #place div:is(:nth-child(4), :nth-child(6)) { display: none; }
+[data-fit=phone-upright] #left, [data-fit=phone-upright] #topRight { top: calc(env(safe-area-inset-top) + 58px); }
+
+/* A phone on its side: hardly any height */
+[data-fit=phone-sideways] #hud { --map: 92px; }
+[data-fit=phone-sideways] #left, [data-fit=phone-sideways] #topRight { top: 10px; } [data-fit=phone-sideways] #left { gap: 6px; }
+[data-fit=phone-sideways] #place { padding: 5px 4px max(6px, calc(env(safe-area-inset-bottom) - 4px)); } [data-fit=phone-sideways] #place div:nth-child(n+3):not(:nth-child(5)) { display: none; }
+[data-fit=phone-sideways] #stores { left: calc(var(--left) + 272px); right: calc(var(--right) + 116px); transform: none; justify-content: center; }
+[data-fit=phone-sideways] #middle { top: 56px; bottom: calc(env(safe-area-inset-bottom) + 50px); left: calc(var(--left) + 276px); right: calc(var(--right) + 122px); width: auto; transform: none; align-items: flex-start; }
+[data-fit=phone-sideways] #toast { max-width: calc(100% - 74px); padding: 5px 14px; }
+/* A small one: the stores get a row of their own */
+@media (max-width: 800px) { [data-fit=phone-sideways] #stores { left: 0; right: 0; } [data-fit=phone-sideways] #left, [data-fit=phone-sideways] #topRight { top: 50px; } [data-fit=phone-sideways] #hud { --map: 78px; } }

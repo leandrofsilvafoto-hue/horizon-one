@@ -11,6 +11,7 @@ import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
 import { isSite, type RoverState } from './state.ts';
 import { drawFrame, moveHands } from './frame.ts';
+import { clearOf, measure } from './layout.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, near, type Point } from './maths.ts';
@@ -74,7 +75,7 @@ export function toast(text: string, time = 2.6): void {
   show(el('toast'), true);
   toastLeft = time;
 }
-export function resetHud(): void { radioLeft = toastLeft = wait = 0; before = null; goalKey = ''; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; drawFrame(); }
+export function resetHud(): void { radioLeft = toastLeft = wait = 0; before = null; goalKey = goalStep = ''; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; drawFrame(); }
 
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
 /** One line of the vitals. parts are [share of the line, colour]. */
@@ -157,11 +158,16 @@ function noteworthy(g: Game): Note | null {
   return null;
 }
 
+/** On a phone the words of the objective fold away after a while. A tap brings them back. */
+const READ = 14;
+let reading = 0;
+el('goal').onclick = () => { reading = el('goal').classList.toggle('brief') ? 0 : READ; };
+
 let marked: ItemKind | undefined; // whose symbol the callout shows
-let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', wasInside = false, corner = [0, 0];
-addEventListener('resize', () => { goalKey = ''; });
+let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', goalStep = '', wasInside = false;
 export function showHud(g: Game, d: number): void {
   if (radioLeft > 0 && (radioLeft -= d) <= 0) show(el('radio'), false);
+  if (reading > 0 && (reading -= d) <= 0) el('goal').classList.add('brief');
   if (toastLeft > 0 && (toastLeft -= d) <= 0) show(el('toast'), false);
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
@@ -170,13 +176,13 @@ export function showHud(g: Game, d: number): void {
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
-    const px = (x + 1) / 2 * innerWidth, under = px < 370 ? el('topLeft') : px > innerWidth - 270 ? el('topRight') : null; // never over the words in the corners
-    marker.style.transform = `translate(${px}px, ${Math.max((1 - y) / 2 * innerHeight, under ? corner[under === el('topLeft') ? 0 : 1] : 0)}px) translate(-50%, -100%)`;
+    const put = clearOf('marker', (x + 1) / 2 * innerWidth, (1 - y) / 2 * innerHeight); // never over the words in the corners
+    marker.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
   show(callout, !!note);
   if (note) {
-    const at = onScreen(note.at, note.up), x = clamp((at.x + 1) / 2 * innerWidth, 20, innerWidth - 250), y = clamp((1 - at.y) / 2 * innerHeight, 150, innerHeight - 150);
-    callout.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const at = onScreen(note.at, note.up), put = clearOf('callout', (at.x + 1) / 2 * innerWidth, (1 - at.y) / 2 * innerHeight);
+    callout.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px)`;
   }
 
   if (note?.progress !== undefined) (callout.children[1].children[2] as HTMLElement).style.backgroundSize = `${(clamp(note.progress, 0, 1) * 100).toFixed(1)}% 100%`;
@@ -184,7 +190,7 @@ export function showHud(g: Game, d: number): void {
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
   const aboard = isAboard(g), room = inside(g) ?? (aboard ? 'ship' : null), below = mineAt(me(g));
-  if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
+  if (el('hud').classList.toggle('indoors', !!room) !== wasInside) wasInside = !!room;
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
   const all = atBase(g);
   COUNTED.forEach((k, i) => {
@@ -197,6 +203,7 @@ export function showHud(g: Game, d: number): void {
   const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;
   if (key !== goalKey) {
     goalKey = key;
+    if (goalStep !== s.step) { goalStep = s.step; reading = READ; el('goal').classList.remove('brief'); }
     const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
     write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
     write(text[1], step.title);
@@ -205,7 +212,6 @@ export function showHud(g: Game, d: number): void {
       const k = n && ITEMS.find(k => RES[k].name === n[1]);
       return n && `<div style="--mineral:${k ? LOOK.mineral[k] : 'var(--text)'};--share:${+n[2] / +n[3]}">${k ? symbol(k) : ''}<span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`;
     }).join('');
-    corner = [el('topLeft'), el('topRight')].map(e => e.getBoundingClientRect().bottom + 60);
   }
   if (goal) write(marker.children[1], round(distance(goal, p)) + ' m');
   if (note) {
@@ -276,6 +282,7 @@ export function showHud(g: Game, d: number): void {
   el('action').style.setProperty('--share', String(note?.share ?? 1));
   el('action').classList.toggle('off', !!note?.bad);
   if (!room) drawRadar(g);
+  measure();
 }
 /** Refresh everything on the next frame. */
 export const refreshHud = () => { wait = 0; };

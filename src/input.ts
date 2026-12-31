@@ -1,5 +1,6 @@
 // Touch, mouse, keyboard and game controller, turned into the same few actions.
 import { clamp } from './maths.ts';
+import { putStick } from './layout.ts';
 import { el, show } from './page.ts';
 import { look, slideOver, turnCamera, zoomCamera } from './view.ts';
 
@@ -26,6 +27,7 @@ let held = false; // the large button, by touch or key
 let padHeld = false;
 const pad = { moveX: 0, moveY: 0, before: [] as boolean[] };
 
+const hideStick = () => { show(stick, false); putStick(null); };
 /** Let go of everything, for example when a sheet opens or the app goes to the background. */
 export function letGo(): void {
   keys.clear();
@@ -33,7 +35,7 @@ export function letGo(): void {
   thumb.id = pen = -1;
   thumb.moveX = thumb.moveY = pinch = 0;
   fingers.clear();
-  show(stick, false);
+  hideStick();
 }
 export const holdingAction = () => held || padHeld;
 
@@ -62,10 +64,9 @@ export function listen(c: Controls): void {
     }
     if (e.pointerType !== 'mouse' && thumb.id < 0 && e.clientX < innerWidth * 0.45) {
       Object.assign(thumb, { id: e.pointerId, x: e.clientX, y: e.clientY });
-      stick.style.left = e.clientX + 'px';
-      stick.style.top = e.clientY + 'px';
       knob.style.transform = '';
       show(stick, true);
+      putStick(thumb);
     } else fingers.set(e.pointerId, [e.clientX, e.clientY]);
   });
   view.addEventListener('pointermove', e => {
@@ -90,7 +91,7 @@ export function listen(c: Controls): void {
     }
   });
   const lift = (e: PointerEvent) => {
-    if (e.pointerId === thumb.id) { thumb.id = -1; thumb.moveX = thumb.moveY = 0; show(stick, false); }
+    if (e.pointerId === thumb.id) { thumb.id = -1; thumb.moveX = thumb.moveY = 0; hideStick(); }
     if (e.pointerId === pen) { pen = -1; c.draw(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); }
     fingers.delete(e.pointerId);
     pinch = 0;

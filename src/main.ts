@@ -7,6 +7,7 @@ import '@fontsource/geist-mono/latin-400.css';
 import '@fontsource/geist-mono/latin-500.css';
 import './style.css';
 import './hud.css';
+import './layout.css';
 import './console.css';
 import { actorDust, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
@@ -31,6 +32,7 @@ import { showQuarries } from './quarries.ts';
 import { showRigs, type RigNow } from './rigs.ts';
 import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
+import { setHand } from './layout.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
@@ -338,7 +340,7 @@ async function boot(): Promise<void> {
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
-  Object.assign(window, { horizon: { get game() { return game; }, get fps() { return fps; }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
+  Object.assign(window, { horizon: { hand: setHand, get game() { return game; }, get fps() { return fps; }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
   if (early) {
     el('appState').textContent = 'Loading the finer detail of the ground. You can start playing.';
     await surfacesReady;
