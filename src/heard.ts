@@ -4,7 +4,7 @@ import type { BuildingKind, DepositKind } from './data.ts';
 import { CREW_FILM, descent } from './flight.ts';
 import { landingSite, me, sunHeight, type Game } from './game.ts';
 import { activeJob } from './jobs.ts';
-import { clamp, distance, smooth, type Point } from './maths.ts';
+import { clamp, distance, near as thisSide, smooth, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { crewScore, playMood, playScore, stopScore } from './music.ts';
 import { portShip } from './port.ts';
@@ -25,7 +25,7 @@ let ears: Point = { x: 0, z: 0 }, yaw = 0, walled = false, time = 0;
 /** 1 beside it, 0 from reach metres on. */
 const near = (p: Point, reach: number) => clamp(1 - distance(p, ears) / reach, 0, 1) ** 1.8;
 /** Left or right on the screen. Something at your feet comes from the middle. */
-const side = (p: Point) => { const x = p.x - ears.x, z = p.z - ears.z; return clamp((x * cos(yaw) - z * sin(yaw)) / (distance(p, ears) + 9), -0.8, 0.8); };
+const side = (p: Point) => { const q = thisSide(ears, p), x = q.x - ears.x, z = q.z - ears.z; return clamp((x * cos(yaw) - z * sin(yaw)) / (distance(p, ears) + 9), -0.8, 0.8); };
 /** Far away and through walls, only the deep part of a sound arrives. */
 const dull = (p: Point, reach: number, indoors = false) => walled && !indoors ? 480 : 1200 + 13000 * near(p, reach);
 
