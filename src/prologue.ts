@@ -1,12 +1,16 @@
-// The start of the opening film: who HELIX is and why we are here. Mars, the mined-out belt, then the Long Patience above Veyra.
+// The start of the opening film: how private companies took over space, and why HELIX went further.
+// Earth, the Moon, Mars, the outer worlds, the crossing to a new galaxy, then the Long Patience above Veyra.
 import * as T from 'three';
 import { HANGAR, makeCarrier, type Carrier } from './carrier.ts';
+import { makeFreighter, makeStation } from './companies.ts';
+import { makeBurn, makeEarth, makeGalaxy, putEarthAway, turnEarth } from './earth.ts';
 import { FILM, between, glide } from './flight.ts';
 import { LOOK } from './look.ts';
 import { lerp, smooth } from './maths.ts';
 import { LANDED, type Ship } from './ship.ts';
 import { boulderShapes } from './stones.ts';
 import { cragMaterial, softSpot } from './surfaces.ts';
+import { farGiant } from './world.ts';
 
 const { sin } = Math;
 const F = LOOK.film;
@@ -15,14 +19,18 @@ const GIANTS = [[[-74, -30, 160, 40], [250, 20, 520, 70]], [[120, 46, 260, 46]],
 let seed = 11;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-export type Prologue = { mars: T.Mesh; belt: T.Group; carrier: Carrier; fleet: T.Object3D[]; lamp: T.PointLight };
+type Shaded = T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+export type Prologue = {
+  /** Mars, and with other colours the Moon. */ mars: T.Mesh; earth: T.Mesh; jupiter: { ball: T.Mesh; light: T.Vector3 }; belt: T.Group; galaxy: T.Mesh; burn: T.Group;
+  carrier: Carrier; station: T.Group; freighters: T.Group[]; fleet: T.Object3D[]; lamp: T.PointLight;
+};
 /** Everything a shot needs from the space scene. */
 export type Stage = { planet: T.Mesh; giant: T.Object3D; ship: T.Object3D; sun: T.Vector3; eye: T.Vector3; aim: T.Vector3; power: Parameters<Ship['pose']>[0] };
 /** The lens, how many metres around `middle` cast shadows, and where that is. */
 export type Take = { lens: number; reach: number; middle?: T.Vector3 };
-const middle = new T.Vector3();
+const middle = new T.Vector3(), way = new T.Vector3();
 
-const place = new T.Object3D(), tint = new T.Color();
+const face = new T.Quaternion(), place = new T.Object3D(), tint = new T.Color();
 /** The belt: a few giants close by, and hundreds of smaller rocks behind them. */
 function makeBelt(): T.Group {
   seed = 11;
@@ -56,7 +64,18 @@ function makeBelt(): T.Group {
   return belt;
 }
 
-export function makePrologue(room: T.Scene, mars: T.Mesh, lander: Ship): Prologue {
+/** Jupiter is the giant over Veyra without its rings, in other colours. */
+function makeJupiter(): Prologue['jupiter'] {
+  const light = new T.Vector3(), ball = farGiant(light) as Shaded;
+  for (const o of [...ball.children] as Shaded[]) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+  (['pale', 'deep', 'storm'] as const).forEach((name, i) => { ball.material.uniforms[name] = { value: new T.Color(F.jupiter[i]) }; });
+  ball.scale.setScalar(13);
+  return { ball, light };
+}
+/** Where the mothership's engines end: the big one, and six around it. */
+const BURNS = [[10.4, 0, 0, -187], ...[0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 6 + i * Math.PI / 3; return [4.9, sin(a) * 17.4, Math.cos(a) * 17.4, -179.5]; })] as [number, number, number, number][];
+
+export function makePrologue(room: T.Scene, mars: T.Mesh, lander: Ship, sunWay: { value: T.Vector3 }): Prologue {
   // Copies of the lander: standing on its legs, tied up with its engines off, and in full flight.
   const still = (pose: Stage['power']) => { lander.pose(pose); return lander.group.clone(); };
   const belt = makeBelt(), carrier = makeCarrier(still(LANDED), still({ boosters: 0, legs: 0, ramp: 0, main: 0, lift: 0, time: 0 }));
@@ -65,24 +84,82 @@ export function makePrologue(room: T.Scene, mars: T.Mesh, lander: Ship): Prologu
   // One warm lamp for the hangar. It stays in the room all the time, because adding a lamp makes every surface be prepared again.
   const lamp = new T.PointLight(LOOK.model.lamp, 0, 75, 1.5);
   lamp.position.set(HANGAR.out + 1, HANGAR.roof - 2.5, 46);
-  room.add(mars, belt, carrier.group, lamp, ...fleet);
-  return { mars, belt, carrier, fleet, lamp };
+  const earth = makeEarth(sunWay), jupiter = makeJupiter(), galaxy = makeGalaxy(), burn = makeBurn(BURNS, 7), station = makeStation(F.companies[0]), freighters = F.companies.map((c, i) => makeFreighter(c, 70 + i));
+  room.add(mars, earth, jupiter.ball, belt, galaxy, burn, carrier.group, lamp, station, ...freighters, ...fleet);
+  return { mars, earth, jupiter, belt, galaxy, burn, carrier, station, freighters, fleet, lamp };
 }
 
 /** Set the stage for a moment before the lander sets off. */
 export function playPrologue(p: Prologue, s: Stage, t: number): Take {
-  const { ship, sun, eye, aim, planet, giant } = s, atMars = t < FILM.belt, atBelt = !atMars && t < FILM.patience, above = !atMars && !atBelt;
-  p.mars.visible = atMars;
+  const { ship, sun, eye, aim, planet, giant } = s, atEarth = t < FILM.moon, atMoon = !atEarth && t < FILM.mars, atMars = !atEarth && !atMoon && t < FILM.belt, atBelt = t >= FILM.belt && t < FILM.crossing, crossing = t >= FILM.crossing && t < FILM.patience, above = t >= FILM.patience;
+  p.earth.visible = atEarth || atMoon;
+  p.mars.visible = atMoon || atMars;
   p.lamp.intensity = above ? F.workLight * 2.4 : 0;
-  p.belt.visible = atBelt;
-  p.carrier.group.visible = above;
+  p.belt.visible = p.jupiter.ball.visible = atBelt;
+  p.galaxy.visible = p.burn.visible = crossing;
+  p.carrier.group.visible = crossing || above;
   planet.visible = giant.visible = above;
-  for (const f of p.fleet) f.visible = !above;
+  p.station.visible = atEarth;
+  p.freighters.forEach((f, i) => { f.visible = atEarth || (atMoon && i === 1); });
+  for (const f of p.fleet) f.visible = atEarth || atMoon || atMars || atBelt;
+  ship.visible = !crossing;
+  if (atEarth) {
+    // Dawn over Europe, and the sky above it is full of company ships.
+    const k = between(t, 0, FILM.moon), [vanta, kestrel, solace] = p.freighters;
+    eye.set(lerp(6, -4, k), lerp(2, 8, k), lerp(-14, 8, k));
+    aim.set(lerp(-8, -14, k), lerp(-6, -2, k), 200);
+    p.earth.scale.setScalar(1);
+    p.earth.position.set(-260, -1330, 3330);
+    turnEarth(p.earth, eye, 27 + k, 9 + k * 2, 0.12);
+    p.station.position.set(-92, 24, 250);
+    p.station.rotation.set(0.32, 0.75, t * 0.06);
+    vanta.position.set(lerp(150, 112, k), lerp(-12, -8, k), lerp(226, 250, k));
+    vanta.rotation.set(0.04, -1, 0.1);
+    kestrel.position.set(lerp(-104, -150, k), -78, lerp(330, 350, k));
+    kestrel.rotation.set(0, -1.15, -0.1);
+    solace.position.set(lerp(70, 104, k), 66, lerp(460, 420, k));
+    solace.rotation.set(0, 2.2, 0.06);
+    ship.position.set(lerp(17, -15, k), lerp(-9, -14, k), lerp(34, 84, k));
+    ship.rotation.set(-0.05, -0.62, 0.2);
+    p.fleet[0].position.set(lerp(40, 0, k), 12, lerp(84, 136, k));
+    p.fleet[0].rotation.set(-0.05, -0.62, 0.16);
+    p.fleet[1].position.set(lerp(-20, -64, k), 22, lerp(120, 170, k));
+    p.fleet[1].rotation.set(-0.05, -0.7, 0.1);
+    sun.set(-0.95, 0.24, 0.02).normalize();
+    return { lens: 44, reach: 120, middle: middle.set(-30, 0, 190) };
+  }
+  // The same ball is the Moon first, then Mars.
+  const { uniforms } = p.mars.material as T.ShaderMaterial;
+  uniforms.tint.value.set(atMoon ? F.moon[0] : F.mars[0]);
+  uniforms.air.value.set(atMoon ? F.moon[1] : F.mars[1]);
+  uniforms.lights.value = atMoon ? 1.7 : 1;
+  p.mars.children[0].visible = !atMoon; // no air on the Moon
+  if (atMoon) {
+    // Low over the towns on the Moon, with Earth coming up behind.
+    const u = t - FILM.moon, k = between(t, FILM.moon, FILM.mars);
+    eye.set(lerp(20, 12, k), lerp(8, 14, k), lerp(-46, -38, k));
+    aim.set(lerp(2, -2, k), lerp(-6, -3, k), 60);
+    p.mars.position.set(160, -2090, 380);
+    p.mars.rotation.set(0.4 - u * 0.012, 2.4, 0.6);
+    p.earth.scale.setScalar(0.42);
+    p.earth.position.set(-1500, lerp(620, 860, k), 6200);
+    turnEarth(p.earth, eye, 14, 16, 0.3);
+    p.freighters[1].position.set(lerp(64, 48, k), lerp(-2, -10, k), lerp(130, 190, k));
+    p.freighters[1].rotation.set(0.1, -0.3, 0.12);
+    ship.position.set(lerp(6, 3, k), lerp(-8, -5, k), lerp(-14, 16, k));
+    ship.rotation.set(0.02, -0.1, lerp(0.14, -0.05, k));
+    p.fleet[0].position.set(-16, 2, lerp(28, 62, k));
+    p.fleet[0].rotation.set(0.02, -0.08, 0.08);
+    p.fleet[1].position.set(-34, -18, lerp(60, 98, k));
+    p.fleet[1].rotation.set(0.02, -0.05, 0.05);
+    sun.set(-0.9, 0.13, -0.08).normalize();
+    return { lens: 42, reach: 13 };
+  }
   if (atMars) {
     // Three transporters cross above the refineries, from night into morning.
-    const k = between(t, 0, FILM.belt);
+    const k = between(t, FILM.mars, FILM.belt);
     p.mars.position.set(-260, -2085, 420);
-    p.mars.rotation.set(1.1 - t * 0.012, 0.5, 0.25);
+    p.mars.rotation.set(1.1 - (t - FILM.mars) * 0.012, 0.5, 0.25);
     ship.position.set(3, -3.75, -14 + k * 26);
     p.fleet[0].position.set(26, 3, 26 + k * 24);
     p.fleet[1].position.set(-10, -22, 50 + k * 27);
@@ -95,23 +172,38 @@ export function playPrologue(p: Prologue, s: Stage, t: number): Take {
     return { lens: 44, reach: 13 };
   }
   if (atBelt) {
-    // One ship threads its way between rocks that have already been mined.
-    const u = t - FILM.belt, k = between(t, FILM.belt, FILM.patience);
+    // One ship threads its way between the rocks, with Jupiter behind them.
+    const u = t - FILM.belt, k = between(t, FILM.belt, FILM.crossing), { ball, light } = p.jupiter;
+    ball.position.set(-1500, 500, 11000);
     ship.position.set(lerp(-26, 16, k), lerp(-13, 4, k), lerp(36, 160, k));
     ship.rotation.set(-0.12, 0.32, -0.24 + sin(u * 0.7) * 0.06);
     p.fleet[0].position.set(lerp(88, 60, k), 26, lerp(190, 290, k));
     p.fleet[0].rotation.set(-0.04, -0.27, 0.1);
     p.fleet[1].visible = false;
     sun.set(-0.72, 0.45, -0.4).normalize();
+    light.copy(sun).applyQuaternion(face.copy(ball.quaternion).invert());
     eye.set(lerp(-8, 6, k), lerp(4, 9, k), lerp(0, 14, k));
     aim.set(lerp(-6, 8, k), lerp(-8, -2, k), 120);
     return { lens: 42, reach: 13 };
+  }
+  if (crossing) {
+    // Horizon One: the mothership burns towards a new galaxy.
+    const k = between(t, FILM.crossing, FILM.patience);
+    p.carrier.move(t - FILM.patience);
+    eye.set(lerp(150, 236, k), lerp(-20, 62, k), lerp(-300, -350, k));
+    aim.set(lerp(-14, -40, k), lerp(20, 66, k), lerp(-40, 20, k));
+    p.galaxy.position.copy(eye).add(way.set(-0.62, 0.2, 0.76).normalize().multiplyScalar(15000));
+    p.galaxy.scale.setScalar(12500);
+    p.galaxy.rotation.set(-0.95, -0.35, 0.5 + k * 0.03);
+    sun.set(0.72, 0.6, -0.16).normalize();
+    ship.position.set(0, 0, 0);
+    return { lens: 42, reach: 175, middle: middle.set(0, 0, -20) };
   }
   // The Long Patience over Veyra.
   const { deck, out } = HANGAR, u = t - FILM.patience, power = s.power;
   p.carrier.move(u);
   planet.position.set(-1750, -1750, 500);
-  planet.rotation.set(0.5 - t * 0.004, 2.1, 0.2);
+  planet.rotation.set(0.44 - u * 0.004, 2.1, 0.2);
   giant.position.set(-12500, 5200, -6500);
   sun.set(0.66, 0.6, 0.26).normalize();
   power.main = power.lift = 0;
@@ -151,7 +243,13 @@ export function playPrologue(p: Prologue, s: Stage, t: number): Take {
 /** The lander has left: only it, the planet and the sky stay. */
 export function endPrologue(p: Prologue, s: Pick<Stage, 'planet' | 'giant'>): void {
   p.lamp.intensity = 0;
-  p.mars.visible = p.belt.visible = p.carrier.group.visible = false;
-  for (const f of p.fleet) f.visible = false;
+  for (const o of [p.mars, p.earth, p.jupiter.ball, p.belt, p.galaxy, p.burn, p.carrier.group, p.station]) o.visible = false;
+  for (const f of [...p.fleet, ...p.freighters]) f.visible = false;
   s.planet.visible = s.giant.visible = true;
+}
+/** Before the space scene is thrown away: the landers share their shapes with the real one, so they go first. */
+export function discardPrologue(p: Prologue): void {
+  p.carrier.discard();
+  for (const f of p.fleet) f.removeFromParent();
+  putEarthAway();
 }

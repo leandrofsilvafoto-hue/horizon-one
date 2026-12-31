@@ -11,7 +11,7 @@ import { groundAt } from './planet.ts';
 import { engineSound } from './sound.ts';
 import { groundScan, kitMaterial, cragMaterial } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
-import { endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
+import { discardPrologue, endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
 import { NOISE, centreSky, farGiant, filmLamp, nebulaMap, scene } from './world.ts';
 
 const { sin, cos } = Math;
@@ -172,7 +172,7 @@ function makeSpace(): Space {
   ship.rotation.order = 'YXZ';
   ship.add(fire);
   room.add(sky, planet, motes, ship, sun, sun.target, rim, rim.target, new T.HemisphereLight(F.fill[0], F.fill[1], 0.4));
-  return { room, planet, giant, fire, motes, sun, rim, sky, ship, before: makePrologue(room, makePlanet(F.mars[0], F.mars[1], 1), landerShip()) };
+  return { room, planet, giant, fire, motes, sun, rim, sky, ship, before: makePrologue(room, makePlanet(F.mars[0], F.mars[1], 1), landerShip(), sunWay) };
 }
 
 /* ---------- Shots ---------- */
@@ -205,7 +205,7 @@ function inSpace(t: number): T.Scene {
     const take = playPrologue(s.before, { planet: s.planet, giant: s.giant, ship: s.ship, sun: sunWay.value, eye, aim, power }, t);
     ({ lens, reach: far } = take);
     lit = take.middle;
-    drift = t < FILM.patience ? 30 : 6;
+    drift = t < FILM.crossing ? 30 : t < FILM.patience ? 60 : 6;
   } else if (t < FILM.alongside) {
     // The ship comes over our shoulder and heads for the planet.
     const u = t - FILM.leave + 0.8, k = u - 1.6;
@@ -340,15 +340,18 @@ function onGround(g: Game, t: number): void {
 
 const L = FILM.leave, A = FILM.alongside, D = FILM.touchdown;
 const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
-  [0.9, FILM.belt - 0.7, 'HELIX', 'The company that carried people into space. Mars was its first refinery.'],
-  [FILM.belt + 0.5, FILM.patience - 0.7, 'The belt is mined out', 'Earth lives on metal from space, and there is little left here.'],
-  [FILM.patience + 0.7, FILM.hangar - 0.7, 'Long Patience', 'So HELIX built a ship that could go further. Your crew is asleep on board.'],
-  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Hangar one', 'They will wake when there is somewhere safe to land.'],
-  [L + 0.6, A - 0.9, 'Horizon One', 'You go down first, and you go alone.'],
-  [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Rich in metal, with ice under the rock. The first world beyond the solar system.'],
+  [1.2, FILM.moon - 0.7, 'Private space', 'Private corporations took over space, and gave people a way to the stars.'],
+  [FILM.moon + 0.5, FILM.mars - 0.7, 'The Moon', 'First they built on the Moon.'],
+  [FILM.mars + 0.5, FILM.belt - 0.7, 'Mars', 'Then on Mars, mission after mission.'],
+  [FILM.belt + 0.5, FILM.crossing - 0.7, 'The outer worlds', 'Then on every world within reach of Earth. After that, there was only further.'],
+  [FILM.crossing + 0.7, FILM.patience - 0.8, 'Horizon One', 'HELIX went first. One mission, to a new galaxy.'],
+  [FILM.patience + 0.7, FILM.hangar - 0.7, 'Long Patience', 'It carried the crew across, asleep.'],
+  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Commander Salazar', 'You pioneered this mission. You go down first, and you go alone.'],
+  [L + 0.6, A - 0.9, 'The first of many', 'Lay the foundations here, and other colonies will follow.'],
+  [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Metal in the rock, and ice under it. A place to begin.'],
   [FILM.entry + 0.9, FILM.sky - 2.1, 'Atmosphere entry', 'Hull 1,640 °C'],
   [FILM.sky + 0.4, FILM.sky + 3.4, 'Landing site 01', 'No one has stood here before'],
-  [D + 0.7, FILM.end - 0.5, 'Your orders', 'Make air and power. Build a home. Then bring your crew down.'],
+  [D + 0.7, FILM.end - 0.5, 'Your orders', 'Build a staging base. From here, we go further out.'],
 ];
 let shown = -1;
 function write(t: number): void {
@@ -359,7 +362,7 @@ function write(t: number): void {
     box.classList.toggle('on', i >= 0);
   }
   // Dark at the start and between places, white-hot at the end of the fall.
-  const dark = Math.max(1 - smooth(0.2, 1.8, t), ...[FILM.belt, FILM.patience, FILM.hangar, FILM.depart, L, A].map(cut => 1 - Math.abs(t - cut) / 0.45), 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
+  const dark = Math.max(1 - smooth(0.2, 1.8, t), ...[FILM.moon, FILM.mars, FILM.belt, FILM.crossing, FILM.patience, FILM.hangar, FILM.depart, L, A].map(cut => 1 - Math.abs(t - cut) / 0.45), 1 - Math.abs(t - FILM.entry) / 0.35), blaze = t < FILM.sky ? smooth(FILM.sky - 1, FILM.sky - 0.1, t) : 1 - smooth(FILM.sky, FILM.sky + 1.1, t);
   const veil = el('veil').style;
   veil.background = blaze > 0 ? F.blaze : 'var(--shade)';
   veil.opacity = String(clamp(Math.max(dark, blaze), 0, 1));
@@ -394,8 +397,7 @@ function endFilm(): void {
   camera.fov = gameLens();
   camera.updateProjectionMatrix();
   if (space) { // the space scene is only seen once a game, so give its memory back
-    space.before.carrier.discard();
-    space.before.fleet.forEach(f => f.removeFromParent()); // they share their shapes with the real ship
+    discardPrologue(space.before);
     space.room.traverse(o => { if (o instanceof T.Mesh || o instanceof T.Points) { o.geometry.dispose(); if (o.material !== kitMaterial && o.material !== cragMaterial) (o.material as T.Material).dispose(); } });
     space.sun.shadow.dispose();
     planetMap.dispose();
