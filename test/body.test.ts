@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { BODY, exposure, inTreatment, isSick, recover, sickbed, startTreatment, treatmentTime, treatProblem } from '../src/body.ts';
 import { DAY, GAIN, HOUR } from '../src/data.ts';
 import { digProblem, inside, makeGame, stateToSave, type Game } from '../src/game.ts';
-import { begin, catchUp, pressSecond, startPlacing, tick, tickBase } from '../src/simulation.ts';
+import { begin, catchUp, pressSecond, startPlacing, tick, tickBase, wakeUp } from '../src/simulation.ts';
+import { lieDown, sleepProblem } from '../src/sleep.ts';
 import { newBuilding, newState, readSave, stock, type State } from '../src/state.ts';
 
 const landed = (more: Partial<State> = {}) => { const g = makeGame({ ...newState('helix'), savedAt: 1, ...more }); begin(g); g.events.length = 0; return g; };
@@ -126,4 +127,16 @@ test('old saves wake up healthy and skip the tour, new games start with it', () 
   const g = makeGame(readSave(s));
   assert.deepEqual([g.s.body!.health, g.s.body!.dose, g.s.toured], [1, 0, undefined]);
   assert.throws(() => readSave({ ...s, body: { health: 'x', dose: 0, over: 0 } }));
+});
+
+test('a night in the ship washes out radiation, but no one sleeps through a treatment', () => {
+  const g = landed({ body: { health: 0.5, dose: 0.6, over: 60 }, time: DAY * 0.7 });
+  assert.equal(sleepProblem(g), '');
+  g.sleep = lieDown(g);
+  g.s.time += 8 * HOUR;
+  wakeUp(g);
+  assert.ok(g.s.body!.health === 1 && g.s.body!.dose < 0.02);
+  const { g: h, b } = ward(true, { body: sick(), time: DAY * 0.7 });
+  startTreatment(h, b);
+  assert.equal(sleepProblem(h), 'You are being treated');
 });

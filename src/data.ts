@@ -220,6 +220,13 @@ export const TUNE = {
   traySize: 200, // items a building keeps beside its machines
   roverNear: 20, // metres from the parked rover at which you can load straight from its cargo
   commandReach: [40, 60, 90], // metres a command center can improve buildings within, by its level
+  sleep: {
+    crew: [21, 6] as [number, number], // the hours the crew sleep between
+    from: 17, // the hour from which the commander can go to bed
+    seconds: 30, // of play that a whole night takes
+    rested: 16, // hours it lasts after a full night
+    digs: 1.2, // how much faster a rested commander digs
+  },
   mealEvery: 3600, // seconds of play between crew meals
   regrowEvery: 5,
   regrowBy: 0.01, // units. An empty deposit takes most of a day to fill up

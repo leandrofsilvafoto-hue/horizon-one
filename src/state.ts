@@ -60,6 +60,8 @@ export type State = {
   foundZero: boolean;
   body?: Body; // missing in saves from before: in good health
   toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
+  aboard?: true; // the commander is inside the ship
+  rested?: number; // the time on Veyra until which a good night's sleep helps
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -216,5 +218,7 @@ function check(s: State): void {
     number(b.health, b.dose, b.over); need(b.health >= 0 && b.health <= 1 && b.dose >= 0 && b.dose <= 1 && (b.sick === undefined || typeof b.sick === 'boolean'));
     if (b.treat !== undefined) { number(b.treat, b.whole); need(s.buildings.some(o => o.id === b.bed && o.kind === 'medical') && !s.inRover); }
   }
+  if (s.rested !== undefined) number(s.rested);
+  need(s.aboard === undefined || s.aboard === true);
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

@@ -2,13 +2,13 @@
 // A building site has the same page, but only takes what it still needs.
 import { BLD, DIG, ITEMS, RECIPES, RES, UPG, type ItemKind } from './data.ts';
 import { carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs, type PlaceId, type Spot } from './hands.ts';
-import { airHere, total, type Game } from './game.ts';
+import { airHere, isAboard, total, type Game } from './game.ts';
 import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { buildingById } from './power.ts';
 import { act, closeSheet, deck, gem, meter, openSheet, tool } from './sheets.ts';
-import { clearSite, refill, startCable } from './simulation.ts';
+import { clearSite, goAboard, refill, startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { span } from './story.ts';
 import { SHIP, isSite, levelOf, siteNeeds, type Building } from './state.ts';
@@ -53,11 +53,12 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   const chest = place.at === 'building' && !!place.station, note = place.at === 'ship' ? 'The hold has room for everything. Buildings can’t reach it, so carry them what they need.'
     : chest ? 'Things put away here are kept aside.' : b && hasTray(b.kind) ? `Uses ${ITEMS.filter(k => usedAt(b.kind, k)).map(k => RES[k].name.toLowerCase()).join(', ')}.` : b?.kind === 'quarry' ? [rigProblem(g, b), 'Takes the stone and sand your excavator brings.'].filter(Boolean).join('. ') : b ? rigProblem(g, b) : 'Load it here, or straight from any building it is parked beside.';
   const parked = place.at === 'rover' ? g.s.rover! : null, tank = !!parked && vehicleOf(parked).air > 0;
-  const air = (tank ? meter('Its own air tank', `${Math.round(airOf(parked) * 100)}%`, airOf(parked)) : '') + ((place.at === 'ship' || tank) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '');
+  const air = (tank ? meter('Its own air tank', `${Math.round(airOf(parked) * 100)}%`, airOf(parked)) : '') + ((place.at === 'ship' || tank) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '') + (place.at === 'ship' && !g.s.inRover && !isAboard(g) ? '<button class="big again" data-id="board">Go inside</button>' : '');
   openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? vehicleOf(g.s.rover!).name : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
     deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '')), tap => {
       const [what, which, item] = tap.split(':') as [string, Side, ItemKind];
       if (what === 'air') { refill(g); return closeSheet(); }
+      if (what === 'board') { closeSheet(); return goAboard(g); }
       if (what === 'with') { holder = +which; picks.count.clear(); return show(); }
       const [from, to] = which === 'mine' ? [me, theirs] : [theirs, me];
       if (picks.side !== which) picks = { side: which, count: new Map() };

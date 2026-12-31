@@ -107,7 +107,7 @@ async function newGame() {
   assert.equal((await state(page)).pack.iron, rest, 'letting go stops mining');
 
   // At the ship nothing moves until it is picked. Two things go in at once, and the suit is filled by hand.
-  await page.evaluate(() => { const g = window.horizon.game, c = g.ship.circles[0]; Object.assign(g.s.pack, { iron: 12, silica: 6, ice: 2 }); g.s.oxygen = 0.4; g.s.x = c.x + c.r + 1; g.s.z = c.z; });
+  await page.evaluate(() => { const g = window.horizon.game, c = g.ship.circles[0]; Object.assign(g.s.pack, { iron: 12, silica: 6, ice: 2 }); g.s.oxygen = 0.4; const out = 1 + (c.r + 1) / Math.hypot(c.x, c.z); g.s.x = c.x * out; g.s.z = c.z * out; });
   await page.waitForFunction(() => window.horizon.game.use?.kind === 'ship');
   await shot(page, '5b-at-the-ship');
   await page.tap('#action');
@@ -470,6 +470,41 @@ async function roadsAndLevels() {
 }
 
 // The parts do not depend on each other, so they run side by side.
-const parts = { newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels };
+/** The ramp comes down, look at the flight deck, sleep, and wake early. */
+async function aboard() {
+  const { files, open, errors } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  // Beside the ship at dusk, at the foot of the ramp. x: to its left, z: to its nose.
+  const stand = (x, z) => page.evaluate(([x, z]) => { const g = window.horizon.game, h = g.ship.heading; g.s.x = x * Math.cos(h) + z * Math.sin(h); g.s.z = z * Math.cos(h) - x * Math.sin(h); }, [x, z]);
+  await page.evaluate(() => { window.horizon.game.s.time = 0.52 * 1440; });
+  await stand(6.8, 2);
+  await page.waitForFunction(() => window.horizon.game.ramp === 1, null, { timeout: 30000 });
+  await shot(page, '20-ramp');
+  await stand(0, 4.6);
+  await page.waitForFunction(() => window.horizon.game.use?.station === 'helm', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.waitForSelector('#sheet:not(.hide)');
+  assert.match(await page.textContent('#sheet'), /Flight deck/);
+  await shot(page, '21-flight-deck');
+  await page.tap('#shut');
+  await stand(0, -4.6);
+  await page.waitForFunction(() => window.horizon.game.use?.station === 'bunk', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.waitForSelector('#sleep:not(.hide)');
+  const before = await state(page);
+  await page.waitForFunction(t => window.horizon.game.s.time > t + 60, before.time, { timeout: 60000 });
+  await shot(page, '22-asleep');
+  await page.tap('#action');
+  await page.waitForSelector('#sleep', { state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.horizon.game.sleep), null);
+  assert.deepEqual(errors, []);
+  await context.close();
+  files.close();
+}
+
+const parts = { aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);
