@@ -89,7 +89,7 @@ function showStands(list: Stand[]): void {
 }
 
 /** Where the mast stands on each building, in its own plan. In the middle unless something else is there. */
-const MAST: Partial<Record<BuildingKind, { x: number; z: number }>> = { spaceport: { x: 10.9, z: 1.4 }, comms: { x: -1.3, z: -1.9 }, pad: { x: 7.2, z: 0 } };
+const MAST: Partial<Record<BuildingKind, { x: number; z: number }>> = { spaceport: { x: 10.9, z: 1.4 }, comms: { x: -1.3, z: -1.9 }, pad: { x: 7.2, z: 0 }, turret: { x: 0, z: -1.42 }, searchlight: { x: 0, z: -1.02 } };
 /** The top of the mast on a building or the ship, and the roof it stands on. clear: height it must reach at least. */
 function mast(g: Game, id: number, clear = 0): Stand | null {
   if (id === SHIP) { const at = fromShip(g.ship.heading, 0, -3.4), foot = groundAt(0, 0) + 5.4; return { ...at, foot, y: max(foot + 1.3, clear) }; }
@@ -97,7 +97,7 @@ function mast(g: Game, id: number, clear = 0): Stand | null {
   if (!b) return null;
   const spot = MAST[b.kind] ?? { x: 0, z: 0 }, ground = groundAt(b.x, b.z), roof = ground + roofAt(b.kind, spot.x, spot.z, levelOf(b)) - 0.04;
   // It goes up first, and the building rises around it.
-  return { ...fromPlan(b, spot), foot: b.built < 1 ? ground : roof, y: max(roof + 1.1, ground + LOWEST, clear) };
+  return { ...fromPlan(b, spot), foot: b.built < 1 ? ground : roof, y: max(roof + 1.1, ground + (b.kind === 'turret' ? 3.3 : LOWEST), clear) };
 }
 const topOf = (b: Building) => groundAt(b.x, b.z) + (b.kind === 'comms' ? 6 : BLD[b.kind].height + (levelOf(b) - 1) * 1.6);
 /** How near the straight line between two places comes to a third, and how far along that is. */

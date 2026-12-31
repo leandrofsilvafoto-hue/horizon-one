@@ -114,6 +114,7 @@ export const LOOK = {
     poolGlow: 0.17, // the warm haze around lit things at night
     lampOnGround: 15, // how strongly lamps light the ground they stand on
     flood: '#ffcf9c', // over doors
+    search: '#dbe8ff', // searchlights
     verge: '#ffab68', // along the roads
     beam: '#a9a69c',
     shadowMap: 2048,

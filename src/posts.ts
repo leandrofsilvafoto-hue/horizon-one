@@ -58,9 +58,9 @@ export const drumParts = (on: boolean): Part[] => { const lens = turned([[0, 0],
 
 /** A slim mast with a coil at its tip. The ring above it touches nothing: it hangs in the field that feeds it. */
 export const lampParts = (accent: string): Part[] => [
-  turned([[0, 0], [0.34, 0], [0.35, 0.06], [0.2, 0.14], [0.1, 0.42], [0, 0.42]], 16, C.dark), tube(0.045, 0.075, 3, 10, C.hull, 0, 1.75, 0), ...[1.05, 1.13].map(y => tube(0.085, 0.085, 0.03, 10, accent, 0, y, 0)),
-  tube(0.11, 0.07, 0.16, 12, C.band, 0, 3.3, 0), ...[0, 1, 2, 3].map(i => tube(0.12 - i * 0.014, 0.12 - i * 0.014, 0.045, 12, i % 2 ? C.band : '#8a5a34', 0, 3.42 + i * 0.06, 0)), tube(0.02, 0.05, 0.14, 8, C.metal, 0, 3.72, 0),
+  turned([[0, 0], [0.34, 0], [0.35, 0.06], [0.2, 0.14], [0.1, 0.42], [0, 0.42]], 10, C.dark), tube(0.045, 0.075, 3, 8, C.hull, 0, 1.75, 0), ...[1.09].map(y => tube(0.085, 0.085, 0.09, 8, accent, 0, y, 0)),
+  tube(0.11, 0.07, 0.16, 8, C.band, 0, 3.3, 0), ...[0, 1, 2].map(i => tube(0.12 - i * 0.018, 0.12 - i * 0.018, 0.06, 8, i % 2 ? C.band : '#8a5a34', 0, 3.42 + i * 0.075, 0)), tube(0.02, 0.05, 0.14, 6, C.metal, 0, 3.72, 0),
 ];
 /** The ring, around its own middle. on: it shines on its underside and inside. */
-export const haloParts = (on: boolean): Part[] => { const glow = turned([[0.33, -0.05], [0.47, -0.05], [0.47, -0.035], [0.31, -0.01], [0.31, 0.05], [0.325, 0.05]].reverse() as [number, number][], 24, on ? C.lamp : C.solarCell); return [
-  turned([[0.32, 0.05], [0.33, -0.03], [0.47, -0.045], [0.52, 0], [0.49, 0.06], [0.4, 0.085], [0.32, 0.05]], 24, C.hull), on ? lit(glow, 7) : glow, ...around(3, (a, x, z) => [box(0.09, 0.03, 0.05, C.band, x * 0.42, 0.09, z * 0.42, 0, a)])]; };
+export const haloParts = (on: boolean): Part[] => { const glow = turned([[0.33, -0.05], [0.47, -0.05], [0.47, -0.035], [0.31, -0.01], [0.31, 0.05], [0.325, 0.05]].reverse() as [number, number][], 18, on ? C.lamp : C.solarCell); return [
+  turned([[0.32, 0.05], [0.33, -0.03], [0.47, -0.045], [0.52, 0], [0.49, 0.06], [0.4, 0.085], [0.32, 0.05]], 18, C.hull), on ? lit(glow, 7) : glow, ...around(3, (a, x, z) => [box(0.09, 0.03, 0.05, C.band, x * 0.42, 0.09, z * 0.42, 0, a)])]; };

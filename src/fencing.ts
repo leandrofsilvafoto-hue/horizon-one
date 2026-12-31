@@ -3,7 +3,7 @@ import * as T from 'three';
 import type { Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { smooth, type Point } from './maths.ts';
-import { lit, model, tube, type Part } from './models.ts';
+import { as, lit, model, tube, type Finish, type Part } from './models.ts';
 import { groundAt } from './planet.ts';
 import { levelOf, type Wall } from './state.ts';
 import { prism } from './structures.ts';
@@ -12,7 +12,7 @@ import { WALLS, isMarked, openness, wallLength, wallShare, wallsOf } from './wal
 import { scene } from './world.ts';
 
 const { PI, round, max } = Math, C = LOOK.model, A = LOOK.accent, BAY = 3, FOOT = 0.7; // FOOT: how far everything reaches into the ground
-const ROCK = ['#5d6067', '#53565d', '#666a70', '#4b4e55'];
+const ROCK = ['#8f9296', '#7d8087', '#9b9c9d', '#74777e'], STONE: Finish = [0, 0.9, 0, 0]; // rough and bare, without the panelling of hulls
 /** A block without bevels. There are hundreds of these, so they stay plain. */
 const slab = (w: number, h: number, d: number, colour: string, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): Part => ({ shape: new T.BoxGeometry(w, h, d), colour, at: [x, y, z], turn: [rx, ry, rz] });
 
@@ -21,7 +21,7 @@ const SHAPES: Record<string, () => Part[]> = {
   bay1: () => [slab(3, 0.34 + FOOT, 0.1, C.dark, 0, (0.34 - FOOT) / 2), ...[0.62, 2.18].map(y => slab(3, 0.09, 0.07, C.band, 0, y)), ...Array.from({ length: 8 }, (_, i) => slab(0.1, 2.05, 0.045, C.hull, -1.31 + i * 0.374, 1.37, 0.03, 0, 0.5))],
   post1: () => [slab(0.2, 2.6 + FOOT, 0.22, C.frame, 0, (2.6 - FOOT) / 2), slab(0.26, 0.07, 0.28, C.dark, 0, 2.62), slab(0.21, 0.1, 0.23, A, 0, 2.36), slab(0.5, 0.14, 0.5, C.dark, 0, 0.02)],
   // Four courses of cut stone under a flat cap.
-  bay2: () => [0, 1, 2, 3].flatMap(r => { const h = 0.72, y = r * 0.74 + h / 2 + 0.04 - (r ? 0 : FOOT / 2), cuts = r % 2 ? [-1.5, -0.95, 0.1, 1.5] : [-1.5, -0.35, 0.7, 1.5]; return cuts.slice(1).map((to, i) => slab(to - cuts[i] - 0.035, h + (r ? 0 : FOOT), 0.5 + ((r * 3 + i * 2) % 4) * 0.025, ROCK[(r * 2 + i * 3) % 4], (to + cuts[i]) / 2, y)); }).concat(slab(3, 2.94 + FOOT, 0.42, C.dark, 0, (2.94 - FOOT) / 2), slab(3, 0.18, 0.66, C.band, 0, 3.1)),
+  bay2: () => [0, 1, 2, 3].flatMap(r => { const h = 0.72, y = r * 0.74 + h / 2 + 0.04 - (r ? 0 : FOOT / 2), cuts = r % 2 ? [-1.5, -0.95, 0.1, 1.5] : [-1.5, -0.35, 0.7, 1.5]; return cuts.slice(1).map((to, i) => as(STONE, slab(to - cuts[i] - 0.035, h + (r ? 0 : FOOT), 0.5 + ((r * 3 + i * 2) % 4) * 0.025, ROCK[(r * 2 + i * 3) % 4], (to + cuts[i]) / 2, y))); }).concat(slab(3, 2.94 + FOOT, 0.42, C.dark, 0, (2.94 - FOOT) / 2), slab(3, 0.18, 0.66, C.band, 0, 3.1)),
   post2: () => [prism([[-0.5, -FOOT], [-0.42, 0.9], [-0.36, 3.3], [0.36, 3.3], [0.42, 0.9], [0.5, -FOOT]], 0.42, 0.03, C.frame, 0, 0, 0, 0, PI / 2), slab(0.5, 0.1, 0.82, C.dark, 0, 3.34), slab(0.44, 0.12, 0.76, A, 0, 2.9)],
   // White plates on a graphite core, leaning outwards at the foot, with a line of light.
   bay3: () => [slab(3, 3.9 + FOOT, 0.4, C.dark, 0, (3.9 - FOOT) / 2), ...[-1, 1].flatMap(s => [slab(2.9, 1.5 + FOOT, 0.12, C.hull, 0, 0.6 - FOOT / 2 + 0.02, s * 0.34, s * -0.09), slab(1.42, 1.75, 0.1, C.hull, -0.74, 2.62, s * 0.26), slab(1.42, 1.75, 0.1, C.hull, 0.74, 2.62, s * 0.26), lit(slab(2.7, 0.055, 0.03, C.airGlow, 0, 1.56, s * 0.235), 1.7), slab(2.9, 0.09, 0.03, A, 0, 3.36, s * 0.32)]), slab(3, 0.22, 0.74, C.band, 0, 3.9)],
@@ -37,7 +37,7 @@ const lists = new Map<string, { mesh: T.InstancedMesh; n: number }>(), GATES = n
 function put(name: string, m: T.Matrix4): void {
   let l = lists.get(name);
   if (!l || l.n >= l.mesh.instanceMatrix.count) {
-    const old = l?.mesh, mesh = new T.InstancedMesh((old?.userData.fine as T.BufferGeometry | undefined) ?? old?.geometry ?? model(SHAPES[name](), [], name === 'peg' || name === 'cord' ? 0 : 1.1).solid, kitMaterial, (l?.n ?? 8) * 2);
+    const old = l?.mesh, mesh = new T.InstancedMesh((old?.userData.fine as T.BufferGeometry | undefined) ?? old?.geometry ?? model(SHAPES[name](), [], name === 'peg' || name === 'cord' ? 0 : 0.5).solid, kitMaterial, (l?.n ?? 8) * 2);
     if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); scene.remove(old); old.dispose(); }
     mesh.castShadow = name !== 'cord' && name !== 'peg' && name !== 'slot';
     mesh.receiveShadow = true;

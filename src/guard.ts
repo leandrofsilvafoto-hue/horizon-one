@@ -25,7 +25,7 @@ const SHAPE: Record<string, () => T.BufferGeometry> = {
 const LONG = 62, SPREAD = 0.085; // metres of beam you can see, and how fast it widens
 const glow = new T.MeshBasicMaterial({ color: new T.Color(LOOK.model.airGlow).multiplyScalar(3.2), transparent: true, blending: T.AdditiveBlending, depthWrite: false });
 const beam = new T.ShaderMaterial({
-  defines: { USE_FOG: '' }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { tint: { value: new T.Color(LOOK.light.flood).multiplyScalar(0.16) } },
+  defines: { USE_FOG: '' }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { tint: { value: new T.Color(LOOK.light.search).multiplyScalar(0.07) } },
   vertexShader: `varying float along; varying float face; void main() { along = position.z; mat3 turn = mat3(instanceMatrix); vec3 n = normalize(turn * vec3(position.xy, 0.)); vec3 way = normalize(cameraPosition - (instanceMatrix * vec4(position, 1.)).xyz); vec3 axis = normalize(turn[2]); vec3 flat3 = normalize(way - axis * dot(way, axis)); face = abs(dot(n, flat3));
 #include <begin_vertex>
 #include <project_vertex>
@@ -104,11 +104,11 @@ export function showPosts(g: Game | null, eye: Point, d: number): void {
     const top = y + GUN.light, sx = sin(o.yaw), sz = cos(o.yaw), drop = tan(o.pitch);
     let far = 4;
     while (far < LONG && top - drop * far > groundAt(b.x + sx * far, b.z + sz * far)) far += 1.5;
-    if (far < LONG && distance(b, eye) < 260) { const wide = far * SPREAD * 1.5 + 0.6; pools.push({ x: b.x + sx * far, z: b.z + sz * far, radius: wide, long: min(4, 0.9 / (drop + 0.12)), angle: o.yaw, colour: LOOK.light.flood }); }
+    if (far < LONG && distance(b, eye) < 260) { const wide = far * SPREAD * 1.5 + 0.6; pools.push({ x: b.x + sx * far, z: b.z + sz * far, radius: wide, long: min(4, 0.9 / (drop + 0.12)), angle: o.yaw, colour: LOOK.light.search }); }
   }
   if (g) {
     const key = [...g.lit].join();
-    if (key !== litShown) { litShown = key; showLamplight('lamps', g.s.buildings.filter(b => g.lit.has(b.id)).map(b => ({ x: b.x, z: b.z, radius: 8.5, colour: LOOK.light.flood }))); }
+    if (key !== litShown) { litShown = key; showLamplight('lamps', g.s.buildings.filter(b => g.lit.has(b.id)).map(b => ({ x: b.x, z: b.z, radius: 10, colour: LOOK.light.flood }))); }
   }
   showBeams(pools);
   shots = shots.filter(s => (s.t += d) < 0.16);
