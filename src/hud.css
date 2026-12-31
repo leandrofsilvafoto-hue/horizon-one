@@ -43,7 +43,7 @@
 #goal::before { content: ''; position: absolute; left: -2px; top: 2px; height: 30px; width: 3px; background: var(--action); }
 #goal > b { display: block; font: 400 16px/1.35 var(--display); margin-top: 4px; }
 #goal > span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.4; color: color-mix(in srgb, var(--text) 82%, transparent); }
-.needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 120px)); gap: 6px 14px; margin-top: 10px; }
+.needs { display: grid; margin-top: 10px; }
 .needs:empty { display: none; }
 .needs .symbol { width: 18px; height: 18px; margin-right: 7px; } .needs div:not(:has(.symbol)) span { grid-column: 1 / 3; }
 .needs div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; font-size: 13px; line-height: 1.5; }

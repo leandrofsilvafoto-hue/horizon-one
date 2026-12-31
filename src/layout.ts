@@ -42,14 +42,14 @@ const touching = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b 
 export const covered = (l: number, t: number, r: number, b: number): boolean => { const a = { l, t, r, b }; return panels.some(p => touching(a, p)) || !!stick && touching(a, stick) || !!line && !el('callout').classList.contains('hide') && touching(a, line); };
 
 type Side = { l: number; t: number; r: number; b: number }; // from a point to each side of what belongs to it
-/** The place nearest to x, y where something is on the screen and touches none of these. */
-function nearest(side: Side, others: Box[], x: number, y: number): { x: number; y: number } {
+/** The place nearest to x, y where something is on the screen and touches none of these, or null when there is none. */
+function nearest(side: Side, others: Box[], x: number, y: number): { x: number; y: number } | null {
   const lowX = GAP - side.l, highX = Math.max(lowX, innerWidth - GAP - side.r), lowY = GAP - side.t, highY = Math.max(lowY, innerHeight - GAP - side.b);
   const free = (x: number, y: number) => { const a = { l: x + side.l, t: y + side.t, r: x + side.r, b: y + side.b }; return !others.some(p => touching(a, p)); };
   x = clamp(x, lowX, highX);
   y = clamp(y, lowY, highY);
-  let best = { x, y };
-  if (free(x, y)) return best;
+  if (free(x, y)) return { x, y };
+  let best: { x: number; y: number } | null = null;
   // It always lies against the side of a panel, or straight across from where we are.
   const xs = [x, ...others.flatMap(p => [p.l - side.r, p.r - side.l])].filter(v => v >= lowX && v <= highX), ys = [y, ...others.flatMap(p => [p.t - side.b, p.b - side.t])].filter(v => v >= lowY && v <= highY);
   let least = Infinity;
@@ -57,13 +57,13 @@ function nearest(side: Side, others: Box[], x: number, y: number): { x: number; 
   return best;
 }
 
-/** Where the callout or the marker goes for something in the world at x, y. */
-export function clearOf(what: 'callout' | 'marker', x: number, y: number): { x: number; y: number } {
+/** Where the callout or the marker goes for something in the world at x, y. null: a full screen has no room for it now. */
+export function clearOf(what: 'callout' | 'marker', x: number, y: number): { x: number; y: number } | null {
   const { w, h } = sizes[what], call = what === 'callout';
   // The words of the callout hang up and to the right of its dot.
   const side = call ? { l: -4, t: -52 - h, r: 41 + w, b: 5 } : { l: -w / 2, t: -h, r: w / 2, b: 0 };
   const best = nearest(side, [...panels, ...stick ? [stick] : [], ...!call && line && !el('callout').classList.contains('hide') ? [line] : []], x, y);
-  if (call) line = { l: best.x + side.l, t: best.y + side.t, r: best.x + side.r, b: best.y + side.b };
+  if (call) line = best && { l: best.x + side.l, t: best.y + side.t, r: best.x + side.r, b: best.y + side.b };
   return best;
 }
 
@@ -73,7 +73,7 @@ export function putStick(at: { x: number; y: number } | null): void {
   thumb = at;
   stick = null;
   if (!at) return;
-  const e = el('stick'), r = e.offsetWidth / 2, { x, y } = nearest({ l: -r, t: -r, r, b: r }, panels, at.x, at.y);
+  const e = el('stick'), r = e.offsetWidth / 2, { x, y } = nearest({ l: -r, t: -r, r, b: r }, panels, at.x, at.y) ?? at;
   e.style.left = x + 'px';
   e.style.top = y + 'px';
   stick = { l: x - r, t: y - r, r: x + r, b: y + r };
