@@ -1,7 +1,8 @@
 // Draws the lander, commander, rover, crew ship and wreck. Reads the game, never changes it.
 import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
-import { landingSite, hasOre, others, rovers, total, type Game } from './game.ts';
+import { BUNK, DECK, offShip, shipFloor } from './aboard.ts';
+import { landingSite, hasOre, isAboard, others, rovers, total, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, near, smooth, turn } from './maths.ts';
 import { discard, meshes, wreckModel } from './models.ts';
@@ -10,8 +11,8 @@ import { cargoSize, kindOf, vehicleOf } from './vehicles.ts';
 import type { RoverState } from './state.ts';
 import { resetCrew, showCrew } from './crew.ts';
 import { makeMan, type Man } from './man.ts';
-import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
-import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
+import { LANDED, makeShip, type Ship } from './ship.ts';
+import { CREW_FILM, FILM, RAMP, RAMP_SLOPE, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
 import { berth, portShip } from './port.ts';
 import { floorUnder, roomAt } from './plans.ts';
@@ -103,7 +104,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
   else focus.copy(man.group.position).y += 1.4;
   const lead = s.inRover ? rover!.group : man.group;
-  aimTorch(lead.position, lead.rotation.y, s.inRover ? kindOf(s.rover!) : null, !scenePlaying && !roomAt(s.buildings, s));
+  aimTorch(lead.position, lead.rotation.y, s.inRover ? kindOf(s.rover!) : null, !scenePlaying && !isAboard(g) && !roomAt(s.buildings, s));
 
   const pad = landingSite(g);
   const spot = pad && berth(pad), deck = spot ? groundAt(pad.x, pad.z) + spot.floor : 0, at = scenePlaying?.kind === 'crew' ? { t: filmTime - CREW_FILM.touchdown } : portShip(g);
@@ -121,7 +122,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
     settleShip(g.ship.heading);
     settleDust(d);
     glare.visible = false;
-    rampOut = Math.max(0, rampOut - d * 0.5); // the ramp folds away once the commander is out
+    rampOut = Math.max(g.ramp, rampOut - d * 0.5);
     ship.pose({ ...LANDED, ramp: rampOut });
     if (crewShip && at && spot && (at.t || scenePlaying?.kind === 'crew')) comeDown(crewShip, spot.x, deck, spot.z, pad.angle, at.t, d);
     else if (crewShip && at) crewShip.pose(LANDED);
@@ -169,11 +170,19 @@ function stepOut(g: Game, t: number): Out | null {
 }
 
 /** The ground, or the floor of a building, wherever somebody stands. */
-const floorAt = (g: Game, m: { x: number; z: number }): number => groundAt(m.x, m.z) + (g.s.buildings.some(b => b.kind === 'pad' && distance(b, m) < 7.7) ? 0.5 : floorUnder(g.s.buildings, m));
+const floorAt = (g: Game, m: { x: number; z: number }): number => shipFloor(g.ship.heading, m) ?? groundAt(m.x, m.z) + (g.s.buildings.some(b => b.kind === 'pad' && distance(b, m) < 7.7) ? 0.5 : floorUnder(g.s.buildings, m));
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
-  man.group.position.y = floorAt(g, m) + lift;
-  if (!g.s.inRover && !lift) leaveTracks(man, 'foot', m.x, m.z, m.heading, bare(g));
+  man.group.position.y = lift ? groundAt(m.x, m.z) + lift : floorAt(g, m);
+  if (g.sleep) {
+    // On their back on the bunk, head towards the tail.
+    const at = offShip(g.ship.heading, { x: BUNK.x, z: BUNK.z + 0.92 });
+    man.group.position.set(at.x, groundAt(0, 0) + DECK + BUNK.high + 0.16, at.z);
+    man.group.rotation.set(-Math.PI / 2, g.ship.heading, 0, 'YXZ');
+    return;
+  }
+  man.group.rotation.set(0, m.heading, 0);
+  if (!g.s.inRover && !lift && shipFloor(g.ship.heading, m) === null) leaveTracks(man, 'foot', m.x, m.z, m.heading, bare(g));
 }
 
 const bare = (g: Game) => (x: number, z: number) => bareGround(g.s.buildings, g.s.roads, { x, z });

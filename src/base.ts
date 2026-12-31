@@ -1,5 +1,6 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
+import { crewAsleep } from './sleep.ts';
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
 import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
@@ -64,7 +65,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size} kWh`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', `${sum(mine, bankSize)} kWh`]) + outlook(g, l) + flow(g, l),
   oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`], ['Air for the crew', `${airFor(g)} people`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
-  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew on Veyra', String(g.s.crew)], ['Beds with power', String(beds(g).length)], ['Meals for the crew', String(kept(g, 'meals'))], ['Water for the crew', String(kept(g, 'water'))]),
+  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew on Veyra', String(g.s.crew)], ['Beds with power', String(beds(g).length)], ...(crewAsleep(g) && g.s.crew ? [['Crew', 'Asleep until 06:00']] as [string, string][] : []), ['Meals for the crew', String(kept(g, 'meals'))], ['Water for the crew', String(kept(g, 'water'))]),
   workshop: g => fitted(g, 'workshop'),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Bays in use', `${housed(g)} of ${bays(g)}`]) + all.map(r => { const v = vehicleOf(r); return meter(v.name, `${round(r.charge * 100)}%, ${round(r.charge * rangeOf(g.s.upgrades, r))} m`, r.charge) + (v.air ? meter('Its air tank', round(airOf(r) * 100) + '%', airOf(r)) : ''); }).join('') + fitted(g, 'depot'); },

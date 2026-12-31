@@ -60,6 +60,8 @@ export type State = {
   crew: number;
   people?: Person[]; // the crew by name. Missing until they have landed, and in older saves
   foundZero: boolean;
+  aboard?: true; // the commander is inside the ship
+  rested?: number; // the time on Veyra until which a good night's sleep helps
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -221,5 +223,7 @@ function check(s: State): void {
       if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work'); number(o.at); }
     }
   }
+  if (s.rested !== undefined) number(s.rested);
+  need(s.aboard === undefined || s.aboard === true);
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

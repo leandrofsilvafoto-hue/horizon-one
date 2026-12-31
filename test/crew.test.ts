@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, CREW, DAY, RECIPES, type BuildingKind } from '../src/data.ts';
+import { BLD, CREW, DAY, HOUR, RECIPES, type BuildingKind } from '../src/data.ts';
 import { makeGame, pace, stateToSave, type Game } from '../src/game.ts';
 import { startJob } from '../src/jobs.ts';
 import { distance } from '../src/maths.ts';
 import { airFor, crewOf, digFrom, doingOf, giveOrder, loadOf, personNear, shortOf, trouble } from '../src/people.ts';
 import { begin, catchUp, pressAction, tick } from '../src/simulation.ts';
 import { SHIP, isSite, newBuilding, newState, readSave, stock, trayOf, type State } from '../src/state.ts';
+import { STATIONS, offShip } from '../src/aboard.ts';
 import { quarrySpots } from '../src/pillars.ts';
 import { seams } from '../src/underground.ts';
 
@@ -132,7 +133,7 @@ test('no running oxygen plant, no work outside', () => {
 });
 
 test('at night whoever has a bed sleeps', () => {
-  const g = base(['foundry'], { time: DAY * 0.5 - 60 }), p = crewOf(g)[0];
+  const g = base(['foundry'], { time: DAY * 0.5 + 2 * HOUR }), p = crewOf(g)[0];
   giveOrder(g, p, { job: 'work', at: 3 });
   p.rest = 0.5;
   run(g, 45);
@@ -214,4 +215,16 @@ test('they fetch stone and sand from a quarry, each in the right amount', () => 
   giveOrder(g, p, { job: 'carry', from: 20, item: 'sand', to: SHIP });
   run(g, 200);
   assert.ok(g.s.stores.stone >= 9 && g.s.stores.sand >= 5);
+});
+
+test('a night the commander sleeps through rests the crew as well', () => {
+  const g = base([], { time: 0.5 * DAY + 2 * HOUR }), p = crewOf(g)[0], bunk = STATIONS.find(o => o.id === 'bunk')!;
+  p.rest = 0.2;
+  Object.assign(g.s, offShip(g.ship.heading, bunk));
+  tick(g); pressAction(g);
+  assert.ok(g.sleep);
+  for (let i = 0; i < 3600 && g.sleep; i++) tick(g);
+  assert.equal(g.sleep, null);
+  assert.ok(p.rest > 0.9, String(p.rest));
+  assert.ok(p.food > 0.7, 'a night in bed makes nobody starve');
 });

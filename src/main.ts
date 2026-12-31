@@ -8,16 +8,18 @@ import '@fontsource/geist-mono/latin-500.css';
 import './style.css';
 import './hud.css';
 import './console.css';
-import { actorDust, focus, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
+import { actorDust, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { atDoors } from './crew.ts';
 import { openBase, openBuilding } from './base.ts';
 import { resetCables, showCables } from './cables.ts';
 import { openCrew } from './crewpage.ts';
+import { showCabin, viewCabin } from './cabin.ts';
+import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
-import { inside, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
+import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
@@ -48,6 +50,7 @@ import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacin
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
+import { dozing, showSleep } from './sleepscreen.ts';
 import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
@@ -91,6 +94,7 @@ function dress(): void {
   resetActors();
   resetBuildings();
   resetInside();
+  showCabin(0, false, {} as never, false);
   resetCables();
   resetRoads();
 }
@@ -140,6 +144,7 @@ function handle(e: GameEvent): void {
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building);
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
     case 'openCrew': letGo(); return openCrew(game!, e.who);
+    case 'aboard': letGo(); return openShipStation(game!, e.station);
     case 'openRover': letGo(); return openStorage(game!, { at: 'rover' });
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
@@ -175,12 +180,13 @@ const controls: Controls = {
   action: () => { if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : pressAction(g))(); },
   second: act(pressSecond),
   third: act(g => {
+    if (g.sleep || isAboard(g)) return;
     if (g.paving) return nextTool();
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
-  scan: act(g => { if (!g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
-  gear: act(g => { letGo(); openCommander(g); }),
+  scan: act(g => { if (!isAboard(g) && !g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
+  gear: act(g => { if (g.sleep) return; letGo(); openCommander(g); }),
   drawing: () => !!game?.paving,
   draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
   menu: () => {
@@ -192,6 +198,7 @@ const controls: Controls = {
 
 function build(g: Game): void {
   if (g.s.inRover) { closeSheet(); return toast('Leave the rover to build.'); }
+  if (isAboard(g)) { closeSheet(); return toast('Step outside to build.'); }
   letGo();
   openBuild(g, kind => { startPlacing(g, kind); runEvents(); });
 }
@@ -249,17 +256,21 @@ function frame(now: number): void {
     showStakes(g);
     showCables(g, here);
     show(el('crewTab'), g.s.crew > 0);
+    const aboard = isAboard(g) && !g.cutscene;
+    showCabin(g.ship.heading, aboard, g.s.stores, !!g.sleep);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
     aimGameCamera(g, d);
     viewRoom(here, camera.position);
+    landerShip().open(aboard ? viewCabin(g.ship.heading, camera.position, dozing(g)) : 0);
     if (playing) showHud(g, d);
-    showTimers(g, playing && !g.cutscene && !g.paving && !here, d);
+    showTimers(g, playing && !g.cutscene && !g.paving && !here && !aboard, d);
+    showSleep(g);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
   if (g) {
     const playing = !sheetOpen();
     if (g.cutscene?.kind === 'landing') filmSound(g.cutscene.t, !playing);
-    hear(g, d, { here: inside(g), yaw: look.yaw, playing, running: sheetRuns() });
+    hear(g, d, { here: inside(g), aboard: isAboard(g), yaw: look.yaw, playing, running: sheetRuns() });
   }
   settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);

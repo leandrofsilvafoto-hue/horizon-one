@@ -88,8 +88,8 @@ test('air is only refilled by hand, beside the ship or an oxygen plant with powe
   run(g, 5);
   assert.ok(Math.abs(g.s.oxygen - (0.5 - 5 / suitAir(g))) < 1e-3, 'close to the ship is not enough');
   assert.notEqual(refill(g), '');
-  const c = g.ship.circles[0];
-  Object.assign(g.s, { x: c.x + c.r + 1, z: c.z });
+  const c = g.ship.circles[0], out = 1 + (c.r + 1) / Math.hypot(c.x, c.z); // just in front of the nose
+  Object.assign(g.s, { x: c.x * out, z: c.z * out });
   tick(g);
   run(g, 3);
   assert.ok(g.s.oxygen < 0.5, 'standing there does nothing');

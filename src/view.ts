@@ -1,7 +1,8 @@
 // The camera and the renderer.
 import * as T from 'three';
 import { BLD } from './data.ts';
-import { inside, type Game } from './game.ts';
+import { DECK, offShip, toShip } from './aboard.ts';
+import { inside, isAboard, type Game } from './game.ts';
 import { BUILD_REACH, clamp, lerp, smooth, turn, type Point } from './maths.ts';
 import { bending, FALL, fallAt } from './round.ts';
 import { el } from './page.ts';
@@ -70,7 +71,7 @@ export function groundUnder(x: number, y: number): Point | null {
 const centre = new T.Vector3(0, 3, 0);
 const indoors = new T.Vector3();
 let below: Mine | null = null, zoomAbove = START.zoom;
-let dimNow = 0, roomNow: Building | null = null, zoomOut = START.zoom;
+let dimNow = 0, roomNow: Building | 'ship' | null = null, zoomOut = START.zoom;
 let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = START.pitch;
 /** Coming closer also brings the camera down, towards eye level. */
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
@@ -115,7 +116,7 @@ export function aimGameCamera(g: Game, d: number): void {
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   // Indoors it comes close and looks down into the room, and goes back out afterwards.
-  const here = over ? null : inside(g);
+  const here = over ? null : isAboard(g) ? 'ship' : inside(g);
   // Down in a mine it comes close behind the commander and low, and goes back out afterwards.
   const mine = over || watching ? null : mineAt(focus);
   if (mine !== below) {
@@ -126,12 +127,16 @@ export function aimGameCamera(g: Game, d: number): void {
   }
   showTunnels(mine);
   if (here !== roomNow) {
-    if (here && !roomNow) { zoomOut = look.zoom; look.zoom = min(look.zoom, g.s.inRover ? 27 : 20); }
+    if (here && !roomNow) { zoomOut = look.zoom; look.zoom = min(look.zoom, here === 'ship' ? 15 : g.s.inRover ? 27 : 20); }
     if (!here && roomNow) look.zoom = max(look.zoom, zoomOut);
     roomNow = here;
   }
   dimOutside(dimNow = lerp(dimNow, here ? 1 : 0, min(1, d * 4)));
-  if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(over ?? focus);
+  if (here === 'ship') {
+    // Along the middle of the cabin, a little ahead of nobody: beside the commander, or over the bunk.
+    const at = offShip(g.ship.heading, { x: 0, z: clamp(toShip(g.ship.heading, g.s).z, -4.6, 5) });
+    indoors.set(at.x, groundAt(0, 0) + DECK + 0.8, at.z);
+  } else if (here) indoors.set(here.x, groundAt(here.x, here.z) + 1.2, here.z).lerp(focus, 0.45); else indoors.copy(over ?? focus);
   // The camera glides: it zooms, tilts and follows with a little give.
   zoomNow = lerp(zoomNow, look.zoom, min(1, d * 7));
   pitchNow = lerp(pitchNow, here ? max(0.72, look.pitch) : below ? clamp(look.pitch, 0.3, 1.2) : wantedPitch(), min(1, d * (here ? 4 : 9)));

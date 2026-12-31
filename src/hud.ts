@@ -2,7 +2,9 @@
 import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
 import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, buildLeft, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { offShip, shipStation } from './aboard.ts';
+import { sleepProblem } from './sleep.ts';
+import { LANDER, isAboard, bag, buildLeft, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
@@ -105,7 +107,11 @@ function noteworthy(g: Game): Note | null {
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
-  if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Air for your suit` };
+  if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Walk up the ramp to go inside` };
+  if (g.use?.kind === 'aboard') {
+    const o = shipStation(g.ship.heading, s), text = { helm: 'Base, power and time', suit: `Your suit has ${round(s.oxygen * 100)}% air`, hold: `${total(s.stores)} units`, bunk: sleepProblem(g) || 'Sleep until sunrise' };
+    return o && { at: offShip(g.ship.heading, o), up: 4.4, name: o.name, text: text[o.id] };
+  }
   if (g.use?.kind === 'crew') { const who = g.use.who, one = crewOf(g).find(o => o.who === who); return one ? { at: one, up: 2.3, name: `${nameOf(one)}, ${tradeOf(one).trade.toLowerCase()}`, text: doingOf(g, one)?.task.text ?? '', bad: !!trouble(g, one) } : null; }
   if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: vehicleOf(s.rover!).name, text: aboard(s.rover!) };
   if (g.use?.building !== undefined) {
@@ -153,7 +159,7 @@ export function showHud(g: Game, d: number): void {
 
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
-  const room = inside(g), below = mineAt(me(g));
+  const aboard = isAboard(g), room = inside(g) ?? (aboard ? 'ship' : null), below = mineAt(me(g));
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
   const all = atBase(g);
@@ -216,7 +222,7 @@ export function showHud(g: Game, d: number): void {
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
   write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
   const facing = bearing();
-  write(el('bearing').children[0], room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
+  write(el('bearing').children[0], room === 'ship' ? 'The ship' : room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
   const free = !g.cutscene && !g.placing && !g.cabling && !g.paving && !room;
@@ -228,9 +234,9 @@ export function showHud(g: Game, d: number): void {
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
-    label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
-    label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
-    label('third', s.inRover || below ? '' : 'Build');
+    label('action', g.sleep ? 'Wake up' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
+    label('second', g.sleep ? '' : s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
+    label('third', s.inRover || below || aboard ? '' : 'Build');
   }
   el('action').style.setProperty('--share', String(note?.share ?? 1));
   el('action').classList.toggle('off', !!note?.bad);

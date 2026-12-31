@@ -104,6 +104,9 @@
 #actions #action:active { background: radial-gradient(circle closest-side, var(--action) 72%, transparent 73%); }
 #actions #action.off { color: var(--text); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--panel) 85%, transparent) 78%, transparent 79%); }
 
+/* Asleep: only the clock and the way out of bed */
+#hud.sleeping :is(#stores, #radio, #timers, #topLeft, #topRight, #vitals, #marker, #place, #callout, #frame, .hand) { display: none; }
+
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
 #hud.laying :is(#timers, #topLeft, #vitals, #actions, #marker, #place) { display: none; }
 #hud.laying #toast { bottom: calc(126px + var(--bottom)); }

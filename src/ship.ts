@@ -4,7 +4,9 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
+import { RAMP, RAMP_DOWN } from './flight.ts';
 import { BENT, bending } from './round.ts';
+import { kitMaterial } from './surfaces.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { around, as, ball, box, hoop, lit, meshes, model, part, tube, turned, type Finish, type Part, type Spot } from './models.ts';
 import { ARMOUR, armour, lifted, roundBody, sheet, through, wing, type Edge, type Rib } from './surface.ts';
@@ -211,10 +213,7 @@ const foot = (): Part[] => [
   ...[-0.27, 0.27].map(x => as(GEAR, box(0.09, 0.24, 0.26, C.frame, x, -0.08, 0))), as(ARMOUR, turned([[0, 0.05], [0.52, 0.05], [0.52, 0.09], [0.4, 0.15], [0, 0.15]], 8, GREY, 0, -FOOT, 0, 0, PI / 8)), as([0.1, 0.9, 0, 0], turned([[0, 0], [0.5, 0], [0.55, 0.05], [0, 0.05]], 8, C.dark, 0, -FOOT, 0, 0, PI / 8)),
   ...around(4, (a, x, z) => [as(ARMOUR, box(0.3, 0.07, 0.3, WHITE, x * 0.5, 0.1 - FOOT, z * 0.5, 0.18 * z, a, -0.18 * x)), as(GEAR, box(0.32, 0.05, 0.08, C.dark, x * 0.67, 0.03 - FOOT, z * 0.67, 0, a, 0))])];
 
-export const RAMP = { x: 2.16, y: 2.8, z: 2, length: 4.5 }; // where the ramp hinges, from the ship's middle
-const RAMP_DOWN = Math.asin((RAMP.y - 0.06) / RAMP.length);
 const HATCH = 3.3; // where the hatch's front edge is
-export const RAMP_SLOPE = Math.tan(RAMP_DOWN);
 /** Lies along +x from its hinge when level. */
 const ramp = (accent: string): Part[] => [
   as(ARMOUR, box(RAMP.length, 0.1, 1.7, WHITE, RAMP.length / 2, -0.05, 0)), as(GEAR, box(RAMP.length - 0.2, 0.03, 1.2, C.dark, RAMP.length / 2, 0.01, 0)),
@@ -293,12 +292,36 @@ function hullOutline(): T.BufferGeometry {
 }
 const podOutline = () => new T.LatheGeometry([[0, -2.65], [0.76, -2.65], ...[...POD].reverse().map(([z, r]) => [r - 0.03, z]), [0.8, 2.3], [0, 1.5]].map(([r, y]) => new T.Vector2(r, y)), 20).rotateX(PI / 2);
 
+/* ---------- With the roof off ---------- */
+
+/** Split the hull in what lies under the cabin's floor, and the arms on either side. What is above the cabin is left out. */
+function sliced(whole: T.BufferGeometry): { low: T.BufferGeometry; left: T.BufferGeometry; right: T.BufferGeometry } {
+  const at = whole.attributes.position, low: number[] = [], left: number[] = [], right: number[] = [];
+  for (let i = 0; i < at.count; i += 3) {
+    const [x, , z] = [0, 1, 2].map(k => (at.getComponent(i, k) + at.getComponent(i + 1, k) + at.getComponent(i + 2, k)) / 3), top = max(at.getY(i), at.getY(i + 1), at.getY(i + 2));
+    if (top < RAMP.y - 0.02 || z < -7.05) low.push(i);
+    else if (abs(x) > through(STATIONS, clamp(z, -9, 9), 1) + 0.1) (x > 0 ? left : right).push(i);
+  }
+  const cut = (from: number[]) => {
+    const g = new T.BufferGeometry();
+    for (const [name, a] of Object.entries(whole.attributes)) {
+      const n = a.itemSize, out = new Float32Array(from.length * 3 * n);
+      from.forEach((i, k) => { for (let c = 0; c < 3; c++) for (let m = 0; m < n; m++) out[(k * 3 + c) * n + m] = a.getComponent(i + c, m); });
+      g.setAttribute(name, new T.BufferAttribute(out, n));
+    }
+    return g;
+  };
+  return { low: cut(low), left: cut(left), right: cut(right) };
+}
+
 /* ---------- The whole ship ---------- */
 
 export type Ship = {
   group: T.Group;
   /** boosters: 0 blows backwards, 1 blows down. legs and ramp: 0 stowed, 1 out. main and lift: engine power, 0 to 1. */
   pose(p: { boosters: number; legs: number; ramp: number; main: number; lift: number; time: number }): void;
+  /** Take the roof off, to look inside. from: which side the camera is on, 1 is the left. 0 puts it back. */
+  open(from: 0 | 1 | -1): void;
   discard(): void;
 };
 export const LANDED = { boosters: 1, legs: 1, ramp: 0, main: 0, lift: 0, time: 0 };
@@ -313,6 +336,7 @@ export function makeShip(accent: string, number = '01'): Ship {
     to.add(mesh);
     flames.push({ mesh, material, radius, long, lift });
   };
+  const fullHull = (body.children[0] as T.Mesh).geometry;
   shadowOf(body, hullOutline());
   group.add(body);
   for (const s of [1, -1] as const) {
@@ -349,6 +373,8 @@ export function makeShip(accent: string, number = '01'): Ship {
   // The hatch is a piece of the hull's own skin. Its front edge stays put while the rest slides into the hull.
   const hatch = meshes(model([{ ...armour(skin, 3.18, 0.82, past(SHOULDER, 0.07), past(FLANK, -SEAM), WHITE, { slant: SLANT, deep: 0.02 }), at: [0, 0, -HATCH] }]));
   group.add(door, hatch);
+  const letters = group.children.filter(o => o instanceof T.Mesh && o.geometry !== flameShape);
+  let parts: { low: T.Object3D; left: T.Object3D; right: T.Object3D } | null = null, hatchOpen = false;
   const ship: Ship = {
     group,
     pose({ boosters, legs: out, ramp: down, main, lift, time }) {
@@ -367,7 +393,7 @@ export function makeShip(accent: string, number = '01'): Ship {
         l.ankle.quaternion.copy(l.place.quaternion).multiply(l.swing.quaternion).invert(); // the foot stays level all the way
       }
       const open = clamp(down / 0.45, 0, 1), slid = clamp((down - 0.3) / 0.7, 0, 1);
-      hatch.visible = open < 1;
+      hatch.visible = open < 1 && !hatchOpen;
       hatch.position.set(-0.12 * Math.min(1, open * 4), 0, HATCH);
       hatch.scale.z = Math.max(0.01, 1 - open);
       door.visible = slid > 0;
@@ -379,6 +405,18 @@ export function makeShip(accent: string, number = '01'): Ship {
         f.material.uniforms.thrust.value = Math.min(1, power * 1.4);
         f.material.uniforms.time.value = time;
       }
+    },
+    open(from) {
+      if (from && !parts) {
+        const cut = sliced(fullHull), whole = (g: T.BufferGeometry) => { const m = new T.Mesh(g, kitMaterial); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+        parts = { low: whole(cut.low), left: whole(cut.left), right: whole(cut.right) };
+      }
+      hatchOpen = !!from;
+      body.visible = !from;
+      for (const l of letters) l.visible = !from;
+      if (from) hatch.visible = false;
+      if (parts) { parts.low.visible = !!from; parts.left.visible = from === -1; parts.right.visible = from === 1; }
+      pods.forEach((pod, i) => { pod.visible = !from || sign(PODS[i][0]) !== from; });
     },
     discard() {
       group.removeFromParent();

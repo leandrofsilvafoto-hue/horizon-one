@@ -270,6 +270,13 @@ export function runPeople(g: Game, d: number): void {
   g.s.hungry = all.some(p => p.food <= 0);
 }
 
+/** The commander slept, and this much of the crew's night went by in a moment. */
+export function restCrew(g: Game, clock: number): void {
+  if (!crewAsleep(g)) return;
+  const n = beds(g).length;
+  crewOf(g).forEach((p, i) => { if (i < n) p.rest = min(1, p.rest + clock / CREW.sleep); });
+}
+
 /** Control says it once when the crew stop for want of something. */
 function speakUp(g: Game, all: Person[]): void {
   const now = { water: all.some(p => p.water <= 0), food: all.some(p => p.food <= 0), air: all.length > airFor(g) };
