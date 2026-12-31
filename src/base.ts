@@ -1,6 +1,6 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
-import { gunRange, gunRate, inField, isDark, postText } from './defenses.ts';
+import { gunRange, gunRate, inField, isDark, postText, startTrial } from './defenses.ts';
 import { crewAsleep } from './sleep.ts';
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
 import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
@@ -14,7 +14,7 @@ import { topLevel } from './levels.ts';
 import { distance } from './maths.ts';
 import { crags } from './crags.ts';
 import { PILLARS, pillarLeft } from './pillars.ts';
-import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
+import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, isPowered, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
@@ -35,7 +35,7 @@ const hourIn = (g: Game, hours: number) => { const h = (6 + g.s.time / HOUR + ho
 const pair = (...two: [string, string][]) => `<div class="sum">${two.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
 /** Seconds until the batteries on a line are full or empty at the present rate. */
 const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / abs(l.net) * HOUR; };
-const fitted = (g: Game, at: 'workshop' | 'depot') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
+const fitted = (g: Game, at: 'workshop' | 'depot' | 'armory') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
 const stored = (g: Game, ...items: ItemKind[]) => { const all = atBase(g); return facts(...items.map((k): [string, string] => [RES[k].name + ' at the base', String(all[k])])); };
 
 /** How much sun there is through one day, with a line at this moment. */
@@ -69,6 +69,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
   habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew on Veyra', String(g.s.crew)], ['Beds with power', String(beds(g).length)], ...(crewAsleep(g) && g.s.crew ? [['Crew', 'Asleep until 06:00']] as [string, string][] : []), ['Meals for the crew', String(kept(g, 'meals'))], ['Water for the crew', String(kept(g, 'water'))]),
   workshop: g => fitted(g, 'workshop'),
+  armory: g => stored(g, 'ammo', 'powerCell') + fitted(g, 'armory') + facts(['Best target practice', g.s.arms?.best ? `${g.s.arms.best} seconds` : 'None yet']),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Bays in use', `${housed(g)} of ${bays(g)}`]) + all.map(r => { const v = vehicleOf(r); return meter(v.name, `${round(r.charge * 100)}%, ${round(r.charge * rangeOf(g.s.upgrades, r))} m`, r.charge) + (v.air ? meter('Its air tank', round(airOf(r) * 100) + '%', airOf(r)) : ''); }).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
@@ -177,6 +178,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   const atWork = crewOf(g).filter(p => p.order?.job === 'work' && p.order.at === id);
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
   const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
+    + (b.kind === 'turret' && b.built >= 1 ? act('trial', isPowered(g, b), 'Try it on a target') : '')
     + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
     + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' || m === 'spare' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
@@ -191,6 +193,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
     if (what === 'flip') { flip(g, b); return show(now, true); }
+    if (what === 'trial') { const no = startTrial(g, b); if (no) g.events.push({ type: 'toast', text: no + '.' }); return closeSheet(); }
     if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);

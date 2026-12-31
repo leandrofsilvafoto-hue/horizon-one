@@ -134,6 +134,24 @@ const SHAPES: Record<BuildingKind, Maker> = {
       ...[-0.5, 0.5].flatMap(k => [limbShape(0.32, 1.3, k > 0 ? C.hull : C.metal, -2.4 + k * 0.8, 1.2, -3.02), hoop(0.33, 0.03, k > 0 ? C.airGlow : accent, -2.4 + k * 0.8, 1.5, -3.02)]), pipe(0.07, C.metal, [-2, 2.1, -3.02], [-1.6, 2.6, -3.02], [-1.4, 3.3, -2.8], [-1.6, 3.6, -2]),
     ], [...d.decals, decal('@HELIX', 1.5, 0.39, [-2.6, 2.78, 2.885], 0, 0, C.dark), ...[-1, 1].map(s => decal('MEDICAL', 2, 0.44, [s * 4.1, 2.55, 0], 0, s * PI / 2, C.dark))], 0.7), door: d.leaf };
   },
+  armory(accent) {
+    // A bunker: walls that lean inwards, thick ribs of dark armour, a blast door, and the drones asleep in their hatches on the roof.
+    const outer: [number, number][] = [[-4.55, 0.25], [-4.55, 0.85], [-4.15, 2.5], [-3.45, 3.6], [3.45, 3.6], [4.15, 2.5], [4.55, 0.85], [4.55, 0.25]], inner: [number, number][] = [[-3.92, 0.25], [-3.92, 2.6], [-3.4, 3.32], [3.4, 3.32], [3.92, 2.6], [3.92, 0.25]];
+    const d = doorway('armory', accent, 3, '10'), grown = (by: number) => outer.map(([x, y]): [number, number] => [x + Math.sign(x) * by, y + by * (y > 1 ? 0.7 : 0)]);
+    const hatch = (x: number, z: number): Part[] => [tube(0.72, 0.8, 0.16, 8, C.dark, x, 3.66, z, 0, PI / 8), tube(0.52, 0.52, 0.05, 24, C.tyre, x, 3.75, z), lit(hoop(0.56, 0.022, C.airGlow, x, 3.77, z), 1.8), tube(0.3, 0.34, 0.1, 20, C.hull, x, 3.8, z), hoop(0.33, 0.016, accent, x, 3.8, z)];
+    return { ...model([
+      housing(9.4, 0.42, 6.6, 0.08, C.dark, 0, 0.08, 0), prism(shell(outer, inner), 5.4, 0.05, C.hull, 0, 0, 0), prism(outer, 0.28, 0.05, C.hull, 0, 0, -2.84), prism(gate(outer, 0.5, 2.7, 2.86), 0.28, 0.05, C.hull, 0, 0, 2.84), ...d.frame,
+      // Ribs of armour, and a dark skirt along the ground.
+      ...[-2.5, -0.85, 0.85, 2.5].map(z => prism(shell(grown(0.16), outer), 0.46, 0.05, C.frame, 0, 0, z)), ...[-1, 1].flatMap(s => [prism([[-3.1, 0.2], [-3.1, 0.9], [-2.9, 1.12], [2.9, 1.12], [3.1, 0.9], [3.1, 0.2]], 0.16, 0.03, C.band, s * 4.6, 0, 0, 0, PI / 2, 0), ...[-1.67, 0, 1.67].flatMap(z => [box(0.1, 0.2, 0.9, C.dark, s * 4.2, 2.1, z, 0, 0, s * 0.24), lit(box(0.05, 0.07, 0.75, z ? C.window : accent, s * 4.25, 2.1, z, 0, 0, s * 0.24), 2)])]),
+      // The front: a buttress on either side of the blast door, slits of light, and a sight as its sign.
+      ...[0.18, 3.02].map(x => prism([[2.9, 0.2], [3.5, 0.2], [3.42, 1.3], [3.1, 3.35], [2.9, 3.35]], 0.3, 0.04, C.frame, x, 0, 0, 0, -PI / 2, 0)), prism([[-3.9, 0.35], [-3.9, 1.0], [-3.7, 1.25], [-0.5, 1.25], [-0.3, 1.0], [-0.3, 0.35]], 0.2, 0.04, C.band, 0, 0, 3.02), ...[0, 1, 2, 3, 4, 5].map(i => prism([[0, 0], [0.16, 0], [0.34, 0.34], [0.18, 0.34]], 0.03, 0, i % 2 ? C.dark : accent, -3.5 + i * 0.5, 0.62, 3.14)),
+      housing(1.5, 1.5, 0.14, 0.06, C.dark, -2.1, 2.36, 3), lit(hoop(0.5, 0.035, accent, -2.1, 2.36, 3.09, 0), 2.6), ...[0, 1, 2, 3].map(i => lit(box(i % 2 ? 0.34 : 0.05, i % 2 ? 0.05 : 0.34, 0.04, accent, -2.1 + sin(i * PI / 2) * 0.5, 2.36 + cos(i * PI / 2) * 0.5, 3.09), 2.6)), lit(ball(0.05, C.lamp, -2.1, 2.36, 3.09), 3),
+      // Roof: three hatches for the drones, an air unit, and a mast with a camera.
+      housing(5.2, 0.12, 2.1, 0.04, C.band, -0.6, 3.62, 0.9), ...hatch(-2.4, 0.9), ...hatch(-0.6, 0.9), ...hatch(1.2, 0.9), ...cooler(2.5, 3.55, -1.6, 1.2, 1.1), housing(2.6, 0.4, 1.2, 0.08, C.frame, -1.6, 3.74, -1.7), ...louvres(-0.28, 3.74, -1.7, 1, 0.3, 1),
+      // Behind: sealed tubes of powder and gas, well away from the door.
+      ...[-2.4, -1.4, 1.6, 2.6].flatMap((x, i) => [limbShape(0.34, 1.2, i % 3 ? C.metal : C.hull, x, 1.2, -3.24), hoop(0.35, 0.03, i % 3 ? C.band : accent, x, 1.5, -3.24)]), pipe(0.07, C.metal, [-1.4, 2.1, -3.24], [-0.6, 2.7, -3.2], [0.6, 2.7, -3.2], [1.6, 2.1, -3.24]),
+    ], [...d.decals, ...[-1, 1].map(s => decal('ARMORY', 1.8, 0.36, [s * 4.72, 0.68, 0], 0, s * PI / 2, C.paint)), decal('@HELIX', 1.15, 0.3, [-2.1, 1.46, 3], 0, 0, C.dark)], 0.7), door: d.leaf };
+  },
   workshop(accent) {
     // A machine shop under a saw-tooth roof, with north-facing glass in every tooth.
     const lean = (x: number) => { const k = ((x + 3.63) / 2.42) % 1; return 3.86 - k * 0.96; };

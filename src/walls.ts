@@ -274,13 +274,5 @@ export function keepOffWalls(g: Game, p: Point, radius: number, push: (p: Point,
     if (at.far < r) push(p, at, r);
   }
 }
-/** How far along the way from one place to another a shot meets a wall, 0 to 1, or null. Heights are metres above the ground. A fence has holes, so it stops nothing. */
-export function wallHit(g: Game, from: Point, to: Point, fromUp: number, toUp: number): number | null {
-  let first: number | null = null;
-  for (const w of wallsOf(g.s)) {
-    if (w.built < 1 || levelOf(w) < 2 || openness(g, w) > 0.6) continue;
-    const hit = crossing(from, to, w.a, w.b);
-    if (hit && (first === null || hit.t < first) && fromUp + (toUp - fromUp) * hit.t < wallHigh(w)) first = hit.t;
-  }
-  return first;
-}
+/** Does it stop shots now? A fence has holes, so it stops nothing. */
+export const stopsShots = (g: Game, w: Wall): boolean => w.built >= 1 && levelOf(w) > 1 && openness(g, w) < 0.6;

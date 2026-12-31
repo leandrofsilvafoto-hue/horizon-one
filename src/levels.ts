@@ -82,6 +82,7 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'medical': return [pair('Cures radiation sickness in', i => span(GAIN.cure[i]))];
     case 'habitat': return [pair('Beds', i => 4 * (i + 1)), ...batches];
     case 'workshop': return [speed];
+    case 'armory': return [speed, ...batches, ...fits];
     case 'depot': return [pair('Vehicle bays', i => GAIN.bays[i]), speed, ...fits];
     case 'turret': return [pair('Reaches', i => `${GAIN.range[i]} m`), pair('Shots a second', i => GAIN.shots[i]), pair('Power of a shot', i => GAIN.hit[i])];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];

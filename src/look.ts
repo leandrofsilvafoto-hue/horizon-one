@@ -22,7 +22,7 @@ export const LOOK = {
   // HELIX is white and graphite. This orange is only for small touches.
   accent: '#ff5a24',
 
-  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff', copper: '#4fd6a0', lithium: '#ff8fc0', uranium: '#c6f04a', iridium: '#dfe9ff', stone: '#b3a898', sand: '#dbb277', ironBar: '#aab6bf', glass: '#cfe6ee', cable: '#e0a06a', titanBar: '#9fa8d8', circuit: '#7dffc4', powerCell: '#ffd35c', water: '#5aa9ff', organics: '#9be36a', meals: '#ffcf9a' } as Record<ItemKind, string>,
+  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff', copper: '#4fd6a0', lithium: '#ff8fc0', uranium: '#c6f04a', iridium: '#dfe9ff', stone: '#b3a898', sand: '#dbb277', ironBar: '#aab6bf', glass: '#cfe6ee', cable: '#e0a06a', titanBar: '#9fa8d8', circuit: '#7dffc4', powerCell: '#ffd35c', water: '#5aa9ff', organics: '#9be36a', meals: '#ffcf9a', ammo: '#d9b26a' } as Record<ItemKind, string>,
 
   model: {
     hull: '#c2c7ca',
@@ -122,6 +122,9 @@ export const LOOK = {
   cover: { sky: ['#01040a', '#1b4f74'], star: '#cfe6ff', key: '#bfdcff', keyStrength: 5.5, fill: 0.9, gas: 1.15 },
   // The finished picture. contrast: how much darker the darks and brighter the brights get. glow: how much lights bleed into the dark. contact: how dark it gets where things meet. grain also hides banding in the dark sky.
   picture: { exposure: 1.25, contrast: 0.32, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
+
+  // Weapons fire. round: tracers. plasma: [core, edge]. eye: the lamp of a practice drone.
+  shots: { round: '#ffd9a0', flash: '#ffb45e', plasma: ['#eafcff', '#3fb6ff'], eye: '#ff5a24', spark: '#ffc27a' },
 
   commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },

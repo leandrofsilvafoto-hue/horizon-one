@@ -2,14 +2,15 @@
 /** What you dig out of the ground. */
 export type DepositKind = 'iron' | 'silica' | 'ice' | 'titan' | 'copper' | 'lithium' | 'uranium' | 'iridium' | 'stone' | 'sand';
 /** What the base makes from it. */
-export type GoodsKind = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'circuit' | 'powerCell' | 'water' | 'organics' | 'meals';
+export type GoodsKind = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'circuit' | 'powerCell' | 'water' | 'organics' | 'meals' | 'ammo';
 export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger';
-export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'armory' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | WeaponId;
+export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass' | 'ammo';
+export type WeaponId = 'pistol' | 'shotgun' | 'rifle' | 'plasma';
 
 /** Every item. raw: it comes out of the ground. */
 export const RES: Record<ItemKind, { name: string; raw?: true }> = {
@@ -32,6 +33,7 @@ export const RES: Record<ItemKind, { name: string; raw?: true }> = {
   water: { name: 'Water' },
   organics: { name: 'Organics' },
   meals: { name: 'Meals' },
+  ammo: { name: 'Ammunition' },
 };
 export const ITEMS = Object.keys(RES) as ItemKind[];
 /** The ores, which lie in deposits. Stone and sand are dug anywhere, see digging.ts. */
@@ -80,6 +82,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   collector: { name: 'Organic collector', text: 'Stands on a warm vent and skims the living mats for organics. It never runs out.', cost: { ironBar: 24, glass: 20, circuit: 4 }, time: 3 * hour, radius: 4, power: 0, work: 4, height: 6 },
   well: { name: 'Water collector', text: 'Stands on a frozen spring, melts the ice as it forms and keeps the water in its tank. It never runs out.', cost: { ironBar: 16, glass: 8, copper: 8 }, time: 45 * min, radius: 4, power: 0, work: 4, height: 6 },
   medical: { name: 'Medical center', text: 'Treats wounds, washes out radiation, and is the only cure for radiation sickness. That takes three hours in bed, less at a higher level, and you can do nothing else meanwhile.', cost: { ironBar: 28, glass: 18, circuit: 6, water: 10 }, time: 3 * hour, radius: 5, power: -1, work: 6, height: 4.6 },
+  armory: { name: 'Armory', text: 'Weapons are made and kept here, behind thick walls. It also makes ammunition, and flies practice drones to shoot at.', cost: { ironBar: 34, titanBar: 10, glass: 6, circuit: 6 }, time: 3 * hour, radius: 5, power: -1, work: 5, height: 4.4 },
   quarry: { name: 'Quarry', text: 'Stands beside a rock pillar and cuts it down day and night, then digs on into the ground. Keeps the stone and sand, and takes what your excavator brings.', cost: { ironBar: 40, titanBar: 8, circuit: 6, powerCell: 2 }, time: 4 * hour, radius: 5, power: 0, work: 10, height: 8 },
   turret: { name: 'Turret', text: 'Watches all around and fires at anything hostile in range, over any wall. Runs on electricity alone. With one of your crew at it, it sees further and fires faster.', cost: { ironBar: 20, copper: 10, circuit: 4, powerCell: 2 }, time: hour, radius: 1.8, power: -1, work: 6, height: 5.4 },
   searchlight: { name: 'Searchlight', text: 'A strong beam on a tower that sweeps the ground after dark, and follows whatever does not belong there. By day it uses no power.', cost: { ironBar: 14, glass: 6, circuit: 2 }, time: 30 * min, radius: 1.5, power: 0, work: 2, height: 7.6 },
@@ -106,6 +109,7 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   collector: [{ cost: { ironBar: 16, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 12, glass: 24, circuit: 10, iridium: 6 }, time: 6 * hour }],
   well: [{ cost: { ironBar: 12, glass: 12, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 8, glass: 16, circuit: 8, iridium: 4 }, time: 5 * hour }],
   medical: [{ cost: { ironBar: 20, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 14, glass: 20, circuit: 10, iridium: 8 }, time: 6 * hour }],
+  armory: [{ cost: { ironBar: 24, titanBar: 6, circuit: 6, powerCell: 2 }, time: 2.5 * hour }, { cost: { titanBar: 18, circuit: 12, powerCell: 6, iridium: 8 }, time: 7 * hour }],
   quarry: [{ cost: { ironBar: 24, stone: 60, circuit: 8, powerCell: 6 }, time: 2.5 * hour }, { cost: { titanBar: 20, stone: 120, circuit: 12, iridium: 8 }, time: 7 * hour }],
   turret: [{ cost: { ironBar: 16, circuit: 6, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 14, circuit: 10, powerCell: 6, iridium: 6 }, time: 5 * hour }],
   command: [{ cost: { ironBar: 40, glass: 20, circuit: 12, powerCell: 4 }, time: 3 * hour }, { cost: { titanBar: 32, circuit: 24, powerCell: 12, iridium: 16 }, time: 10 * hour }],
@@ -146,12 +150,13 @@ export const RECIPES: Record<RecipeId, Recipe> = {
   powerCell: { at: 'workshop', name: 'Power cell', text: 'Lithium in an iron case, for batteries and vehicles.', takes: { lithium: 4, ironBar: 2 }, gives: { powerCell: 1 }, time: 12 * min },
   organics: { at: 'hydro', name: 'Organics', text: 'Beans, greens and algae. Slow to grow.', takes: { water: 10 }, gives: { organics: 16 }, time: 45 * min },
   meals: { at: 'habitat', name: 'Meals', text: 'Two rounds for a crew of four.', takes: { organics: 6, water: 2 }, gives: { meals: 8 }, time: 10 * min },
+  ammo: { at: 'armory', name: 'Ammunition', text: 'One box fills one magazine of a pistol, shotgun or rifle. Keep a few in your backpack to reload.', takes: { ironBar: 2, copper: 4 }, gives: { ammo: 6 }, time: 8 * min },
   signal: { at: 'comms', name: 'Call the crew', text: 'Warm up the transmitter and reach the Long Patience. The power has to last until it is done.', takes: {}, gives: {}, time: 10 * min, once: true },
   spare: { at: 'depot', name: 'Another heavy rover', text: 'One more, with the same equipment as the first. Each needs a bay in a depot.', takes: { ironBar: 50, glass: 16, circuit: 6, powerCell: 6 }, gives: {}, time: 6 * hour, once: true },
 };
 
-/** Things you make once and keep. time: seconds to make. level: what the depot must be at. */
-export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId; level?: 2 | 3 }> = {
+/** Things you make once and keep. time: seconds to make. level: what the building must be at. */
+export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot' | 'armory'; name: string; text: string; cost: Cost; time: number; needs?: UpgradeId; level?: 2 | 3 }> = {
   drill: { at: 'workshop', name: 'Pulse cutter', text: 'Mines twice as fast by hand, and cuts lithium.', cost: { ironBar: 10, copper: 10 }, time: 20 * min },
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 40 units instead of 20.', cost: { ironBar: 12 }, time: 15 * min },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 10, glass: 6 }, time: 20 * min },
@@ -164,7 +169,27 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
   rack: { at: 'depot', name: 'Cargo rack', text: 'The heavy rover carries 140 units.', cost: { ironBar: 12, titanBar: 8 }, time: 2 * hour, needs: 'rover', level: 2 },
   cell: { at: 'depot', name: 'Long-range cell', text: 'The heavy rover drives 3600 m, once around the planet and half again.', cost: { titanBar: 6, powerCell: 8 }, time: 2 * hour, needs: 'rover', level: 3 },
+  pistol: { at: 'armory', name: 'HX-2 pistol', text: 'Light, quick to draw and steady. Sits on your thigh, so you always have it with you.', cost: { ironBar: 8, circuit: 1 }, time: 30 * min },
+  shotgun: { at: 'armory', name: 'HX-12 shotgun', text: 'Eight pellets at once. Terrible up close, and of little use beyond twenty metres.', cost: { ironBar: 16, titanBar: 2, circuit: 1 }, time: hour },
+  rifle: { at: 'armory', name: 'HX-7 automatic rifle', text: 'Ten rounds a second and a long reach. Hold the button and it keeps firing.', cost: { ironBar: 14, titanBar: 8, circuit: 4 }, time: 2 * hour, level: 2 },
+  plasma: { at: 'armory', name: 'HX-90 plasma cannon', text: 'Throws a slow ball of plasma that bursts and hits everything around it. Runs on power cells, five shots from each.', cost: { titanBar: 16, circuit: 12, powerCell: 6, iridium: 6 }, time: 5 * hour, level: 3 },
 };
+
+/**
+ * How each weapon shoots. All guesses, made to be changed after playing.
+ * hit: damage of one pellet. every: seconds between shots. holds: shots in a full magazine, which takes one unit of `takes`. reload: seconds.
+ * range: metres. spread: how far a shot can stray, in radians. flies: metres a second for a shot that can be seen coming. blast: metres around it that are hit too. kick: 0 to 1.
+ */
+export type Weapon = { slot: 'primary' | 'sidearm'; hit: number; pellets: number; every: number; holds: number; takes: 'ammo' | 'powerCell'; reload: number; range: number; spread: number; flies?: number; blast?: number; kick: number };
+export const WEAPONS: Record<WeaponId, Weapon> = {
+  pistol: { slot: 'sidearm', hit: 20, pellets: 1, every: 0.3, holds: 12, takes: 'ammo', reload: 1.4, range: 45, spread: 0.018, kick: 0.45 },
+  shotgun: { slot: 'primary', hit: 12, pellets: 8, every: 0.9, holds: 6, takes: 'ammo', reload: 2.6, range: 26, spread: 0.07, kick: 1 },
+  rifle: { slot: 'primary', hit: 13, pellets: 1, every: 0.1, holds: 30, takes: 'ammo', reload: 2, range: 70, spread: 0.028, kick: 0.25 },
+  plasma: { slot: 'primary', hit: 120, pellets: 1, every: 1.3, holds: 5, takes: 'powerCell', reload: 3, range: 90, spread: 0, flies: 36, blast: 4.5, kick: 1 },
+};
+export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+/** Target practice at the armory. */
+export const PRACTICE = { drones: 6, seconds: 90, health: 40, near: 13, far: 24, leave: 90 };
 
 /** What the commander wears and carries. Each slot starts with something basic, and some have a better one to make. */
 export type SlotId = 'tool' | 'pack' | 'air' | 'suit' | 'primary' | 'sidearm';
@@ -174,8 +199,8 @@ export const SLOTS: Record<SlotId, Slot> = {
   pack: { label: 'Backpack', name: 'Field pack', text: 'Carry 20 units before you have to put them away.', upgrade: 'pack' },
   air: { label: 'Life support', name: 'Single air tank', text: 'Lasts about eight minutes. Fill it at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it.', upgrade: 'tank' },
   suit: { label: 'Suit', name: 'Field suit', text: 'Good against cold, dust and sunlight. It does little against uranium, so keep your distance.', upgrade: 'shield' },
-  primary: { label: 'Primary weapon', name: 'No weapon yet', text: 'The suit has a mount for a rifle. Nothing on Veyra needs one so far.', weapon: true },
-  sidearm: { label: 'Sidearm', name: 'No sidearm yet', text: 'The holster is empty. Nothing on Veyra needs one so far.', weapon: true },
+  primary: { label: 'Primary weapon', name: 'No weapon yet', text: 'The mount on your back is empty. A shotgun, a rifle or a plasma cannon goes here, made at an armory.', weapon: true },
+  sidearm: { label: 'Sidearm', name: 'No sidearm yet', text: 'The holster on your thigh is empty. An armory can make you a pistol.', weapon: true },
 };
 
 /**
@@ -199,7 +224,7 @@ export const HOUR = 60;
 export const DAY = 24 * HOUR; // seconds in one Veyra day: half of it light, half dark
 
 /** Who gets power first when there is not enough for everyone: air, then shelter, food and the rest. The ones that only make or store it are left out. */
-export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'turret', 'habitat', 'command', 'hydro', 'searchlight', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'well', 'collector', 'rig', 'quarry'];
+export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'turret', 'habitat', 'command', 'hydro', 'searchlight', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'armory', 'depot', 'well', 'collector', 'rig', 'quarry'];
 
 export const TUNE = {
   walkSpeed: 7,

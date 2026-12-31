@@ -1,5 +1,5 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
-import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, PACE, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
+import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, PACE, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock, type WeaponId } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
@@ -10,6 +10,7 @@ import { isRested, type Sleep } from './sleep.ts';
 import type { Dig } from './digging.ts';
 import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
+import { newArms, type ArmsNow, type Mark } from './weapons.ts';
 import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
 import { isPowered, type Grid } from './power.ts';
@@ -17,10 +18,8 @@ import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
 import { SHIP, levelOf, newBody, type Building, type RoverState, type State } from './state.ts';
 
-/** Something to shoot at: a practice drone for now. up: metres above the ground. r: how wide it is. */
-export type Mark = Point & { id: number; up: number; r: number; health: number; kind: string };
 /** A turret or searchlight at work. yaw: which way it points on Veyra. pitch: up or down. mark: what it follows. */
-export type Gun = { yaw: number; pitch: number; mark: number | null; cool: number; shots: number; since: number };
+export type Gun = { yaw: number; pitch: number; mark: number | null; look: number; cool: number; shots: number; since: number };
 export type Deposit = DepositSpot & { amount: number };
 
 /** Things that just happened, for sound, sparks and messages. The simulation never touches the screen. */
@@ -39,8 +38,11 @@ export type GameEvent =
   | { type: 'round'; dx: number; dz: number } // over the line where the map joins up: everything near the camera moves along by this much
   | { type: 'soundAt'; name: 'gate' | 'turret'; x: number; z: number }
   | { type: 'fire'; gun: number; barrel: number; to: Point & { up: number } }
+  | { type: 'shot'; weapon: WeaponId; ends: { x: number; z: number; up: number; hit: boolean }[] } // up: height as the ground counts it. hit: something stopped it
+  | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
+  | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'empty';
 
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
@@ -74,7 +76,6 @@ export type Game = {
   manned: Set<number>; // the ones with somebody at them
   lit: Set<number>; // base lights that are on
   litTimer: number;
-  marks: Mark[]; // things to shoot at
   found: Set<number>; // deposits the map knows, by id
   sightTimer: number;
   rigTimers: Map<number, number>; // seconds each rig has been at its next unit
@@ -90,6 +91,8 @@ export type Game = {
   portFlight: { up: boolean; t: number } | null; // the crew ship on its way up or down
   canPark: boolean; // at the wheel, inside a garage
   mining: boolean;
+  arms: ArmsNow; // the commander's weapons, see weapons.ts
+  marks: Mark[]; // everything there is to shoot at
   exposed: number; // radiation taken in each second
   harm: Harm | null; // what is taking health away right now
   choking: boolean; hot: boolean; // to say it once
@@ -119,8 +122,8 @@ export function makeGame(s: State): Game {
   return {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
-    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0, marks: [],
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, refilling: false, canPark: false, portFlight: null, mining: false, exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
   };
 }

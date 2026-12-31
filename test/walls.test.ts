@@ -11,7 +11,9 @@ import { routeTo } from '../src/route.ts';
 import { roadProblem } from '../src/roads.ts';
 import { aimWall, begin, catchUp, pressAction, pressSecond, startPlacing, startWalls, tick, undoWall, wallFrom } from '../src/simulation.ts';
 import { OUTER, SHIP, newBuilding, newState, readSave, stock, type Building, type State, type Wall } from '../src/state.ts';
-import { WALLS, crossing, isMarked, joined, layWall, makeGate, openness, planWall, raise, takeWall, wallCost, wallHit, wallLength, wallsOf } from '../src/walls.ts';
+import { SHOULDER, clearWay, type Mark } from '../src/weapons.ts';
+import { groundAt } from '../src/planet.ts';
+import { WALLS, crossing, isMarked, joined, layWall, makeGate, openness, planWall, raise, takeWall, wallCost, wallLength, wallsOf } from '../src/walls.ts';
 
 function base(kinds: BuildingKind[] = [], more: Partial<State> = {}): Game {
   const all: BuildingKind[] = ['habitat', 'oxygen', ...kinds, 'reactor'];
@@ -103,11 +105,11 @@ test('a wall stops the commander, and its gate opens and closes by itself', () =
 });
 
 test('shots stop at stone, not at a fence, and not when they go over it', () => {
-  const g = base(), w = wall(g, p(-20, -40), p(20, -40));
-  assert.equal(wallHit(g, p(0, -30), p(0, -50), 1.5, 1.5), null);
+  const g = base(), w = wall(g, p(-20, -40), p(20, -40)), shot = (up: number) => clearWay(g, { x: 0, z: -30, up: groundAt(0, -30) + up }, { dx: 0, dz: -1, du: 0 }, 20);
+  assert.equal(shot(SHOULDER), 20);
   w.level = 2;
-  assert.equal(wallHit(g, p(0, -30), p(0, -50), 1.5, 1.5), 0.5);
-  assert.equal(wallHit(g, p(0, -30), p(0, -50), 6, 6), null);
+  assert.ok(Math.abs(shot(SHOULDER) - 9.7) < 0.3, String(shot(SHOULDER)));
+  assert.equal(shot(6), 20);
 });
 
 test('the way around leads through the gate, or straight on when nothing is in between', () => {
@@ -192,20 +194,22 @@ test('a base light needs no cable: only a building with power close by, and the 
 test('a turret with power turns to what is in range and fires, a wall may hide it, and a guard makes it better', () => {
   const g = base(['turret']), b = g.s.buildings[2];
   assert.ok(isPowered(g, b));
-  const mark = { id: 1, x: b.x + 5, z: b.z + 40, up: 3, r: 0.5, health: 40, kind: 'drone' };
+  const mark: Mark = { whole: 40, id: 1, x: b.x + 5, z: b.z + 40, up: 3, r: 0.5, health: 40, kind: 'target' };
   g.marks.push(mark);
   let hits = 0;
-  for (let i = 0; i < 600 && mark.health > 0; i++) runPosts(g, 1 / 60, (m, n) => { hits++; m.health -= n; });
+  for (let i = 0; i < 600 && mark.health > 0; i++) { const was = mark.health; runPosts(g, 1 / 60); if (mark.health < was) hits++; }
   assert.ok(mark.health <= 0 && hits > 3);
   assert.ok(g.events.some(e => e.type === 'fire' && e.gun === b.id));
   const w = wall(g, p(b.x - 20, b.z + 39), p(b.x + 20, b.z + 39), { level: 3 });
   Object.assign(mark, { health: 40, up: 0.5 });
-  runPosts(g, 1 / 60, () => {});
+  g.marks.push(mark);
+  for (let i = 0; i < 30; i++) runPosts(g, 1 / 60);
   assert.equal(g.guns.get(b.id)!.mark, null, 'right behind a wall');
   g.s.walls = g.s.walls!.filter(o => o !== w);
   b.off = true;
   tick(g);
-  runPosts(g, 1 / 60, () => assert.fail('no power'));
+  for (let i = 0; i < 60; i++) runPosts(g, 1 / 60);
+  assert.equal(mark.health, 40, 'no power');
   delete b.off;
   g.marks.length = 0;
   g.s.time = night;
