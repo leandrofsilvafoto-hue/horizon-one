@@ -11,6 +11,7 @@ import { ADDED, aerial, cooler } from './improved.ts';
 import { collectorParts } from './collector.ts';
 import { rigParts } from './rig.ts';
 import { quarryParts } from './quarry.ts';
+import { lampParts, searchlightParts, turretParts } from './posts.ts';
 import { PLANS, planOf } from './plans.ts';
 
 const { sin, cos, PI } = Math;
@@ -267,6 +268,9 @@ const SHAPES: Record<BuildingKind, Maker> = {
       housing(1.3, 0.85, 0.45, 0.05, C.band, -1.7, 0.78, 2.1), box(1.15, 0.62, 0.06, C.dark, -1.7, 1.42, 1.98, -0.3), lit(box(1.02, 0.5, 0.02, C.airGlow, -1.7, 1.425, 2.02, -0.3), 0.9), ...[-1, 1].map(s => housing(0.7, 1.1, 0.6, 0.05, s > 0 ? C.hull : C.frame, -2.9, 0.9, s * 0.5 - 0.7)), pipe(0.07, C.tyre, [-2.5, 0.5, -0.9], [-1.8, 0.45, -1.2], [-1, 0.8, -1.4]), pipe(0.07, C.tyre, [1.5, 0.5, 0.4], [1.1, 0.42, 0], [0.8, 0.8, 0]));
     return model(p, [decal('@HELIX', 1.5, 0.4, [2.75, 1.9, 2.012], 0, 0, C.dark), decal('09', 0.8, 0.4, [2.75, 1.35, 2.012], 0, 0, C.dark)], 0.8);
   },
+  turret: (accent, level) => model(turretParts(accent, level), [], 0.6),
+  searchlight: accent => model(searchlightParts(accent), [], 0.6),
+  lamp: accent => model(lampParts(accent), [], 0.3),
   spaceport(accent) {
     const { deck, floor } = PLANS.spaceport!, { x: X, z: Z } = deck!, R = 10.6, p: Part[] = [], flat = (x: number, z: number): Spot => [X + x, floor, Z + z];
     const eight = (r: number, h: number, y: number, colour: string) => { const g = turned([[0, y], [r, y], [r, y + h - 0.08], [r - 0.08, y + h], [0, y + h]], 8, colour); g.shape.rotateY(PI / 8).translate(X, 0, Z); return { ...g, round: undefined }; };

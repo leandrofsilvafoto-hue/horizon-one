@@ -5,6 +5,7 @@ import { SHIP, levelOf, type Building, type Cable, type State } from './state.ts
 import { chargerFor, rovers, sunShare, type Game } from './game.ts';
 import { isMachine, rigBusy } from './underground.ts';
 import { cellOf } from './vehicles.ts';
+import { inField, postWorks } from './defenses.ts';
 
 /**
  * Everything joined by cables, directly or through each other. made and used in kW, stored and size in kWh.
@@ -123,7 +124,7 @@ export function powerList(g: Game, id: number, sun: number): { name: string; cou
   if (grid.charging) add('Vehicles charging', -grid.charging, 0);
   return [...list.values()].sort((a, b) => Math.sign(b.amount) - Math.sign(a.amount) || Math.abs(b.amount) - Math.abs(a.amount));
 }
-const wantsWork = (g: Game) => (b: Building) => b.jobs.some(j => j.paid) || rigBusy(g, b) || g.s.body?.bed === b.id;
+const wantsWork = (g: Game) => (b: Building) => postWorks(g, b) || b.jobs.some(j => j.paid) || rigBusy(g, b) || g.s.body?.bed === b.id;
 /** Kilowatts a building draws at this moment. */
 export const usesNow = (g: Game, b: Building): number => { const got = gridOf(g, b.id).served.get(b.id) ?? 0; return got ? uses(b, got === 2 && wantsWork(g)(b)) : 0; };
 
@@ -162,6 +163,7 @@ export function flip(g: Game, b: Building): void {
 export function whyOff(g: Game, b: Building): string {
   if (b.built < 1) return 'Still being built';
   if (b.off) return 'Switched off';
+  if (b.kind === 'lamp') return inField(g, b) ? '' : `No building with power within ${TUNE.lampReach} m`;
   const grid = gridOf(g, b.id), linked = cablesOf(g.s, b.id).length > 0;
   if (!hasSwitch(b.kind)) return linked || b.kind === 'reactor' ? '' : 'No cable connected';
   const got = grid.served.get(b.id) ?? 0;

@@ -11,11 +11,16 @@ import type { Dig } from './digging.ts';
 import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
 import type { Doing } from './people.ts';
+import type { Stretch } from './walls.ts';
 import { isPowered, type Grid } from './power.ts';
 import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
 import { SHIP, levelOf, newBody, type Building, type RoverState, type State } from './state.ts';
 
+/** Something to shoot at: a practice drone for now. up: metres above the ground. r: how wide it is. */
+export type Mark = Point & { id: number; up: number; r: number; health: number; kind: string };
+/** A turret or searchlight at work. yaw: which way it points on Veyra. pitch: up or down. mark: what it follows. */
+export type Gun = { yaw: number; pitch: number; mark: number | null; cool: number; shots: number; since: number };
 export type Deposit = DepositSpot & { amount: number };
 
 /** Things that just happened, for sound, sparks and messages. The simulation never touches the screen. */
@@ -28,9 +33,12 @@ export type GameEvent =
   | { type: 'openCrew'; who: number }
   | { type: 'openShip' } | { type: 'aboard'; station: ShipStation } | { type: 'openRover' }
   | { type: 'readLog' }
+  | { type: 'openWall'; wall: number }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
   | { type: 'round'; dx: number; dz: number } // over the line where the map joins up: everything near the camera moves along by this much
+  | { type: 'soundAt'; name: 'gate' | 'turret'; x: number; z: number }
+  | { type: 'fire'; gun: number; barrel: number; to: Point & { up: number } }
   | { type: 'save' };
 export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm';
 
@@ -38,12 +46,15 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
-export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined };
+export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined } | { kind: 'wall'; wall: number; building?: undefined; station?: undefined };
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
 /** Laying roads. from: where the next piece starts, once chosen. near: where it would start. piece: how it would lie. laid: ids since the start, for undo. */
 export type Paving = { from: Joint | null; near: Joint | null; piece: Road | null; problem: string; laid: number[] };
+
+/** Drawing walls. from: where the next stretch starts. pieces: how it would be cut up. laid: the ids of each stretch since the start, for undo. */
+export type Walling = { from: Point | null; pieces: Stretch[]; problem: string; laid: { from: Point; ids: number[] }[] };
 
 export type Input = { x: number; z: number; mine: boolean }; // x and z: which way to go, in world directions, length 0 to 1
 
@@ -57,6 +68,13 @@ export type Game = {
   placing: Placing | null;
   cabling: Cabling | null;
   paving: Paving | null;
+  walling: Walling | null;
+  gates: Map<number, number>; // how far each gate is open, by id
+  guns: Map<number, Gun>; // turrets and searchlights, by building
+  manned: Set<number>; // the ones with somebody at them
+  lit: Set<number>; // base lights that are on
+  litTimer: number;
+  marks: Mark[]; // things to shoot at
   found: Set<number>; // deposits the map knows, by id
   sightTimer: number;
   rigTimers: Map<number, number>; // seconds each rig has been at its next unit
@@ -101,7 +119,7 @@ export function makeGame(s: State): Game {
   return {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
-    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
+    input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0, marks: [],
     target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, refilling: false, canPark: false, portFlight: null, mining: false, exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
   };
@@ -141,7 +159,7 @@ export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEM
 export const pay = (from: Stock, cost: Cost) => { for (const k of ITEMS) from[k] -= cost[k] ?? 0; };
 
 /** How fast work goes in a building: 1, or more with crew at it. */
-export const pace = (g: Game, b: Building): number => 1 + (g.help.get(b.id) ?? 0);
+export const pace = (g: Game, b: { id: number }): number => 1 + (g.help.get(b.id) ?? 0);
 /** Seconds until a building stands. */
 export const buildLeft = (g: Game, b: Building): number => (1 - b.built) * BLD[b.kind].time / pace(g, b);
 

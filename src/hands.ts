@@ -8,6 +8,7 @@ import { buildingById } from './power.ts';
 import { SHIP, isSite, siteNeeds, stock, trayOf, type Building } from './state.ts';
 import { binSize, isMachine, seamOf } from './underground.ts';
 import { vehicleOf } from './vehicles.ts';
+import { WALLS, wallById, wallMiddle, wallName, wallNeeds, wallWants, wanting } from './walls.ts';
 
 /** One place that holds things. size: how many units fit, or null for no limit. room: how many more of one item it takes. */
 export type Spot = { name: string; size: number | null; things: () => Readonly<Stock>; room: (k: ItemKind) => number; add: (k: ItemKind, n: number) => void };
@@ -37,9 +38,10 @@ export const usedAt = (kind: BuildingKind, k: ItemKind): boolean => makes.some(m
 export const hasTray = (kind: BuildingKind): boolean => ITEMS.some(k => usedAt(kind, k));
 
 /** Which place: the ship, the parked rover, or a building with maybe one of its chests. */
-export type PlaceId = { at: 'ship' } | { at: 'rover' } | { at: 'building'; id: number; station?: string };
+export type PlaceId = { at: 'wall'; id: number } | { at: 'ship' } | { at: 'rover' } | { at: 'building'; id: number; station?: string };
 export function spotOf(g: Game, p: PlaceId): Spot | null {
   if (p.at === 'ship') return pile('Ship’s hold', g.s.stores, null);
+  if (p.at === 'wall') return wallSpot(g, p.id);
   if (p.at === 'rover') return g.s.rover && pile(vehicleOf(g.s.rover).name, g.s.rover.cargo, roverSize(g));
   const b = buildingById(g.s, p.id);
   if (!b) return null;
@@ -54,6 +56,13 @@ export function spotOf(g: Game, p: PlaceId): Spot | null {
   return hasTray(b.kind) || b.tray ? pile(BLD[b.kind].name, trayOf(b), TUNE.traySize, k => usedAt(b.kind, k)) : null;
 }
 
+/** One piece of wall that waits for materials. What it has no use for any more goes on to the next ones close by. */
+function wallSpot(g: Game, id: number): Spot | null {
+  const w = wallById(g.s, id), wants = w && wallWants(w);
+  if (!w || !wants) return null;
+  const row = [w, ...wanting(g.s, wallMiddle(w), WALLS.spill).filter(o => o !== w)];
+  return { name: wallName(w), size: total(stock(wants)), things: () => w.fed!, room: k => row.reduce((n, o) => n + wallNeeds(o, k), 0), add: (k, n) => { if (n < 0) { w.fed![k] += n; return; } for (const o of row) { const some = Math.min(n, wallNeeds(o, k)); if (o.fed) o.fed[k] += some; n -= some; } } };
+}
 /** Move up to so many of each item. Returns how many units went across. */
 export function moveThings(g: Game, from: Spot, to: Spot, picks: Cost): number {
   let moved = 0;

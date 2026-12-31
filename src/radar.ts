@@ -150,6 +150,12 @@ export function drawRadar(g: Game): void {
     const at = near(p, o);
     c.beginPath(); c.arc((at.x - p.x) * scale, (at.z - p.z) * scale, 9 * small, 0, 7); c.stroke();
   }
+  for (const w of s.walls ?? []) {
+    const a = near(p, w.a), b = near(p, w.b);
+    c.strokeStyle = w.gate ? LOOK.accent : R.building; c.lineWidth = w.built < 1 ? 2 : 2 + 1.5 * (w.level ?? 1); c.globalAlpha = w.built < 1 ? 0.55 : 1;
+    c.beginPath(); c.moveTo((a.x - p.x) * scale, (a.z - p.z) * scale); c.lineTo((b.x - p.x) * scale, (b.z - p.z) * scale); c.stroke();
+  }
+  c.globalAlpha = 1;
   c.strokeStyle = R.ring; c.lineWidth = 2;
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
   for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);

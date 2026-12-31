@@ -4,6 +4,7 @@ import { BLD, BUILDINGS, type BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
 import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
+import { stillPost } from './guard.ts';
 import { fit, makeVehicle } from './rover.ts';
 import { VEHICLES, type VehicleKind } from './vehicles.ts';
 import { renderer } from './view.ts';
@@ -24,7 +25,7 @@ export function drawThumbs(): void {
   for (const kind of [...BUILDINGS, ...Object.keys(VEHICLES) as VehicleKind[]]) {
     let group: T.Group;
     const drives = kind in VEHICLES;
-    if (drives) { const r = makeVehicle(kind as VehicleKind); fit(r, false, false); group = r.group; } else group = kind === 'quarry' ? stillQuarry(accent, 1) : meshes(buildingModel[kind as BuildingKind](accent));
+    if (drives) { const r = makeVehicle(kind as VehicleKind); fit(r, false, false); group = r.group; } else group = kind === 'quarry' ? stillQuarry(accent, 1) : kind === 'turret' || kind === 'searchlight' || kind === 'lamp' ? stillPost(kind, accent, 1) : meshes(buildingModel[kind as BuildingKind](accent));
     const tall = drives ? 0 : BLD[kind as BuildingKind].height, size = kind === 'light' ? 1.9 : drives ? 3.6 : Math.max(BLD[kind as BuildingKind].radius, tall * 0.5);
     scene.add(group);
     camera.position.set(size * 2.6, size * 2, size * 3.4);

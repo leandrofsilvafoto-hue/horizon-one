@@ -1,5 +1,5 @@
 // The Crew tab: who they are, how they are doing, what there is for them to live on, and their orders.
-import { CREW, ITEMS, MINERALS, RES, type ItemKind } from './data.ts';
+import { CREW, ITEMS, isPost, MINERALS, RES, type ItemKind } from './data.ts';
 import { me, type Game } from './game.ts';
 import { distance } from './maths.ts';
 import { clock } from './hud.ts';
@@ -7,13 +7,14 @@ import { airFor, beds, canFetch, canHelp, crewCanDig, crewOf, digFrom, doingOf, 
 import { buildingById } from './power.ts';
 import { act, deck, facts, item, meter, openSheet } from './sheets.ts';
 import { setStage } from './stage.ts';
-import { SHIP, type Order } from './state.ts';
+import { OUTER, SHIP, isSite, type Order } from './state.ts';
+import { underWay, wallsOf } from './walls.ts';
 
 const { round, min } = Math;
 /** The order being put together, before it is given. */
 type Draft = { job: 'none' | Order['job']; item?: ItemKind; from?: number; to?: number; at?: number };
 let draft: Draft = { job: 'none' }, seen = 0;
-const JOBS = { none: 'No orders', mine: 'Dig', carry: 'Carry', work: 'Work' } as const;
+const JOBS = { none: 'No orders', mine: 'Dig', carry: 'Carry', work: 'Work', guard: 'Guard' } as const;
 
 /** Rows to choose from. */
 const pick = (id: string, all: { value: string | number; name: string; note?: string }[], now: string | number | undefined, none: string) =>
@@ -23,7 +24,7 @@ const pick = (id: string, all: { value: string | number; name: string; note?: st
 function finished(g: Game): Order | null | string {
   const { job, item, from, to, at } = draft;
   if (job === 'none') return null;
-  if (job === 'work') return at === undefined ? 'Choose where' : { job, at };
+  if (job === 'work' || job === 'guard') return at === undefined ? 'Choose where' : { job, at };
   if (job === 'mine') return !item ? 'Choose a mineral' : to === undefined ? 'Choose where it goes' : { job, item: item as (typeof MINERALS)[number], to };
   return from === undefined ? 'Choose where from' : to === undefined ? 'Choose where to' : { job, from, to, ...(item ? { item } : {}) };
 }
@@ -37,7 +38,7 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
   if (fresh) draft = start ? { ...start } : p.order ? { ...p.order } : { job: 'none' };
   if (!again) setStage('commander');
   const show = () => openCrew(g, p.who, undefined, true), air = airFor(g), sleep = beds(g).length, n = all.length, m = doingOf(g, p), no = trouble(g, p);
-  const place = (id: number) => ({ value: id, name: placeName(g, id), note: `${round(distance(buildingById(g.s, id) ?? { x: 0, z: 0 }, me(g)))} m from you` }), built = g.s.buildings;
+  const place = (id: number) => id === OUTER ? { value: id, name: 'The walls', note: `${wallsOf(g.s).length} pieces` } : ({ value: id, name: placeName(g, id), note: `${round(distance(buildingById(g.s, id) ?? { x: 0, z: 0 }, me(g)))} m from you` }), built = g.s.buildings;
   const left = all.map(o => item(String(o.who), '', `${nameOf(o)}, ${tradeOf(o).trade.toLowerCase()}`, trouble(g, o) || doingOf(g, o)?.task.text || '', o === p, false)).join('')
     + '<h4>What they live on</h4>'
     + supply('Meals', kept(g, 'meals'), lasts(g, 'meals')) + supply('Water', kept(g, 'water'), lasts(g, 'water'))
@@ -45,17 +46,19 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
     + (air < n ? '<p class="stop">An oxygen plant with power makes air for four.</p>' : '') + (sleep < n ? '<p class="stop">Without a bed they get tired and work at half speed.</p>' : '')
     + (kept(g, 'meals') < n || kept(g, 'water') < n ? '<p class="stop">Carry meals and water to the living quarters, or tell somebody to.</p>' : '');
 
-  const minerals = MINERALS.filter(k => crewCanDig(g, k)), takers = (test: (id: number) => boolean) => [SHIP, ...built.map(b => b.id)].filter(test).map(place);
+  const minerals = MINERALS.filter(k => crewCanDig(g, k)), takers = (test: (id: number) => boolean) => [SHIP, ...(g.s.walls ? [OUTER] : []), ...built.map(b => b.id)].filter(test).map(place);
   const things = draft.from === undefined || draft.to === undefined ? [] : ITEMS.filter(k => takes(g, draft.to!, k) && offers(g, draft.from!, k));
   const form = draft.job === 'mine'
     ? '<h4>What</h4>' + pick('item', minerals.map(k => { const far = digFrom(g, k, draft.to ?? SHIP); return { value: k, name: RES[k].name, note: far === null ? 'None in reach' : `${round(far)} m away` }; }), draft.item, '')
       + (draft.item ? '<h4>Where it goes</h4>' + pick('to', takers(id => takes(g, id, draft.item!)), draft.to, '') : '')
     : draft.job === 'carry'
-      ? '<h4>From</h4>' + pick('from', takers(id => id === SHIP || canFetch(buildingById(g.s, id)!)), draft.from, '')
+      ? '<h4>From</h4>' + pick('from', takers(id => id === SHIP || id !== OUTER && canFetch(buildingById(g.s, id)!)), draft.from, '')
         + (draft.from !== undefined ? '<h4>To</h4>' + pick('to', takers(id => id !== draft.from && ITEMS.some(k => takes(g, id, k) && offers(g, draft.from!, k))), draft.to, 'Nowhere has a use for what is there.') : '')
         + (things.length > 1 ? '<h4>What</h4>' + pick('item', [{ value: '', name: 'Whatever it can use' }, ...things.map(k => ({ value: k, name: RES[k].name }))], draft.item ?? '', '') : '')
-      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', built.filter(canHelp).map(b => ({ ...place(b.id), ...(b.built < 1 ? { note: 'Being built' } : b.improving !== undefined ? { note: 'Being improved' } : {}) })), draft.at, 'There is nothing to help with yet.')
+      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', [...(wallsOf(g.s).some(w => underWay(w) || w.fed) ? [place(OUTER)] : []), ...built.filter(canHelp).map(b => ({ ...place(b.id), ...(b.built < 1 ? { note: 'Being built' } : b.improving !== undefined ? { note: 'Being improved' } : {}) }))], draft.at, 'There is nothing to help with yet.')
         + '<p class="hint">Building, making and digging go half again as fast with somebody at it, and more with the right trade.</p>'
+        : draft.job === 'guard' ? '<h4>Where</h4>' + pick('at', [...built.filter(b => isPost(b.kind) && b.kind !== 'lamp' && !isSite(b)).map(b => place(b.id)), ...(g.s.walls ? [place(OUTER)] : [])], draft.at, 'Build a turret, a searchlight or a fence first.')
+        + `<p class="hint">A turret with somebody at it sees further and fires faster. Guards stand watch at night and sleep from ${CREW.offDuty[0]}:00 to ${CREW.offDuty[1]}:00.</p>`
         : '<p class="hint">They look around the base and wait.</p>';
   const next = finished(g), same = typeof next !== 'string' && orderText(g, next) === orderText(g, p.order);
   const right = `<h3>${nameOf(p)}</h3><p>${tradeOf(p).trade}. ${tradeOf(p).text}</p>` + (no ? `<p class="stop">${no}</p>` : m?.task.bad ? `<p class="stop">${m.task.text}</p>` : '')

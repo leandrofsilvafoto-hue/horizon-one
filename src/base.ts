@@ -1,5 +1,6 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
+import { gunRange, gunRate, inField, isDark, postText } from './defenses.ts';
 import { crewAsleep } from './sleep.ts';
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
 import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
@@ -84,6 +85,9 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
     return meter(mine.length > 1 ? `Quarry ${i + 1}, stone yard` : 'Stone yard', `${inBin(b)}/${binSize(b)}`, binShare(b)) + facts(['Stone and sand', `${b.tray?.stone ?? 0} and ${b.tray?.sand ?? 0}`], ['Cuts', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`], ['Working on', left ? `The pillar, ${left} units left` : 'The pit below it']);
   }).join('') + '<p class="hint">Take out what you need, send somebody from your crew to fetch it, or bring stone and sand here. Park the excavator beside it to unload straight from its cargo.</p>',
   command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
+  turret: (g, mine) => mine.map((b, i) => facts([mine.length > 1 ? `Turret ${i + 1}` : 'Now', postText(g, b)], ['Reaches', `${round(gunRange(g, b))} m`], ['Shots', `${short(gunRate(g, b))} a second`])).join('') + '<p class="hint">Under Crew, tell somebody to hold it. It then sees further and fires faster.</p>',
+  searchlight: (g, mine) => mine.map((b, i) => facts([mine.length > 1 ? `Searchlight ${i + 1}` : 'Now', postText(g, b)], ['Reaches', `${round(gunRange(g, b))} m`])).join(''),
+  lamp: (g, mine) => { const no = mine.filter(b => !inField(g, b)).length; return facts(['Working', `${mine.length - no} of ${mine.length}`], ['Now', isDark(g.s) ? 'On' : 'They come on after dark']) + (no ? `<p class="stop">${no === 1 ? 'One stands' : `${no} stand`} too far from a building with power. They must be within ${TUNE.lampReach} m.</p>` : ''); },
   medical: (g, mine) => {
     const o = bodyOf(g), quickest = Math.min(...mine.map(b => GAIN.cure[levelOf(b) - 1]));
     return meter('Your health', `${round(o.health * 100)}%`, o.health) + meter('Your radiation', `${round(o.dose * 100)}%`, o.dose) + facts(['Condition', o.sick ? 'Radiation sickness' : o.dose >= BODY.high ? 'Too much radiation' : o.health < 0.98 ? 'Hurt' : 'In good health'], ['Radiation sickness takes', span(quickest)])

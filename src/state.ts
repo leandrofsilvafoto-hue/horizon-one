@@ -23,6 +23,10 @@ export const trayOf = (b: Building): Stock => b.tray ??= stock();
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
+/** The fences and walls around the base, as a place to send the crew. */
+export const OUTER = -1;
+/** One straight piece of fence, wall or gate. level: 1, missing, is a fence, 2 a stone wall, 3 an armoured wall. fed: materials brought for it, or towards its next level. improving: seconds until that is reached. */
+export type Wall = { id: number; a: { x: number; z: number }; b: { x: number; z: number }; built: number; level?: 2 | 3; gate?: true; fed?: Stock; improving?: number };
 export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'light', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'orders', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 /** The commander. health and dose, which is radiation: 0 to 1. over: seconds of harmful radiation so far. treat: seconds left in bed, of whole, in the building bed. */
@@ -30,8 +34,8 @@ export type Body = { health: number; dose: number; over: number; sick?: boolean;
 export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
 /** kind: missing for the heavy rover, see vehicles.ts. air: share left in its own tank, missing: full. */
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number };
-/** What somebody was told to do. Places are building ids, or SHIP. item in carry: only this, or anything the place can use. Guarding and sheltering will be more of these. */
-export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number };
+/** What somebody was told to do. Places are building ids, SHIP, or OUTER for the walls. item in carry: only this, or anything the place can use. guard: hold a turret or searchlight, or walk along the walls. */
+export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number } | { job: 'guard'; at: number };
 /** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. */
 export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null };
 export type State = {
@@ -49,6 +53,7 @@ export type State = {
   cables: Cable[];
   buildings: Building[];
   roads: Road[];
+  walls?: Wall[]; // missing until the first one is marked out
   upgrades: Partial<Record<UpgradeId, true>>;
   rover: RoverState | null; // the one driven last
   others?: RoverState[]; // parked elsewhere
@@ -208,6 +213,15 @@ function check(s: State): void {
   }
   need(Array.isArray(s.roads) && s.roads.length <= 5000 && (s.others ?? []).length <= 50);
   for (const r of s.roads) { need(Number.isInteger(r.id) && r.id < s.nextId); number(r.a.x, r.a.z, r.b.x, r.b.z, r.c.x, r.c.z); }
+  if (s.walls) {
+    need(Array.isArray(s.walls) && s.walls.length <= 5000);
+    for (const w of s.walls) {
+      number(w.a.x, w.a.z, w.b.x, w.b.z, w.built);
+      need(Number.isInteger(w.id) && w.id > SHIP && w.id < s.nextId && w.built >= 0 && w.built <= 1 && [1, 2, 3].includes(w.level ?? 1) && (w.gate === undefined || w.gate === true) && Math.hypot(w.a.x - w.b.x, w.a.z - w.b.z) < 60);
+      if (w.fed) items(w.fed);
+      if (w.improving !== undefined) number(w.improving);
+    }
+  }
   for (const r of s.others ?? []) { number(r.x, r.z, r.heading, r.charge); items(r.cargo); }
   const ids = new Set([SHIP, ...s.buildings.map(b => b.id)]);
   need(ids.size === s.buildings.length + 1);
@@ -230,7 +244,7 @@ function check(s: State): void {
       need(Number.isInteger(p.who) && p.who >= 0 && Object.entries(p.load).every(([k, n]) => (ITEMS as string[]).includes(k) && n >= 0));
       const o = p.order;
       if (!o) { need(o === null); continue; }
-      if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work'); number(o.at); }
+      if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work' || o.job === 'guard'); number(o.at); }
     }
   }
   if (s.rested !== undefined) number(s.rested);

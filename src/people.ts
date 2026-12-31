@@ -1,6 +1,6 @@
 // The crew: where each of them is, what they were told to do, and what they need to keep going. No drawing here, see crew.ts.
 // Steps can be a sixtieth of a second in play or fifteen seconds while the game was closed, so nothing here counts on short ones.
-import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, type BuildingKind, type DepositKind, type ItemKind } from './data.ts';
+import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, isPost, type BuildingKind, type DepositKind, type ItemKind } from './data.ts';
 import { cragsLeft } from './crags.ts';
 import { hasOre, radiusOf, rovers, type Deposit, type Game } from './game.ts';
 import { spotOf, usedAt, type Spot } from './hands.ts';
@@ -9,8 +9,10 @@ import { angleBetween, clamp, distance, near, turn, type Point } from './maths.t
 import { isBelow } from './mines.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { buildingById, isPowered } from './power.ts';
-import { crewAsleep } from './sleep.ts';
-import { SHIP, isSite, levelOf, siteNeeds, type Building, type Order, type Person } from './state.ts';
+import { crewAsleep, hourOf } from './sleep.ts';
+import { OUTER, SHIP, isSite, levelOf, siteNeeds, stock, type Building, type Order, type Person, type Wall } from './state.ts';
+import { WALLS, isSolid, nearestWall, onWall, openness, underWay, wallMiddle, wallNeeds, wallsOf, wanting } from './walls.ts';
+import { routeTo } from './route.ts';
 import { RADIO, currentStep } from './story.ts';
 import { emptyBin, isMachine, seamOf } from './underground.ts';
 import { fieldAt, lava } from './vents.ts';
@@ -21,6 +23,7 @@ const { sin, cos, min, max, hypot, atan2, random, PI } = Math;
 export type Doing = {
   task: Task; timer: number; heading: number; there: boolean;
   dig: Deposit | null; stroll: { at: Point; face: Point; left: number } | null;
+  way: Point[]; wayTimer: number; wayTo: string; beat: number; near: Wall[];
   stuck: number; ghost: number; walls: { x: number; z: number; r: number }[]; wallTimer: number;
 };
 /** at: where to stand. face: what to look at. inside: behind the door of this building. seconds: how long until done() is called, or none for things that just go on. */
@@ -33,6 +36,7 @@ export const loadOf = (p: Person): number => ITEMS.reduce((n, k) => n + (p.load[
 export const doingOf = (g: Game, p: Person): Doing | null => g.crew.get(p.who) ?? null;
 export const placeName = (g: Game, id: number): string => {
   const b = buildingById(g.s, id);
+  if (id === OUTER) return 'Walls';
   if (!b) return 'Ship';
   const same = g.s.buildings.filter(o => o.kind === b.kind);
   return BLD[b.kind].name + (isMachine(b.kind) && b.kind !== 'quarry' ? `, ${RES[seamOf(b)!.kind].name.toLowerCase()}` : '') + (same.length > 1 ? ` ${same.indexOf(b) + 1}` : '');
@@ -71,6 +75,7 @@ export const outputs = (b: Building): ItemKind[] => b.built < 1 ? [] : ITEMS.fil
 /** Can this item be put away here at all, now or later? */
 export function takes(g: Game, id: number, k: ItemKind): boolean {
   if (id === SHIP) return true;
+  if (id === OUTER) return wallsOf(g.s).some(w => wallNeeds(w, k) > 0);
   const b = buildingById(g.s, id);
   return !!b && (isSite(b) ? siteNeeds(b, k) > 0 : b.built >= 1 && !isMachine(b.kind) && usedAt(b.kind, k));
 }
@@ -85,6 +90,7 @@ export function orderText(g: Game, o: Order | null): string {
   if (!o) return 'No orders';
   if (o.job === 'mine') return `Digs ${low(RES[o.item].name)} for ${the(g, o.to)}`;
   if (o.job === 'carry') return `Carries ${o.item ? low(RES[o.item].name) : 'things'} from ${the(g, o.from)} to ${the(g, o.to)}`;
+  if (o.job === 'guard') return o.at === OUTER ? 'Walks along the walls' : `Holds ${the(g, o.at)}`;
   return `Works at ${the(g, o.at)}`;
 }
 
@@ -95,23 +101,35 @@ const workKind = (b: Building) => b.built < 1 || b.improving !== undefined ? 'bu
 
 /* ---------- Places ---------- */
 
-const spot = (g: Game, id: number): Spot | null => spotOf(g, id === SHIP ? { at: 'ship' } : { at: 'building', id });
+/** All the walls that wait for materials, as one place. What is put there goes to the nearest one that needs it. */
+function wallSpot(g: Game, p: Point): Spot {
+  const all = wanting(g.s, p), sum = (of: (w: Wall, k: ItemKind) => number) => stock(Object.fromEntries(ITEMS.map(k => [k, all.reduce((n, w) => n + of(w, k), 0)])));
+  return { name: 'Walls', size: null, things: () => sum((w, k) => w.fed![k]), room: k => all.reduce((n, w) => n + wallNeeds(w, k), 0), add: (k, n) => { for (const w of all) { const some = min(n, wallNeeds(w, k)); w.fed![k] += some; n -= some; } } };
+}
+const spot = (g: Game, id: number, p: Point = { x: 0, z: 0 }): Spot | null => id === OUTER ? wallSpot(g, p) : spotOf(g, id === SHIP ? { at: 'ship' } : { at: 'building', id });
 /** Where person number i stands at a place, clear of the others. */
-function standAt(g: Game, id: number, i: number): Pick<Task, 'at' | 'face'> {
+function standAt(g: Game, id: number, i: number, p: Point = { x: 0, z: 0 }): Pick<Task, 'at' | 'face'> {
   const b = buildingById(g.s, id), aside = (i % 4 - 1.5) * 1.1;
+  if (id === OUTER) return wallSide(wanting(g.s, p)[0] ?? nearestWall(g.s, p, Infinity, underWay) ?? wallsOf(g.s)[0], p, aside);
   if (b) return { at: fromPlan(b, { x: (planOf(b)?.door?.x ?? 0) + aside, z: radiusOf(b) + 1 }), face: b };
   const a = g.ship.heading + 1.9 + (i % 4) * 0.22;
   let r = 5;
   while (r < 30 && g.ship.circles.some(c => hypot(sin(a) * r - c.x, cos(a) * r - c.z) < c.r + 1)) r += 0.5;
   return { at: { x: sin(a) * r, z: cos(a) * r }, face: { x: 0, z: 0 } };
 }
+/** Beside a wall, on the side of the ship. */
+function wallSide(w: Wall | undefined, p: Point, aside: number): Pick<Task, 'at' | 'face'> {
+  if (!w) return { at: p, face: p };
+  const m = wallMiddle(w), long = distance(w.a, w.b), ux = (w.b.x - w.a.x) / long, uz = (w.b.z - w.a.z) / long, side = m.x * uz - m.z * ux > 0 ? -1 : 1, on = { x: m.x + ux * aside, z: m.z + uz * aside };
+  return { at: { x: on.x + uz * side * 1.5, z: on.z - ux * side * 1.5 }, face: on };
+}
 const hasDoor = (b: Building | null): Building | undefined => b && b.built >= 1 && (b.kind === 'habitat' || planOf(b)?.room) ? b : undefined;
 /** At a place, and inside of it if it has a door. */
-const go = (g: Game, id: number, i: number) => ({ ...standAt(g, id, i), inside: hasDoor(buildingById(g.s, id)) });
+const go = (g: Game, id: number, i: number, p?: Point) => ({ ...standAt(g, id, i, p), inside: hasDoor(buildingById(g.s, id)) });
 
 /** Put away what they carry, as far as there is room. */
 function unload(g: Game, p: Person, id: number): void {
-  const to = spot(g, id);
+  const to = spot(g, id, p);
   for (const k of ITEMS) {
     const n = min(p.load[k] ?? 0, to?.room(k) ?? 0);
     if (n <= 0 || !takes(g, id, k)) continue;
@@ -127,7 +145,7 @@ function unload(g: Game, p: Person, id: number): void {
 /** Decided anew every step, from nothing but the state of things, so an order can change at any moment. */
 function decide(g: Game, p: Person, i: number, m: Doing): Task {
   const bed = beds(g)[i], wait = (key: string, id: number, text: string, bad = true): Task => ({ key, ...go(g, id, i), inside: undefined, text, bad });
-  if (bed && crewAsleep(g)) return { key: 'sleep', ...go(g, bed.id, i), text: 'Asleep', still: d => { p.rest = min(1, p.rest + d / CREW.sleep); } };
+  if (bed && restsNow(g, p)) return { key: 'sleep', ...go(g, bed.id, i), text: 'Asleep', still: d => { p.rest = min(1, p.rest + d / CREW.sleep); } };
   const food = larder(g, 'meals')[0], water = larder(g, 'water')[0], from = p.water < CREW.ask && water ? water : p.food < CREW.ask && food ? food : null;
   if (from) return {
     key: 'eat', ...go(g, from.id, i), text: from === food ? 'Eating' : 'Drinking', seconds: CREW.eat,
@@ -141,8 +159,9 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   if (no) return bed ? { key: 'home', ...go(g, bed.id, i), text: no, bad: true } : wait('home', SHIP, no);
   const o = p.order;
   if (!o) return stroll(g, m);
-  if (o.job === 'work') return work(g, p, i, buildingById(g.s, o.at)!);
-  const load = loadOf(p), name = the(g, o.to), keep = (k: ItemKind) => takes(g, o.to, k) && (!o.item || k === o.item), put = (id: number): Task => ({ key: 'put' + id, ...go(g, id, i), text: `Bringing ${ITEMS.filter(k => p.load[k]).map(k => low(RES[k].name)).join(', ')} to ${the(g, id)}`, seconds: CREW.handle, done: () => unload(g, p, id) });
+  if (o.job === 'work') return o.at === OUTER ? workWalls(g, p, i) : work(g, p, i, buildingById(g.s, o.at)!);
+  if (o.job === 'guard') return guard(g, p, m, o.at);
+  const load = loadOf(p), name = the(g, o.to), keep = (k: ItemKind) => takes(g, o.to, k) && (!o.item || k === o.item), put = (id: number): Task => ({ key: 'put' + id, ...go(g, id, i, p), text: `Bringing ${ITEMS.filter(k => p.load[k]).map(k => low(RES[k].name)).join(', ')} to ${the(g, id)}`, seconds: CREW.handle, done: () => unload(g, p, id) });
   if (ITEMS.some(k => p.load[k] && !keep(k))) return put(SHIP); // left over from something else
   const to = spot(g, o.to)!, full = ITEMS.some(k => p.load[k]) && ITEMS.every(k => !p.load[k] || to.room(k) < 1);
   if (full) return wait('full', o.to, `${name[0].toUpperCase() + name.slice(1)} has no room for more`);
@@ -159,7 +178,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   if (load) return put(o.to);
   const picks = toFetch(g, o), many = picks.reduce((n, [, c]) => n + c, 0), source = the(g, o.from);
   if (!many) return wait('wait', o.from, toFetch(g, o, true).length ? `There is enough at ${name} for now` : `Nothing to fetch from ${source} yet`, false);
-  if (many < CREW.least && o.from !== SHIP && !isSite(buildingById(g.s, o.to) ?? { built: 1 } as Building)) return wait('wait', o.from, `Waiting for more at ${source}`, false);
+  if (many < CREW.least && o.from !== SHIP && o.to !== OUTER && !isSite(buildingById(g.s, o.to) ?? { built: 1 } as Building)) return wait('wait', o.from, `Waiting for more at ${source}`, false);
   return {
     key: 'get' + o.from, ...go(g, o.from, i), text: `Fetching ${picks.map(([k]) => low(RES[k].name)).join(', ')} from ${source}`, seconds: CREW.handle,
     done: () => {
@@ -171,6 +190,23 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
       }
     },
   };
+}
+
+/** Guards stand watch at night, so they sleep by day. */
+const restsNow = (g: Game, p: Person): boolean => p.order?.job === 'guard' ? hourOf(g.s) >= CREW.offDuty[0] && hourOf(g.s) < CREW.offDuty[1] : crewAsleep(g);
+/** Hold a post, or walk from wall to wall along the inside. */
+function guard(g: Game, p: Person, m: Doing, at: number): Task {
+  if (at === OUTER) {
+    const all = wallsOf(g.s).map(w => ({ w, a: atan2(wallMiddle(w).x, wallMiddle(w).z) })).sort((a, b) => a.a - b.a || a.w.id - b.w.id), w = all[(m.beat + p.who * Math.ceil(all.length / 4)) % all.length].w, place = wallSide(w, p, 0);
+    return { key: 'beat' + w.id, ...place, face: { x: place.face.x * 2 - place.at.x, z: place.face.z * 2 - place.at.z }, text: 'Walking along the walls', seconds: 5, done: () => { m.beat++; } };
+  }
+  const b = buildingById(g.s, at)!, far = hypot(b.x, b.z) || 1, r = radiusOf(b) + 0.9, ux = b.x / far, uz = b.z / far; // on the side of the ship, looking out past it
+  return { key: 'guard' + at, at: { x: b.x - ux * r, z: b.z - uz * r }, face: { x: b.x + ux * 9, z: b.z + uz * 9 }, text: b.built < 1 ? `Waiting until ${the(g, at)} is finished` : `Holding ${the(g, at)}`, still: () => { if (b.built >= 1) g.manned.add(at); } };
+}
+function workWalls(g: Game, p: Person, i: number): Task {
+  const w = nearestWall(g.s, p, Infinity, underWay), aside = (i % 4 - 1.5) * 1.6;
+  if (!w) return { key: 'walls', ...go(g, OUTER, i, p), text: 'Waiting for materials at the walls', bad: true };
+  return { key: 'wall' + w.id, ...wallSide(w, p, aside), tool: true, text: 'Building the walls', still: () => { g.help.set(w.id, (g.help.get(w.id) ?? 0) + CREW.help * skill(p, 'build')); } };
 }
 
 /** What one trip would bring: [item, how many]. From a building only what it has no use for itself, unless you asked for just that. anyway: also when there is plenty. */
@@ -205,7 +241,7 @@ function work(g: Game, p: Person, i: number, b: Building): Task {
 /** Nothing to do: look in on one building after another. */
 function stroll(g: Game, m: Doing): Task {
   if (!m.stroll || m.stroll.left <= 0) {
-    const all = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad' && b.kind !== 'spaceport' && !isMachine(b.kind) && distance(b, { x: 0, z: 0 }) < 120), b = all[Math.floor(random() * all.length)], a = random() * 2 * PI, r = b ? radiusOf(b) + 1 : 0;
+    const all = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad' && b.kind !== 'spaceport' && !isMachine(b.kind) && !isPost(b.kind) && distance(b, { x: 0, z: 0 }) < 120), b = all[Math.floor(random() * all.length)], a = random() * 2 * PI, r = b ? radiusOf(b) + 1 : 0;
     m.stroll = b ? { at: { x: b.x + sin(a) * r, z: b.z + cos(a) * r }, face: b, left: 4 + random() * 10 } : { ...standAt(g, SHIP, Math.floor(random() * 4)), left: 8 };
   }
   const s = m.stroll;
@@ -229,19 +265,23 @@ export function meetCrew(g: Game): void {
 function tidy(g: Game, p: Person): void {
   const o = p.order;
   if (!o) return;
-  const gone = (id: number) => id !== SHIP && !buildingById(g.s, id), end = (text: string) => { p.order = null; g.events.push({ type: 'toast', text: `${nameOf(p)}: ${text}`, time: 5 }, { type: 'save' }); };
+  const gone = (id: number) => id === OUTER ? !g.s.walls : id !== SHIP && !buildingById(g.s, id), end = (text: string) => { p.order = null; g.events.push({ type: 'toast', text: `${nameOf(p)}: ${text}`, time: 5 }, { type: 'save' }); };
+  if (o.job === 'guard') { if (gone(o.at)) p.order = null; return; }
+  if (o.job === 'work' && o.at === OUTER) { if (!wallsOf(g.s).some(w => underWay(w) || w.fed)) end('the walls are finished. What next?'); return; }
   if (o.job === 'work') { const b = buildingById(g.s, o.at); if (!b) p.order = null; else if (!canHelp(b)) end(`the ${low(BLD[b.kind].name)} is finished. What next?`); return; }
   if (gone(o.to) || (o.job === 'carry' && gone(o.from))) { p.order = null; return; }
+  if (o.to === OUTER && (o.item ? !takes(g, OUTER, o.item) : !wanting(g.s, p).length)) return end('everything is at the walls. What next?');
   const b = buildingById(g.s, o.to);
   if (!b) return;
   if (b.built < 1 ? !isSite(b) || (o.item && !siteNeeds(b, o.item)) : o.item && !usedAt(b.kind, o.item)) end(`everything is at the ${low(BLD[b.kind].name)}. What next?`);
 }
 
-const fresh = (p: Person): Doing => ({ task: { key: '', at: p, face: p, text: '' }, timer: 0, heading: 0, there: false, dig: null, stroll: null, stuck: 0, ghost: 0, walls: [], wallTimer: 0 });
+const fresh = (p: Person): Doing => ({ task: { key: '', at: p, face: p, text: '' }, timer: 0, heading: 0, there: false, dig: null, stroll: null, way: [], wayTimer: 0, wayTo: '', beat: 0, near: [], stuck: 0, ghost: 0, walls: [], wallTimer: 0 });
 
 /** Everybody goes on for one step. */
 export function runPeople(g: Game, d: number): void {
   g.help.clear();
+  g.manned.clear();
   const all = crewOf(g);
   all.forEach((p, i) => {
     let m = g.crew.get(p.who);
@@ -274,7 +314,7 @@ export function runPeople(g: Game, d: number): void {
 export function restCrew(g: Game, clock: number): void {
   if (!crewAsleep(g)) return;
   const n = beds(g).length;
-  crewOf(g).forEach((p, i) => { if (i < n) p.rest = min(1, p.rest + clock / CREW.sleep); });
+  crewOf(g).forEach((p, i) => { if (i < n && p.order?.job !== 'guard') p.rest = min(1, p.rest + clock / CREW.sleep); });
 }
 
 /** Control says it once when the crew stop for want of something. */
@@ -292,15 +332,23 @@ export function shortOf(g: Game): string {
 
 /** Move towards where the work is. Returns the time that is left over. */
 function walk(g: Game, p: Person, m: Doing, t: Task, d: number): number {
-  const v = p.order || t.key !== 'stroll' ? CREW.run : CREW.stroll, to = near(p, t.at), far = distance(p, to);
+  const v = p.order || t.key !== 'stroll' ? CREW.run : CREW.stroll, to = near(p, t.at), far = distance(p, to), s = g.s;
+  let goal = to, step = far;
   if (d > 0.2) { // too long a step to walk round things: straight there, a little slower to make up for it
     const step = min(far, v * 0.85 * d);
     p.x += (to.x - p.x) / far * step; p.z += (to.z - p.z) / far * step;
     if (step >= far) { p.x = t.at.x; p.z = t.at.z; }
     return d - step / (v * 0.85);
   }
-  if ((m.wallTimer -= d) <= 0) { m.wallTimer = 0.4; m.walls = wallsNear(g, p); }
-  let x = (to.x - p.x) / far, z = (to.z - p.z) / far;
+  if ((m.wallTimer -= d) <= 0) { m.wallTimer = 0.4; m.walls = wallsNear(g, p); m.near = wallsOf(s).filter(w => isSolid(w) && onWall(w, p).far < 5); }
+  // Around the walls and through the gates, one corner after another.
+  if (s.walls) {
+    const key = `${t.key} ${t.at.x.toFixed()} ${t.at.z.toFixed()}`;
+    if ((m.wayTimer -= d) <= 0 || key !== m.wayTo) { m.wayTimer = 1.5; m.wayTo = key; m.way = routeTo(s, p, to) ?? [to]; }
+    while (m.way.length > 1 && distance(p, m.way[0]) < 0.9) m.way.shift();
+    if (m.way.length > 1) { goal = m.way[0]; step = distance(p, goal) || 0.01; }
+  }
+  let x = (goal.x - p.x) / step, z = (goal.z - p.z) / step;
   const walls = m.ghost > 0 ? [] : [...m.walls, { x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }];
   m.ghost -= d;
   for (const w of walls) {
@@ -315,8 +363,9 @@ function walk(g: Game, p: Person, m: Doing, t: Task, d: number): number {
   p.x += sin(m.heading) * speed * d;
   p.z += cos(m.heading) * speed * d;
   for (const w of walls) { const far = hypot(p.x - w.x, p.z - w.z) || 0.01; if (far < w.r) { p.x = w.x + (p.x - w.x) / far * w.r; p.z = w.z + (p.z - w.z) / far * w.r; } }
+  if (m.ghost <= 0) for (const w of m.near) { const at = onWall(w, p), r = WALLS.thick[levelOf(w) - 1] / 2 + 0.35; if (at.far < r && at.far > 1e-4 && openness(g, w) < 0.5) { p.x = at.x + (p.x - at.x) / at.far * r; p.z = at.z + (p.z - at.z) / at.far * r; } }
   // Caught behind something: after a while they simply get through.
-  m.stuck = distance(p, to) > far - v * d * 0.2 ? m.stuck + d : max(0, m.stuck - d * 0.5);
+  m.stuck = distance(p, goal) > step - v * d * 0.2 ? m.stuck + d : max(0, m.stuck - d * 0.5);
   if (m.stuck > 5) { m.stuck = 0; m.ghost = 4; if (t.key === 'stroll') m.stroll = null; }
   return 0;
 }

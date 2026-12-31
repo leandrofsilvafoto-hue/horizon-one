@@ -52,10 +52,11 @@ for (let i = 0; i < 60; i++) place('cliff', out(380), 1.25);
 export const emptied = { ids: new Set<number>(), times: 0 };
 /** Formations give way to whatever is built, except the pillar a quarry works on. The answer is remembered until something new is built or a pillar is used up. */
 let key = '', standing = crags;
-export function cragsLeft(buildings: (Point & { seam?: number })[], roads: { a: Point; b: Point; c: Point }[]): Crag[] {
+const SMALL = new Set(['turret', 'searchlight', 'lamp']);
+export function cragsLeft(buildings: (Point & { seam?: number; kind?: string })[], roads: { a: Point; b: Point; c: Point }[]): Crag[] {
   const now = buildings.length + ':' + roads.length + ':' + (buildings.at(-1)?.x ?? 0) + ':' + (roads.at(-1)?.c.x ?? 0) + ':' + (buildings[0]?.x ?? 0) + ':' + emptied.times;
   if (now === key) return standing;
   key = now;
   const near = (c: Crag, p: Point, gap: number) => hypot(p.x - c.x, p.z - c.z) < c.reach + gap;
-  return standing = crags.filter(c => !emptied.ids.has(c.id) && !buildings.some(b => b.seam !== 5000 + c.id && near(c, b, 9)) && !roads.some(r => near(c, r.a, 5) || near(c, r.b, 5) || near(c, r.c, 5)));
+  return standing = crags.filter(c => !emptied.ids.has(c.id) && !buildings.some(b => b.seam !== 5000 + c.id && near(c, b, SMALL.has(b.kind!) ? 1 : 9)) && !roads.some(r => near(c, r.a, 5) || near(c, r.b, 5) || near(c, r.c, 5)));
 }

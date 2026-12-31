@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, isPost, type BuildingKind } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
@@ -16,12 +16,14 @@ import { crewOf, meetCrew, personNear, restCrew, runPeople, shortOf } from './pe
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
 import { inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
-import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
-import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
+import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, hasSwitch, isPowered, placeOf, runPower } from './power.ts';
+import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State, type Wall } from './state.ts';
 import {
   LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
   airRover, drills, me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
+import { postWorks, runPosts } from './defenses.ts';
+import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
 import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { dig, digAhead, inPit } from './digging.ts';
@@ -58,6 +60,8 @@ export function tick(g: Game): void {
   goRound(g);
   park(g, TICK);
   movePort(g, TICK);
+  moveGates(g, TICK);
+  runPosts(g, TICK, (m, amount) => { m.health -= amount; if (m.health <= 0) g.marks = g.marks.filter(o => o !== m); });
   lookOut(g, TICK);
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
@@ -78,7 +82,7 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g) || crewOf(g).some(p => p.order);
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || crewOf(g).some(p => p.order);
 /** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
@@ -164,7 +168,7 @@ export function refill(g: Game): string {
 /** Is there something solid here? For finding a way round things. The ramp counts, so nobody ends up in the ship by accident. */
 export function blocked(g: Game, p: Point, radius: number, onFoot: boolean): boolean {
   const q = { x: p.x, z: p.z };
-  keepClear(g, q, radius);
+  keepClear(g, q, radius, true);
   for (const r of onFoot ? rovers(g.s) : others(g.s)) keepOffRover(r, q);
   return distance(p, q) > 1e-6 || (onFoot && blocksRamp(g.ship.heading, p, radius));
 }
@@ -315,7 +319,8 @@ function pushOut(p: Point, from: Point, radius: number): void {
     from = seenFrom(p, from); p.x = from.x + (p.x - from.x) / m * radius; p.z = from.z + (p.z - from.z) / m * radius; }
 }
 
-function keepClear(g: Game, p: Point, radius: number): void {
+/** through: as if every gate stood open. */
+function keepClear(g: Game, p: Point, radius: number, through = false): void {
   if (isBelow(p)) {
     for (const d of g.deposits) if (d.mine !== undefined && hasOre(d)) pushOut(p, d, 1.2 + radius);
     return keepInTunnels(p, radius);
@@ -332,6 +337,7 @@ function keepClear(g: Game, p: Point, radius: number): void {
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
   for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (distance(c, p) < c.reach + 6) for (const w of c.walls) pushOut(p, w, w.r + radius);
   if (fieldAt(p)) for (const l of lava) pushOut(p, l, l.r + radius);
+  if (g.s.walls) keepOffWalls(g, p, radius, pushOut, through);
 }
 
 /* ---------- Mining and hauling ---------- */
@@ -348,7 +354,8 @@ function lookAround(g: Game): void {
     if (g.target) return;
     // From the seat you reach the ship's hold, the bins of machines and building sites.
     const b = s.buildings.find(b => (isSite(b) || (b.built >= 1 && isMachine(b.kind))) && distance(b, p) - radiusOf(b) < 5);
-    g.use = b ? { kind: b.kind, building: b.id } : atShip(g, 5) ? { kind: 'ship' } : null;
+    const w = b ? null : nearestWall(s, p, 5, w => !!w.fed);
+    g.use = b ? { kind: b.kind, building: b.id } : w ? { kind: 'wall', wall: w.id } : atShip(g, 5) ? { kind: 'ship' } : null;
     if (!g.use && kindOf(s.rover!) === 'digger' && !garage(g)) g.dig = digAhead(g);
     return;
   }
@@ -373,6 +380,9 @@ function lookAround(g: Game): void {
   g.canBoard = !!near;
   if (near && near !== s.rover) { const rest = others(s); rest[rest.indexOf(near)] = s.rover!; s.rover = near; }
   if (!g.use && !g.target && near && distance(near, p) < 4.5) g.use = { kind: 'rover' };
+  // A wall that waits for materials comes before one that is done.
+  const w = g.use || g.target ? null : nearestWall(s, p, 3.4, w => !!w.fed) ?? nearestWall(s, p, 2.2);
+  if (w) g.use = { kind: 'wall', wall: w.id };
 }
 
 function mine(g: Game, d: number): void {
@@ -408,7 +418,7 @@ function regrow(g: Game, d: number): void {
 
 /* ---------- The base ---------- */
 
-const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b) || sickbed(g) === b;
+const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b) || sickbed(g) === b || postWorks(g, b);
 
 /** One step of everything that goes on without the player. away: the game is closed. The crew go on too, on what is kept for them. */
 function runBase(g: Game, d: number, away = false): void {
@@ -426,9 +436,10 @@ function runBase(g: Game, d: number, away = false): void {
     b.built = min(1, b.built + d * pace(g, b) / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
-    toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || isMachine(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
+    toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || hasSwitch(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
     save(g);
   }
+  runWalls(g, d);
   s.buildings.forEach(readyJobs);
   runPower(g, d, sunShare(g.s), working(g));
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
@@ -478,6 +489,7 @@ export function pressAction(g: Game): void {
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
+  if (g.walling) return buildWall(g);
   if (inTreatment(g)) return;
   const u = g.use;
   if (u?.kind === 'aboard') {
@@ -487,6 +499,7 @@ export function pressAction(g: Game): void {
     g.events.push({ type: 'aboard', station: u.station });
     return;
   }
+  if (u?.kind === 'wall') { g.input.mine = false; g.events.push({ type: 'openWall', wall: u.wall }); return; }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');
 }
@@ -500,6 +513,7 @@ export function pressSecond(g: Game): void {
   if (g.placing) { g.placing = null; return; }
   if (g.cabling) { g.cabling = null; return; }
   if (g.paving) { g.paving = null; return; }
+  if (g.walling) { g.walling = null; return; }
   if (inTreatment(g)) { leaveBed(g); toast(g, 'You got up too early. Treatment starts over next time', 4); return; }
   if (s.inRover && r) {
     s.inRover = false;
@@ -532,20 +546,21 @@ export const canBuild = (g: Game, kind: BuildingKind) => !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
   if (g.s.inRover || g.cutscene || inTreatment(g) || isBelow(g.s) || isAboard(g) || !canBuild(g, kind)) return;
-  g.cabling = g.paving = null;
+  g.cabling = g.paving = g.walling = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
-  toast(g, kind === 'quarry' ? 'Walk to a stand of rock pillars, then tap Place.' : kind === 'collector' ? 'Walk to a warm vent, then tap Place.' : kind === 'well' ? 'Walk to a frozen spring, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
+  toast(g, kind === 'lamp' ? 'Walk to where you want it, then tap Place. You can place several.' : isPost(kind) ? 'Walk to where you want it, then tap Place.' : kind === 'quarry' ? 'Walk to a stand of rock pillars, then tap Place.' : kind === 'collector' ? 'Walk to a warm vent, then tap Place.' : kind === 'well' ? 'Walk to a frozen spring, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
 }
 
 export function rotatePlacing(g: Game): void {
-  if (!g.placing || isMachine(g.placing.kind)) return;
+  if (!g.placing || isMachine(g.placing.kind) || isPost(g.placing.kind)) return;
   g.placing.turn = g.placing.turn ? 0 : 1; // the other side of the road
   sound(g, 'rotate');
 }
 
 function movePlacing(g: Game): void {
   if (isMachine(g.placing!.kind)) return moveMachine(g, g.placing!.kind);
+  if (isPost(g.placing!.kind)) return movePost(g);
   // It stands beside the nearest road and faces it. You choose where along the road, and which side.
   const p = g.placing!, { x, z, heading } = g.s, ahead = { x: x + sin(heading) * 5, z: z + cos(heading) * 5 }, site = siteNear(g.s.roads, p.kind, ahead, !!p.turn);
   if (!site) {
@@ -554,6 +569,13 @@ function movePlacing(g: Game): void {
     return;
   }
   Object.assign(p, site);
+  p.problem = placingProblem(g, p.kind, p, p.angle);
+}
+
+/** A post stands right in front of the commander, facing the same way. */
+function movePost(g: Game): void {
+  const p = g.placing!, { x, z, heading } = g.s, out = FOOT[p.kind].front + 2.6;
+  Object.assign(p, { x: x + sin(heading) * out, z: z + cos(heading) * out, angle: heading });
   p.problem = placingProblem(g, p.kind, p, p.angle);
 }
 
@@ -578,6 +600,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (toLava(at) < radius + 0.5) return 'Lava is in the way';
   if (kind !== 'collector' && kind !== 'well' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
+  if (wallsOf(g.s).some(w => wallUnder(w, { ...at, kind, angle }))) return 'A wall is in the way';
   if (inPit(g, at, FOOT[kind].side)) return 'Too close to a quarry';
   if (kind === 'quarry') {
     const pit = { x: at.x + sin(angle) * TO_PIT, z: at.z + cos(angle) * TO_PIT };
@@ -589,14 +612,17 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
 /** Does a road run through this outline? */
 const roadUnder = (g: Game, kind: BuildingKind, at: Point, angle: number) => g.s.roads.some(r => distance(r.c, at) < 70 && roadSpots(r).some(p => toFoot({ ...at, kind, angle }, p) < ROAD.half + 0.1));
 
+/** Does a wall run through this outline, or before its door? */
+const wallUnder = (w: Wall, b: Point & { angle: number; kind: BuildingKind }) => { const n = Math.ceil(distance(w.a, w.b)); return distance(w.a, b) < n + 25 && Array.from({ length: n + 1 }, (_, i) => ({ x: lerp(w.a.x, w.b.x, i / n), z: lerp(w.a.z, w.b.z, i / n) })).some(p => toFoot(b, p) < 0.5 || blocksDoor(b, p, 0.8)); };
+
 function place(g: Game): void {
   const p = g.placing!;
   if (p.problem) { toast(g, p.problem); sound(g, 'refuse'); return; }
   const b: Building = { ...newBuilding(g.s.nextId++, p.kind, p.x, p.z, p.angle), fed: stock() };
   if (isMachine(p.kind)) { b.seam = nearestSeam(g, p, 1, p.kind)!.id; b.ore = 0; }
   g.s.buildings.push(b);
-  g.placing = null;
-  toast(g, 'Marked out. Now carry the materials here.', 5);
+  if (p.kind !== 'lamp') g.placing = null; // lights often come in rows
+  toast(g, p.kind === 'lamp' ? 'Marked out. Place another, or tap Cancel to stop.' : 'Marked out. Now carry the materials here.', 5);
   g.input.mine = false;
   sound(g, 'place');
   save(g);
@@ -620,7 +646,7 @@ export function clearSite(g: Game, id: number): string {
 /** Start laying roads. aimRoad says where, pressAction starts and lays, pressSecond finishes. */
 export function startRoad(g: Game): void {
   if (g.cutscene || inTreatment(g)) return;
-  g.placing = g.cabling = null;
+  g.placing = g.cabling = g.walling = null;
   g.paving = { from: null, near: null, piece: null, problem: '', laid: [] };
 }
 
@@ -673,12 +699,52 @@ export function takeUpRoad(g: Game, p: Point): string {
   return r ? takeRoad(g, r.id) : 'There is no road here';
 }
 
+/* ---------- Fences and walls ---------- */
+
+/** Start drawing walls. aimWall says where, pressAction starts and marks out, pressSecond finishes. */
+export function startWalls(g: Game): void {
+  if (g.cutscene || inTreatment(g)) return;
+  g.placing = g.cabling = g.paving = null;
+  g.walling = { from: null, pieces: [], problem: '', laid: [] };
+}
+/** Point at a place: where to start, or how far the stretch should go. Ends join other walls close by. */
+export function aimWall(g: Game, p: Point): void {
+  const v = g.walling;
+  if (!v) return;
+  if (!v.from) { v.pieces = []; v.problem = ''; return; }
+  const end = snapWall(g.s, p), to = end && distance(end, v.from) > 1 ? end : p;
+  Object.assign(v, planWall(g, v.from, to));
+}
+/** The first press chooses where to start, the next ones mark out what is drawn and go on from its end. */
+function buildWall(g: Game): void {
+  const v = g.walling!, from = v.from, end = v.pieces.at(-1)?.b;
+  if (!from || !end) return;
+  const got = v.problem || layWall(g, from, end);
+  if (typeof got === 'string') { v.problem = got; toast(g, got); sound(g, 'refuse'); return; }
+  v.laid.push({ from, ids: got });
+  v.from = { ...end };
+  v.pieces = [];
+}
+export function wallFrom(g: Game, p: Point): void { const v = g.walling; if (v) { v.from = snapWall(g.s, p) ?? { x: p.x, z: p.z }; v.pieces = []; v.problem = ''; sound(g, 'rotate'); } }
+/** Take back the last stretch since startWalls. */
+export function undoWall(g: Game): string {
+  const v = g.walling, last = v?.laid.pop();
+  if (!v || !last) return 'Nothing to take back';
+  for (const id of last.ids) takeWall(g, id);
+  v.from = last.from;
+  v.pieces = [];
+  return '';
+}
+/** Take away the piece at a place. Returns why not, or ''. */
+export const takeDownWall = (g: Game, p: Point): string => { const w = nearestWall(g.s, p, 3.5); return w ? takeWall(g, w.id) : 'There is no wall here'; };
+export { makeGate };
+
 /* ---------- Cables ---------- */
 
 /** Start running a cable, from a building or from wherever the player goes first. */
 export function startCable(g: Game, from: number | null = null): void {
   if (g.s.inRover || g.cutscene || inTreatment(g)) return;
-  g.placing = g.paving = null;
+  g.placing = g.paving = g.walling = null;
   g.cabling = { from, to: null, pieces: 0, joined: false, problem: '' };
   moveCable(g);
   toast(g, from === null ? 'Walk to a building and tap Connect.' : 'Walk to the ship or another building and tap Connect.', 5);
@@ -692,7 +758,7 @@ function moveCable(g: Game): void {
   let reach = 6;
   c.to = null;
   for (const id of [SHIP, ...s.buildings.map(b => b.id)]) {
-    if (id === c.from) continue;
+    if (id === c.from || buildingById(s, id)?.kind === 'lamp') continue; // lights need no cable
     const p = placeOf(s, id)!, m = distance(p, s) - p.radius;
     if (m < reach) { reach = m; c.to = id; }
   }
@@ -731,7 +797,7 @@ export function finishLog(g: Game): void {
 /* ---------- Cutscenes ---------- */
 
 function crewDown(g: Game): void {
-  g.placing = g.cabling = g.paving = null;
+  g.placing = g.cabling = g.paving = g.walling = null;
   if (!landingSite(g)) { g.s.crew = 4; return; }
   g.cutscene = { kind: 'crew', t: 0, length: CREW_FILM.end };
 }
@@ -749,7 +815,7 @@ function blackout(g: Game): void {
   g.choking = false;
   const lost = total(g.s.pack) > 0;
   g.s.pack = stock();
-  g.placing = g.cabling = g.paving = null;
+  g.placing = g.cabling = g.paving = g.walling = null;
   g.mining = g.refilling = false;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };
 }

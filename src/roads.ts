@@ -1,9 +1,10 @@
 // Roads: the pieces the player lays, what they may touch, and how buildings stand beside them. No drawing here.
 import { toLava } from './vents.ts';
-import { ITEMS, type BuildingKind, type Cost } from './data.ts';
+import { ITEMS, isPost, type BuildingKind, type Cost } from './data.ts';
 import { BUILD_REACH, clamp, distance, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
 import { groundAt, holeAt } from './planet.ts';
+import { onWall } from './walls.ts';
 import { inPit } from './digging.ts';
 import { FOOT, planOf, toPlan } from './plans.ts';
 import { canAfford, hasOre, pay, type Game } from './game.ts';
@@ -126,6 +127,7 @@ export function roadProblem(g: Game, r: Road): string {
   if (spots.some(p => hypot(p.x, p.z) > BUILD_REACH)) return 'Too far out';
   if (g.s.buildings.some(b => distance(b, r.c) < ROAD.longest + 20 && spots.some(p => toFoot(b, p) < ROAD.half + 0.2))) return 'A building is in the way';
   if (g.deposits.some(d => hasOre(d) && spots.some(p => distance(p, d) < ROAD.half + 1))) return 'A mineral deposit is in the way';
+  if ((g.s.walls ?? []).some(w => !w.gate && Math.min(distance(w.a, r.c), distance(w.b, r.c)) < ROAD.longest + 30 && spots.some(p => onWall(w, p).far < ROAD.half + 0.3))) return 'A wall is in the way. Make a gate there first';
   if (spots.some(p => nearMouth(p, 0))) return 'Too close to a mine';
   if (spots.some(p => toLava(p) < ROAD.half + 0.5)) return 'Lava is in the way';
   if (spots.some((p, i) => i > 1 && abs(groundAt(p.x, p.z) - groundAt(spots[i - 2].x, spots[i - 2].z)) > ROAD.steepest * distance(p, spots[i - 2]))) return 'Too steep here';
@@ -149,7 +151,7 @@ export function takeRoad(g: Game, id: number): string {
   const r = g.s.roads.find(o => o.id === id);
   if (!r) return 'There is no road here';
   const rest = g.s.roads.filter(o => o !== r);
-  if (g.s.buildings.some(b => hasRoad(g.s.roads, b) && !hasRoad(rest, b))) return 'A building needs this road';
+  if (g.s.buildings.some(b => !isPost(b.kind) && hasRoad(g.s.roads, b) && !hasRoad(rest, b))) return 'A building needs this road';
   if (connected(rest).size < connected(g.s.roads).size - 1) return 'Another road starts from this one';
   g.s.roads = rest;
   const cost = roadCost(r);

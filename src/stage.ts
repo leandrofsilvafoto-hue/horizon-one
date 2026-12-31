@@ -7,6 +7,7 @@ import { makeMan, type Man } from './man.ts';
 import { LANDED, makeShip } from './ship.ts';
 import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
+import { stillPost } from './guard.ts';
 import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
 import type { VehicleKind } from './vehicles.ts';
 import { el } from './page.ts';
@@ -101,7 +102,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
     else if (to === 'ship') { const s = makeShip(LOOK.accent); s.pose(LANDED); thing = s.group; clear = () => s.discard(); }
-    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
+    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;

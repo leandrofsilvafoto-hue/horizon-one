@@ -7,7 +7,7 @@ export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'quarry';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
 export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass';
 
@@ -81,8 +81,13 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   well: { name: 'Water collector', text: 'Stands on a frozen spring, melts the ice as it forms and keeps the water in its tank. It never runs out.', cost: { ironBar: 16, glass: 8, copper: 8 }, time: 45 * min, radius: 4, power: 0, work: 4, height: 6 },
   medical: { name: 'Medical center', text: 'Treats wounds, washes out radiation, and is the only cure for radiation sickness. That takes three hours in bed, less at a higher level, and you can do nothing else meanwhile.', cost: { ironBar: 28, glass: 18, circuit: 6, water: 10 }, time: 3 * hour, radius: 5, power: -1, work: 6, height: 4.6 },
   quarry: { name: 'Quarry', text: 'Stands beside a rock pillar and cuts it down day and night, then digs on into the ground. Keeps the stone and sand, and takes what your excavator brings.', cost: { ironBar: 40, titanBar: 8, circuit: 6, powerCell: 2 }, time: 4 * hour, radius: 5, power: 0, work: 10, height: 8 },
+  turret: { name: 'Turret', text: 'Watches all around and fires at anything hostile in range, over any wall. Runs on electricity alone. With one of your crew at it, it sees further and fires faster.', cost: { ironBar: 20, copper: 10, circuit: 4, powerCell: 2 }, time: hour, radius: 1.8, power: -1, work: 6, height: 5.4 },
+  searchlight: { name: 'Searchlight', text: 'A strong beam on a tower that sweeps the ground after dark, and follows whatever does not belong there. By day it uses no power.', cost: { ironBar: 14, glass: 6, circuit: 2 }, time: 30 * min, radius: 1.5, power: 0, work: 2, height: 7.6 },
+  lamp: { name: 'Base light', text: 'Needs no cable and uses no power. It draws on the magnetic field of a building with power within 18 m, or of the ship, and comes on by itself after dark.', cost: { ironBar: 2, glass: 1 }, time: 3 * min, radius: 0.45, power: 0, height: 4.3 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
+/** Small things that stand anywhere, without a road or a door. */
+export const isPost = (kind: BuildingKind): boolean => kind === 'turret' || kind === 'searchlight' || kind === 'lamp';
 
 /** What it takes to reach level 2 and level 3, and seconds of work. Buildings that are not here have one level. Level 2 always takes lithium, in power cells, and level 3 takes iridium, so better minerals open better buildings. */
 type Step = { cost: Cost; time: number };
@@ -102,6 +107,7 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   well: [{ cost: { ironBar: 12, glass: 12, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 8, glass: 16, circuit: 8, iridium: 4 }, time: 5 * hour }],
   medical: [{ cost: { ironBar: 20, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 14, glass: 20, circuit: 10, iridium: 8 }, time: 6 * hour }],
   quarry: [{ cost: { ironBar: 24, stone: 60, circuit: 8, powerCell: 6 }, time: 2.5 * hour }, { cost: { titanBar: 20, stone: 120, circuit: 12, iridium: 8 }, time: 7 * hour }],
+  turret: [{ cost: { ironBar: 16, circuit: 6, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 14, circuit: 10, powerCell: 6, iridium: 6 }, time: 5 * hour }],
   command: [{ cost: { ironBar: 40, glass: 20, circuit: 12, powerCell: 4 }, time: 3 * hour }, { cost: { titanBar: 32, circuit: 24, powerCell: 12, iridium: 16 }, time: 10 * hour }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
@@ -122,6 +128,9 @@ export const GAIN = {
   cure: [3 * hour, 2 * hour, hour], // in bed with radiation sickness
   mend: [5 * min, 3 * min, 2 * min], // in bed with the gauge full of radiation, or with no health left. Less for less
   survey: [1, 1.5, 2], // how fast deposits refill
+  range: [50, 62, 75], // metres a turret reaches
+  shots: [2, 4, 7], // a second
+  hit: [6, 7, 10], // what one shot takes off
 };
 
 /** What each building makes from what, and how many seconds one batch takes. once: it can only be done one time. */
@@ -190,7 +199,7 @@ export const HOUR = 60;
 export const DAY = 24 * HOUR; // seconds in one Veyra day: half of it light, half dark
 
 /** Who gets power first when there is not enough for everyone: air, then shelter, food and the rest. The ones that only make or store it are left out. */
-export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'habitat', 'command', 'hydro', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'well', 'collector', 'rig', 'quarry'];
+export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'turret', 'habitat', 'command', 'hydro', 'searchlight', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'well', 'collector', 'rig', 'quarry'];
 
 export const TUNE = {
   walkSpeed: 7,
@@ -226,6 +235,8 @@ export const TUNE = {
     rested: 16, // hours it lasts after a full night
     digs: 1.2, // how much faster a rested commander digs
   },
+  lampReach: 18, // metres from the edge of a building with power, or the ship, at which a base light still works
+  beam: 70, // metres the beam of a searchlight reaches
   regrowEvery: 5,
   regrowBy: 0.01, // units. An empty deposit takes most of a day to fill up
   sight: { foot: 26, rover: 45 }, // metres you notice deposits from
@@ -256,6 +267,8 @@ export const CREW = {
   food: 5400, water: 3600, // seconds until somebody full is starving or parched
   ask: 0.35, // they go for a meal or a drink below this
   eat: 20, // seconds
+  offDuty: [9, 18] as [number, number], // the hours in which guards sleep, because they stand watch at night
+  manned: { range: 1.25, shots: 1.5 }, // times as far and as fast with somebody at the turret
   awake: 4320, sleep: 600, // seconds from rested to worn out, and back
   air: [4, 8, 12], // people one oxygen plant makes air for, by its level
 };
