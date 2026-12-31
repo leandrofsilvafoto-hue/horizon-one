@@ -21,7 +21,7 @@ const files = createServer((q, r) => { const path = q.url.split('?')[0].slice(1)
 await new Promise(ok => files.listen(0, ok));
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: +(process.env.SHARP ?? 0.4), hasTouch: true, serviceWorkers: 'block' });
+const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: +(process.env.SHARP ?? 0.15), hasTouch: true, serviceWorkers: 'block' });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 const cdp = await page.context().newCDPSession(page);
@@ -53,6 +53,8 @@ const MOMENTS = {
   'placing': () => { window.horizon.game.placing = { kind: 'solar', turn: 0, x: 0, z: 0, angle: 0, problem: '' }; },
   'laying-roads': () => { window.horizon.game.paving = { from: null, near: null, piece: null, problem: '', laid: [] }; },
   'laying-a-cable': () => { window.horizon.game.cabling = { from: null, to: null, pieces: 0, joined: false, problem: '' }; },
+  'armed': () => { const g = window.horizon.game, out = g.arms && 'pistol'; if (out) { g.arms.out = out; g.s.rover = { x: g.s.x + 3, z: g.s.z, heading: 0, charge: 0.8, cargo: structuredClone(g.s.pack) }; } },
+  'laying-walls': () => { const g = window.horizon.game; if ('walling' in g) g.walling = { from: null, pieces: [], problem: '', laid: [] }; },
   'aboard': () => { window.horizon.game.s.aboard = true; },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */
@@ -111,7 +113,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
-    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); g.placing = g.paving = g.cabling = null; g.events.push({ type: 'radio', text: '' }); }, start);
+    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
     await look(name, moment);
