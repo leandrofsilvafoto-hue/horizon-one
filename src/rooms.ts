@@ -79,7 +79,7 @@ const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
   armory(level) {
     const store = lockers(3, 0, 0, 4), hook = (x: number, y: number): Part[] => [-0.14, 0.2].map(k => box(0.03, 0.05, 0.14, C.metal, x + k, y - 0.02, 0.12));
     // Each row of the rack shows what this armory is able to make.
-    const rack = (row: number, id: WeaponId, on: boolean): Part[] => [box(3.5, 0.03, 0.05, C.frame, 1.75, 1.02 + row * 0.46, 0.09), ...[0.75, 2.05].flatMap(x => [...hook(x, 1.22 + row * 0.46), ...on ? gun(id, x, 1.22 + row * 0.46, 0.2, 0, PI / 2, 0) : [lit(box(0.5, 0.02, 0.01, C.airGlow, x + 0.1, 1.25 + row * 0.46, 0.075), 0.35)]]), lit(box(0.05, 0.3, 0.02, on ? C.statusOk : LOOK.accent, 3.42, 1.24 + row * 0.46, 0.09), 1.6)];
+    const rack = (row: number, id: WeaponId, on: boolean): Part[] => [box(3.5, 0.03, 0.05, C.frame, 1.75, 1.02 + row * 0.46, 0.09), lit(box(3.1, 0.02, 0.03, C.lamp, 1.7, 1.46 + row * 0.46, 0.1), 2.2), ...[0.62, 1.68, 2.74].flatMap(x => [...hook(x, 1.22 + row * 0.46), ...on ? gun(id, x, 1.22 + row * 0.46, 0.2, 0, PI / 2, 0) : [lit(box(0.5, 0.02, 0.01, C.airGlow, x + 0.1, 1.25 + row * 0.46, 0.075), 0.35)]]), lit(box(0.05, 0.3, 0.02, on ? C.statusOk : LOOK.accent, 3.42, 1.24 + row * 0.46, 0.09), 1.6)];
     return {
       floor: [
         // The weapon bench: a rifle in its vice, a scope on an arm, and trays of parts.
@@ -96,7 +96,7 @@ const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
         ...level > 2 ? [housing(0.9, 0.5, 0.9, 0.06, C.dark, 2.9, 0.25, 2), ...gun('plasma', 2.82, 0.72, 1.86, 0.1, 0.4, 0), lit(hoop(0.4, 0.02, C.airGlow, 2.9, 0.52, 2), 2.4)] : [],
       ],
       decals: store.decals.map(d => { d.shape.rotateY(-PI / 2).translate(3.46, 0, -0.15); return d; }),
-      back: [box(4.3, 1.75, 0.06, C.dark, 1.6, 1.86, 0.05), ...rack(0, 'shotgun', true).map(slide), ...rack(1, 'rifle', level > 1).map(slide), ...rack(2, 'plasma', level > 2).map(slide), lit(box(4.1, 0.05, 0.08, C.lamp, 1.6, 2.78, 0.14), 4), box(2.7, 0.9, 0.05, C.dark, -2.3, 2.1, 0.04), ...[0, 1, 2, 3, 4, 5].map(i => box(0.045, 0.36 - i % 3 * 0.07, 0.04, i % 2 ? C.metal : LOOK.accent, -3.4 + i * 0.22, 2.1, 0.1))],
+      back: [box(4.3, 1.75, 0.06, C.frame, 1.6, 1.86, 0.05), ...rack(0, 'shotgun', true).map(slide), ...rack(1, 'rifle', level > 1).map(slide), ...rack(2, 'plasma', level > 2).map(slide), lit(box(4.1, 0.05, 0.08, C.lamp, 1.6, 2.78, 0.14), 4), box(2.7, 0.9, 0.05, C.dark, -2.3, 2.1, 0.04), ...[0, 1, 2, 3, 4, 5].map(i => box(0.045, 0.36 - i % 3 * 0.07, 0.04, i % 2 ? C.metal : LOOK.accent, -3.4 + i * 0.22, 2.1, 0.1))],
       left: [box(2.4, 0.5, 0.05, C.dark, 0, 2.3, 0.05), lit(box(2.2, 0.06, 0.04, LOOK.accent, 0, 2.3, 0.1), 1.6)],
     };
   },

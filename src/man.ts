@@ -364,7 +364,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       running += (clamp((speed - 2.2) / (walkSpeed * 0.8 - 2.2), 0, 1) - running) * ease(6);
       const out = held.children.length > 0;
       armed += ((out ? 1 : 0) - armed) * ease(out ? 12 : 9);
-      raised += ((out && m.aim ? 1 : 0) - raised) * ease(m.aim ? 18 : 5);
+      raised += ((out && m.aim ? 1 : 0) - raised) * ease(m.aim ? 24 : 5);
       pitch += ((m.aim ? m.pitch ?? 0 : 0) - pitch) * ease(16);
       recoil *= exp(-d * 13);
       working += ((m.working ? 1 : 0) - working) * ease(8);
