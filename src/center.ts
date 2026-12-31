@@ -3,7 +3,7 @@ import { BLD, ITEMS, RES, type ItemKind } from './data.ts';
 import type { Game } from './game.ts';
 import { atHand } from './hands.ts';
 import { sourceOf } from './storage.ts';
-import { clock } from './hud.ts';
+import { clock, span } from './hud.ts';
 import { feed, feedAll, gainsOf, inReach, reachOf, topLevel, upgradeOf, type Upgrade } from './levels.ts';
 import { LOOK } from './look.ts';
 import { distance } from './maths.ts';
@@ -56,5 +56,5 @@ function page(g: Game, b: Building, name: string): string {
     return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost}">${symbol(k)}<span><b>${RES[k].name}</b><small>${fed >= cost ? 'All in' : have ? `You carry ${have}` : sourceOf(g, k)}</small></span><em>${fed}<small>/${cost}</small></em><button data-id="feed:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${fed >= cost || !have || shut ? 'disabled' : ''}><i data-is="${fed >= cost ? 'Confirm' : 'Add'}"></i></button><i></i></div>`;
   }).join('');
   return title + gains + `<h4>Put in to reach level ${u.level}</h4>${rows}` + (u.problem ? `<p class="stop">${u.problem}</p>` : '')
-    + act('all', can && !shut, !need.length ? 'Waiting to start' : can ? 'Put in all you carry' : 'You carry nothing it needs') + `<p class="hint">Work takes ${clock(u.time)} and starts by itself once everything is in.</p>`;
+    + act('all', can && !shut, !need.length ? 'Waiting to start' : can ? 'Put in all you carry' : 'You carry nothing it needs') + `<p class="hint">Work takes ${span(u.time)} and starts by itself once everything is in.</p>`;
 }

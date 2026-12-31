@@ -2,7 +2,7 @@
 import { BLD, BUILDINGS, ITEMS, RECIPES, RES, TUNE, type BuildingKind, type Cost, type ItemKind } from './data.ts';
 import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
 import { atBase, atHand, whereIs } from './hands.ts';
-import { clock } from './hud.ts';
+import { span } from './hud.ts';
 import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
@@ -110,7 +110,7 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
   setStage(seen);
   openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it'), `<h3>${b.name}</h3><p>${b.text}</p>`
-    + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
+    + facts(['Time to build', span(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
     + '<h4>At the base now</h4>' + costList(g, b.cost, atBase(g)) + '<p class="hint">Mark out the place first, then carry the materials to it.</p>' + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Mark out the place' : buildProblem(g, seen)) : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();

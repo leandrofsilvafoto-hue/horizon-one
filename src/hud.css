@@ -27,6 +27,8 @@
 #stores div + div { border-left: 1px solid var(--hair); }
 #stores b { font: 500 19px/1.1 var(--mono); }
 #stores span { grid-column: 1 / 3; text-align: center; font: 500 12px/1.3 var(--body); color: var(--muted); }
+/* The rare ones squeeze in beside the menu button. */
+@media (min-width: 1001px) and (max-width: 1360px) { #stores:has(> :nth-child(7):not(.hide), > :nth-child(8):not(.hide)) div { min-width: 66px; padding: 3px 4px; } }
 
 /* Top left: who you are and what to do */
 #topLeft { position: absolute; left: calc(var(--left) + 14px); top: calc(var(--top) + 14px); width: min(300px, 50vw); text-shadow: var(--soft); }
@@ -168,7 +170,7 @@
   #radio { bottom: 300px; } #toast { bottom: 262px; }
 }
 @media (max-height: 480px) {
-  #stores { left: 50%; right: auto; transform: translateX(-50%); padding: 2px 4px 5px; } #stores div { min-width: 72px; padding: 1px 6px; } #stores b { font-size: 15px; } #stores span { font-size: 11px; }
+  #stores { left: 50%; right: auto; transform: translateX(-50%); padding: 2px 4px 5px; } #stores div { min-width: 60px; padding: 1px 4px; column-gap: 4px; } #stores b { font-size: 15px; } #stores span { font-size: 11px; }
   #topLeft { top: 14px; width: 210px; left: calc(var(--left) + 8px); } #commander span { display: none; } #commander { position: absolute; left: 218px; top: 40px; } #face { width: 44px; height: 44px; } #goal { margin-top: 4px; } #goal > b { font-size: 13px; } #goal > span { font-size: 12px; }
   #topRight { top: 12px; } #dial { width: 112px; height: 112px; }
   #place { display: none; }

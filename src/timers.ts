@@ -12,7 +12,7 @@ import { symbol } from './symbols.ts';
 import { LEVELS } from './data.ts';
 import { binShare, isMachine, rigProblem, seamOf } from './underground.ts';
 
-const MANY = 14, FAR = 170, NEAR = 60; // signs at once, metres a running clock shows from, and metres for what only waits
+const MANY = 14, FAR = 170, NEAR = 60, TOP = 104; // signs at once, metres a running clock shows from, metres for what only waits, and how much of the top edge is left to the counters
 type Sign = { text: string; share?: number; item?: ItemKind; bad?: boolean; far: number };
 
 function signOf(g: Game, b: Building): Sign | null {
@@ -55,7 +55,7 @@ export function showTimers(g: Game | null, on: boolean, d: number): void {
     });
   }
   for (const { box, b } of signs) if (b) {
-    const at = onScreen(b, Math.max(2.5, BLD[b.kind].height * Math.max(0.2, b.built)) + 1.6), seen = at.ahead && Math.abs(at.x) < 1.05 && Math.abs(at.y) < 1.05;
+    const at = onScreen(b, Math.max(2.5, BLD[b.kind].height * Math.max(0.2, b.built)) + 1.6), seen = at.ahead && Math.abs(at.x) < 1.05 && at.y > -1.05 && (1 - at.y) / 2 * innerHeight > TOP;
     box.style.opacity = seen ? '1' : '0';
     if (seen) box.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
   }

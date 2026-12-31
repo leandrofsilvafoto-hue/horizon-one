@@ -10,7 +10,7 @@ import { buildingById } from './power.ts';
 import { act, closeSheet, deck, gem, openSheet, tool } from './sheets.ts';
 import { clearSite, refill, startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
-import { clock } from './story.ts';
+import { span } from './story.ts';
 import { SHIP, isSite, levelOf, siteNeeds, type Building } from './state.ts';
 import { symbol } from './symbols.ts';
 import { rigProblem } from './underground.ts';
@@ -42,7 +42,7 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   if (!again) {
     picks = { side: 'mine', count: new Map() };
     holder = 0;
-    setStage(b ? b.kind : 'rover', b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
+    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : 'rover', b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
   }
   // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
   const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);
@@ -77,7 +77,7 @@ function openSite(g: Game, b: Building, again: boolean): void {
     return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost[k]!}">${symbol(k)}<span><b>${RES[k].name}</b><small>${left ? sourceOf(g, k, b.id) : 'All here'}</small></span><em>${fed}<small>/${cost[k]}</small></em><button data-id="put:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${left && hand(k) ? '' : 'disabled'}><i data-is="${left ? 'Add' : 'Confirm'}"></i></button><i></i></div>`;
   }).join('');
   const left = own.map(o => { const all = ITEMS.filter(k => o.things()[k] > 0); return `<div class="hold"><header><b>${o.name}</b><span>${total(o.things())}/${o.size}</span></header></div>` + (all.length ? `<div class="shelf still">${all.map(k => `<div><button disabled>${gem(k)}<span><b>${RES[k].name}</b><small>${o.things()[k]}${cost[k] ? '' : ', not needed here'}</small></span></button></div>`).join('')}</div>` : '<p class="hint">Empty.</p>'); }).join('');
-  openSheet(`${info.name}, marked out`, deck(left + tool('cable', 'Connect', 'Connect a cable', 'You can wire it up already'), `<h3>Bring the materials</h3><p>Work starts by itself once everything is here, and takes ${clock(info.time)}. It goes on while the game is closed.</p>${rows}`
+  openSheet(`${info.name}, marked out`, deck(left + tool('cable', 'Connect', 'Connect a cable', 'You can wire it up already'), `<h3>Bring the materials</h3><p>Work starts by itself once everything is here, and takes ${span(info.time)}. It goes on while the game is closed.</p>${rows}`
     + act('all', can, can ? 'Put in all it needs' : 'You carry nothing it needs') + (inside ? `<button class="big again" data-id="back">Take everything out again</button>` : `<button class="big again" data-id="clear">Remove this site</button>`)), tap => {
     const [what, item] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, b.id); }

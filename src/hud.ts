@@ -20,14 +20,14 @@ import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, clock, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
+import { STEPS, clock, span, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
 const { hypot, round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
-export { clock };
+export { clock, span };
 
 el('stores').innerHTML = COUNTED.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
 el('face').innerHTML = helixEmblem('badge');
@@ -105,7 +105,7 @@ function noteworthy(g: Game): Note | null {
   if (seam) return { at: seam, up: 3.4, name: `${RES[seam.kind].name}, deep down`, text: `${leftIn(s, seam)} units. ${rigLevelFor(seam.kind) > 1 ? `Needs a level ${rigLevelFor(seam.kind)} mining rig` : 'Build a mining rig here'}`, item: seam.kind };
   const vent = nearestSeam(g, p, 5, 'collector') ?? nearestSeam(g, p, 5, 'well');
   if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
-  const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
+  const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 14).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
   return null;

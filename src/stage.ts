@@ -4,13 +4,14 @@ import { BLD, type BuildingKind, type SlotId } from './data.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
+import { LANDED, makeShip } from './ship.ts';
 import { buildingModel, discard, makeRover, meshes } from './models.ts';
 import { el } from './page.ts';
 import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
-export type Subject = 'commander' | 'rover' | BuildingKind;
+export type Subject = 'commander' | 'rover' | 'ship' | BuildingKind;
 type Fit = { level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
@@ -92,12 +93,13 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     level = fit.level ?? 1;
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
+    else if (to === 'ship') { const s = makeShip(LOOK.accent); s.pose(LANDED); thing = s.group; clear = () => s.discard(); }
     else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
-    const r = to === 'commander' ? 1.05 : to === 'rover' ? 3.7 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * max(r * 2.75, to === 'rover' ? 0 : BLD[to].height * 1.4) };
+    const r = to === 'commander' ? 1.05 : to === 'rover' ? 3.7 : to === 'ship' ? 8.5 : BLD[to].radius;
+    view = to === 'commander' ? WHOLE : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * max(r * 2.75, to === 'rover' ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;

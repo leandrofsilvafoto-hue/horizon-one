@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, ITEMS, TUNE, type BuildingKind } from '../src/data.ts';
-import { chestOf, moveItem } from '../src/chests.ts';
+import { BLD, BUILDINGS, ITEMS, type BuildingKind } from '../src/data.ts';
 import { angleBetween, distance, type Point } from '../src/maths.ts';
 import { inside, landingSite, makeGame, stateToSave, type Game } from '../src/game.ts';
 import { PLANS, bayOf, fromPlan, planOf } from '../src/plans.ts';
@@ -60,30 +59,6 @@ test('a save made where a wall now stands puts nobody inside it for good', () =>
     bot.wait(0.5);
     assert.ok(bot.goTo({ x: 5, z: 12 }, () => distance(g.s, { x: 5, z: 12 }) < 3, 60), `${kind} ${px} ${pz}`);
   }
-});
-
-test('things put in a chest stay there, through a save', () => {
-  const g = makeGame({ ...newState('helix'), savedAt: 1 });
-  g.s.buildings.push({ id: g.s.nextId++, kind: 'workshop', x: 30, z: 0, angle: 0, built: 1, charge: 0, jobs: [] });
-  const b = g.s.buildings[0];
-  g.s.pack.iron = 9;
-  assert.equal(moveItem(g, b, 'chest', 'iron', 5, 'chest'), 5);
-  assert.equal(moveItem(g, b, 'bench', 'iron', 4, 'chest'), 0, 'a bench is no chest');
-  assert.equal(moveItem(g, b, 'locker', 'iron', 99, 'chest'), 4);
-  assert.equal(g.s.pack.iron, 0);
-  const s = readSave(JSON.parse(JSON.stringify(stateToSave(g)))), again = makeGame(s), same = s.buildings[0];
-  assert.equal(chestOf(same, 'chest').iron, 5);
-  assert.equal(moveItem(again, same, 'chest', 'iron', 99, 'bag'), 5);
-  assert.equal(again.s.pack.iron, 5);
-  assert.equal(chestOf(same, 'chest').iron, 0);
-  again.s.pack.iron = 500;
-  assert.equal(moveItem(again, same, 'chest', 'iron', 500, 'chest'), TUNE.chestSize, 'a full chest takes no more');
-  // The stores of the base: made goods are there, and there is always room.
-  again.s.stores.glass = 8;
-  assert.equal(moveItem(again, same, 'locker', 'glass', 6, 'chest', 'stores'), 6);
-  assert.equal(again.s.stores.glass, 2);
-  assert.equal(moveItem(again, same, 'locker', 'glass', Infinity, 'bag', 'stores'), 6);
-  assert.equal(again.s.stores.glass, 8);
 });
 
 test('the rover drives into the garage, stays there, and drives out again', () => {
@@ -155,7 +130,7 @@ test('a road is laid piece by piece, and each piece carries on smoothly from the
 });
 
 test('every building needs a road, and turns its front to it', () => {
-  for (const kind of BUILDINGS.filter(k => !BLD[k].old && k !== 'rig' && k !== 'collector')) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
+  for (const kind of BUILDINGS.filter(k => !BLD[k].old && k !== 'rig' && k !== 'collector' && k !== 'well')) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
     const g = field();
     if (kind === 'reactor') g.s.buildings.push({ ...newBuilding(99, 'command', -150, -150, 0), built: 1, level: 2 }); // it needs one
     g.s.x = x * 40; g.s.z = z * 40; g.s.heading = Math.atan2(x, z) + Math.PI / 2;

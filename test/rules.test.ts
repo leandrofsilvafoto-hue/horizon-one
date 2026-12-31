@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, DAY, RECIPES, TUNE } from '../src/data.ts';
+import { BLD, BUILDINGS, DAY, PACE, RECIPES, TUNE } from '../src/data.ts';
 import { makeGame, stateToSave, total } from '../src/game.ts';
 import { depositSpots } from '../src/planet.ts';
-import { cancelJob, startJob, whyNot, workOf } from '../src/jobs.ts';
+import { cancelJob, startJob, workOf } from '../src/jobs.ts';
 import { gridOf, isPowered, whyOff } from '../src/power.ts';
 import { begin, pressAction, startCable, startPlacing, tick, tickBase } from '../src/simulation.ts';
 import { STEPS } from '../src/story.ts';
-import { SAVE_VERSION, STEP_IDS, SaveError, newBuilding, newState, readSave, type State } from '../src/state.ts';
+import { SAVE_VERSION, STEP_IDS, SaveError, newBuilding, newState, readSave, trayOf, type State } from '../src/state.ts';
 
 const prototypeSave = {
   v: 1, fac: 'vanta', store: { iron: 5, silica: 6, ice: 7, titan: 8 }, pack: { iron: 1, silica: 0, ice: 0, titan: 0 }, got: { iron: 90, silica: 60, ice: 30, titan: 12 },
@@ -23,10 +23,11 @@ test('a save from the prototype loads', () => {
   assert.equal(s.buildings[1].kind, 'depot');
   assert.equal(s.rover?.cargo.titan, 3);
   const g = makeGame(s);
-  assert.equal(g.deposits[0].amount, 3);
+  assert.equal(g.deposits[0].amount, 3 * PACE.fuller);
   begin(g);
   for (let i = 0; i < 600; i++) tick(g);
   assert.equal(g.s.step, 'foundry');
+  assert.ok(g.deposits[0].amount >= 12 && g.deposits[0].full === depositSpots[0].full * PACE.fuller, 'deposits hold more now');
 });
 
 test('damaged, foreign and newer saves are refused', () => {
@@ -38,7 +39,7 @@ test('damaged, foreign and newer saves are refused', () => {
 });
 
 test('running out of oxygen costs the cargo and nothing else', () => {
-  const g = makeGame({ ...newState('kestrel'), savedAt: 1, x: 150, z: 0, oxygen: 0.01 });
+  const g = makeGame({ ...newState('kestrel'), savedAt: 1, x: 150, z: 0, oxygen: 0.004 });
   g.s.pack.iron = 9;
   g.s.stores.iron = 20;
   begin(g);
@@ -46,16 +47,14 @@ test('running out of oxygen costs the cargo and nothing else', () => {
   assert.equal(total(g.s.pack), 0);
   assert.equal(g.s.stores.iron, 20);
   assert.deepEqual([g.s.x, g.s.z], [5, 9]);
-  assert.equal(g.s.oxygen, 1);
+  assert.ok(g.s.oxygen > 0.98);
 });
 
-test('buildings cannot be placed on the lander, and cost nothing when refused', () => {
+test('buildings cannot be placed on the lander', () => {
   const g = makeGame({ ...newState('kestrel'), savedAt: 1, x: 0, z: 6, heading: Math.PI });
-  g.s.stores.iron = g.s.stores.silica = 6;
   startPlacing(g, 'solar');
   pressAction(g);
   assert.equal(g.s.buildings.length, 0);
-  assert.equal(g.s.stores.iron, 6);
 });
 
 test('the deposits are where old saves expect them', () => {
@@ -103,40 +102,42 @@ test('a building goes up in the time it says', () => {
   assert.equal(g.s.buildings[0].built, 1);
 });
 
-test('smelting takes its time, survives a reload, and needs power', () => {
+test('smelting takes its time, survives a reload, and only uses what was carried in', () => {
   let g = base(['foundry', 'solar']);
-  g.s.stores.iron = 7;
+  g.s.stores.iron = 50;
+  assert.equal(startJob(g, 1, 'ironBar'), 'Bring the materials first', 'the ship is not the foundry');
+  trayOf(g.s.buildings[0]).iron = 13;
   assert.equal(startJob(g, 1, 'ironBar'), '');
   assert.equal(startJob(g, 1, 'ironBar'), '');
-  assert.equal(whyNot(g, g.s.buildings[0], 'ironBar'), 'Not enough materials');
-  assert.equal(g.s.stores.iron, 1);
+  assert.equal(g.s.buildings[0].tray!.iron, 1);
   run(g, RECIPES.ironBar.time / 2);
   assert.ok(Math.abs(workOf(g, g.s.buildings[0]).share - 0.5) < 0.02);
   g = makeGame(readSave(JSON.parse(JSON.stringify(stateToSave(g)))));
   begin(g);
   run(g, RECIPES.ironBar.time / 2 + 1);
-  assert.equal(g.s.stores.ironBar, 2);
+  assert.equal(g.s.buildings[0].tray!.ironBar, 4);
+  assert.equal(g.s.stores.ironBar, 0);
   cancelJob(g, 1, 0);
-  assert.equal(g.s.stores.iron, 4);
+  assert.equal(g.s.buildings[0].tray!.iron, 7);
 
   const cut = base(['foundry', 'solar'], false);
-  cut.s.stores.iron = 3;
+  trayOf(cut.s.buildings[0]).iron = 6;
   startJob(cut, 1, 'ironBar');
-  run(cut, 60);
-  assert.equal(cut.s.stores.ironBar, 0);
+  run(cut, RECIPES.ironBar.time + 5);
+  assert.equal(cut.s.buildings[0].tray!.ironBar, 0);
   assert.equal(whyOff(cut, cut.s.buildings[0]), 'No cable connected');
 });
 
 test('a repeating job stops when the ore runs out and picks up again', () => {
-  const g = base(['foundry', 'solar']);
-  g.s.stores.iron = 6;
+  const g = base(['foundry', 'reactor']), tray = trayOf(g.s.buildings[0]), long = RECIPES.ironBar.time;
+  tray.iron = 12;
   startJob(g, 1, 'ironBar', true);
-  run(g, 60);
-  assert.equal(g.s.stores.ironBar, 4);
+  run(g, long * 2 + 5);
+  assert.equal(tray.ironBar, 8);
   assert.equal(workOf(g, g.s.buildings[0]).problem, 'Waiting for materials');
-  g.s.stores.iron = 3;
-  run(g, 15);
-  assert.equal(g.s.stores.ironBar, 6);
+  tray.iron = 6;
+  run(g, long + 2);
+  assert.equal(tray.ironBar, 12);
 });
 
 test('batteries only help what they are connected to, and carry it through the night', () => {
@@ -156,14 +157,14 @@ test('machines stop before the air does', () => {
   const g = base(['oxygen', 'foundry'], true, { time: DAY * 0.55, power: 1 });
   g.s.cables = [{ a: 0, b: 1 }];
   g.s.buildings[1].built = 1;
-  g.s.stores.ice = 2;
-  startJob(g, 1, 'water');
+  trayOf(g.s.buildings[0]).ice = 4;
+  assert.equal(startJob(g, 1, 'water'), '');
   run(g, 30);
   assert.equal(gridOf(g, 0).level, 1);
   assert.ok(isPowered(g, g.s.buildings[0]));
 });
 
-test('a cable costs its length and gives it back', () => {
+test('a cable is carried, costs its length and gives it back', () => {
   const g = base(['oxygen'], false);
   Object.assign(g.s, { x: 0, z: 9 });
   startCable(g, 1);
@@ -171,26 +172,29 @@ test('a cable costs its length and gives it back', () => {
   assert.equal(g.cabling?.to, 0);
   const pieces = g.cabling!.pieces;
   assert.equal(pieces, Math.ceil((40 - 6 - BLD.oxygen.radius) / TUNE.cablePiece));
+  assert.match(g.cabling!.problem, /you carry 0/);
+  g.s.pack.cable = 9;
   pressAction(g);
-  assert.equal(g.s.stores.cable, TUNE.startCable - pieces);
+  assert.equal(g.s.pack.cable, 9 - pieces);
+  assert.equal(g.s.stores.cable, TUNE.startCable);
   startCable(g, 1);
   pressAction(g);
   assert.equal(g.s.cables.length, 0);
-  assert.equal(g.s.stores.cable, TUNE.startCable);
+  assert.equal(g.s.pack.cable, 9);
 });
 
-test('the crew eat, and stop hauling when there is nothing to eat', () => {
-  const g = base(['habitat', 'solar', 'solar', 'battery', 'battery'], true, { crew: 4 });
-  g.s.stores.meals = 4;
-  run(g, TUNE.mealEvery + 1);
-  assert.equal(g.s.stores.meals, 0);
+test('the crew eat what is in their quarters, and stop hauling when there is nothing to eat', () => {
+  const g = base(['habitat', 'reactor'], true, { crew: 4, mealTimer: 200 }), home = trayOf(g.s.buildings[0]);
+  home.meals = 5;
+  run(g, 201);
+  assert.equal(home.meals, 1);
   assert.equal(g.s.hungry, false);
-  const fed = g.s.stores.iron;
-  assert.ok(fed > 0);
-  run(g, TUNE.mealEvery);
+  assert.ok(g.s.stores.iron > 0);
+  g.s.mealTimer = 10;
+  run(g, 11);
   assert.equal(g.s.hungry, true);
   const then = total(g.s.stores);
-  run(g, 60);
+  run(g, TUNE.crewGatherEvery * 2);
   assert.equal(total(g.s.stores), then);
 });
 

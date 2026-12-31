@@ -92,6 +92,21 @@ async function newGame() {
   await page.waitForTimeout(1500);
   assert.equal((await state(page)).pack.iron, rest, 'letting go stops mining');
 
+  // At the ship nothing moves until it is picked. Two things go in at once, and the suit is filled by hand.
+  await page.evaluate(() => { const g = window.horizon.game, c = g.ship.circles[0]; Object.assign(g.s.pack, { iron: 12, silica: 6, ice: 2 }); g.s.oxygen = 0.4; g.s.x = c.x + c.r + 1; g.s.z = c.z; });
+  await page.waitForFunction(() => window.horizon.game.use?.kind === 'ship');
+  await shot(page, '5b-at-the-ship');
+  await page.tap('#action');
+  await page.tap('[data-id="pick:mine:iron"]');
+  await page.tap('[data-id="pick:mine:silica"]');
+  await page.evaluate(() => { const r = document.querySelector('input[data-item=iron]'); r.value = '7'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+  await shot(page, '5c-ship-hold');
+  await page.tap('[data-id="go:mine"]');
+  const moved = await state(page);
+  assert.deepEqual([moved.pack.iron, moved.pack.silica, moved.pack.ice, moved.stores.iron, moved.stores.silica], [5, 0, 2, 7, 6]);
+  await page.tap('[data-id=air]');
+  await page.waitForFunction(() => window.horizon.game.s.oxygen > 0.6, null, { timeout: 60000 });
+
   // Scanning puts more deposits on the map, and then has to rest.
   const known = await page.evaluate(() => window.horizon.game.found.size);
   await page.tap('#scan');
@@ -154,26 +169,28 @@ async function savesAndOffline() {
   await page.tap('#shut');
 
   // A building's own menu: start something, and it gets done while the menu is open.
-  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.stores, { lithium: 6, ironBar: 2 }); g.s.power = 60; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.pack, { lithium: 6, ironBar: 2 }); g.s.power = 60; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
   await page.tap('[data-id="see:powerCell"]');
+  await page.tap('[data-id=fill]');
   await page.tap('[data-id=make]');
   assert.match(await page.textContent('.job'), /Power cell/);
-  await page.waitForFunction(() => /0:1[0-7]/.test(document.querySelector('.job .meter b').textContent), null, { timeout: 60000 });
+  await page.waitForFunction(() => /11:[0-5]\d/.test(document.querySelector('.job .meter b').textContent), null, { timeout: 60000 });
   await shot(page, '9d-workshop');
   await page.tap('[data-id="drop:0"]');
   assert.equal(await page.locator('.job').count(), 0);
-  assert.equal((await state(page)).stores.lithium, 6, 'taking it off the list gives everything back');
+  assert.equal((await state(page)).buildings.find(b => b.kind === 'workshop').tray.lithium, 6, 'taking it off the list gives everything back');
   await page.tap('[data-id=cable]');
   await page.waitForFunction(() => window.horizon.game.cabling && document.querySelector('#second').textContent === 'Cancel');
   await page.tap('#second');
 
   // A locker: put something away and take it out again.
-  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); g.s.stores.iron = 9; g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'locker' }); });
-  await page.tap('[data-id=stores]');
-  await page.tap('[data-id="in:iron:all"]');
-  assert.match(await page.textContent('.detail'), /9\/60/);
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); g.s.pack.iron = 9; g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'locker' }); });
+  await page.tap('[data-id="pick:mine:iron"]');
+  await page.tap('[data-id="go:mine"]');
+  assert.equal((await state(page)).buildings.find(b => b.kind === 'workshop').chests.locker.iron, 9);
   await shot(page, '9e-locker');
-  await page.tap('[data-id="out:iron:all"]');
+  await page.tap('[data-id="all:theirs"]');
+  await page.tap('[data-id="go:theirs"]');
   assert.match(await page.textContent('.detail'), /Empty/);
   await page.tap('#shut');
 
@@ -391,13 +408,28 @@ async function roadsAndLevels() {
   await shot(page, '19-entrance');
   await page.tap('#action');
   await page.waitForFunction(() => window.horizon.game.s.buildings.length === 1);
-  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; b.built = 1; g.cabling = null; g.s.cables.push({ a: b.id, b: 0 }); });
+
+  // It is only marked out until its materials are carried in.
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; g.cabling = null; Object.assign(g.s.pack, { ironBar: 60, glass: 12, ice: 3 }); g.events.push({ type: 'open', at: b.kind, building: b.id }); });
+  await page.tap('[data-id="put:ironBar"]');
+  await shot(page, '19b-site');
+  await page.tap('[data-id=all]');
+  const site = await state(page);
+  assert.deepEqual([site.buildings[0].fed.ironBar, site.buildings[0].fed.glass, site.pack.ironBar, site.pack.ice, site.buildings[0].built], [40, 12, 20, 3, 0]);
+  await page.evaluate(() => { Object.assign(window.horizon.game.s.pack, { glass: 8, circuit: 10 }); });
+  await page.tap('[data-id="put:glass"]');
+  await page.tap('[data-id=all]');
+  await page.waitForFunction(() => window.horizon.game.s.buildings[0].built > 0);
+  await page.waitForTimeout(800);
+  await shot(page, '19c-timer');
+  assert.match(await page.textContent('#timers'), /5 h|6 h/);
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; for (const k in g.s.pack) g.s.pack[k] = 100; b.built = 1; g.cabling = null; g.s.cables.push({ a: b.id, b: 0 }); });
   await page.waitForTimeout(500);
 
   // Feed it: one resource, then the rest, and the work starts.
   await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings[0]; g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'upgrade' }); });
   await page.tap('[data-id="feed:glass"]');
-  assert.equal((await state(page)).buildings[0].fed.glass, 10);
+  assert.equal((await state(page)).buildings[0].fed.glass, 20);
   await page.tap('[data-id=all]');
   await page.waitForFunction(() => /Becoming level 2/.test(document.querySelector('.detail').textContent), null, { timeout: 30000 });
   await shot(page, '20-improving');

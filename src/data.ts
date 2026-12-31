@@ -94,7 +94,7 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   reactor: [{ cost: { titanBar: 20, circuit: 16, water: 40, uranium: 20 }, time: 6 * hour }, { cost: { titanBar: 40, circuit: 28, powerCell: 12, water: 60, iridium: 16, uranium: 32 }, time: 12 * hour }],
   rig: [{ cost: { ironBar: 24, circuit: 8, powerCell: 6 }, time: 2.5 * hour }, { cost: { titanBar: 20, circuit: 12, powerCell: 4, iridium: 8 }, time: 7 * hour }],
   collector: [{ cost: { ironBar: 16, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 12, glass: 24, circuit: 10, iridium: 6 }, time: 6 * hour }],
-  well: [{ cost: { ironBar: 12, glass: 12, circuit: 4 }, time: 1.5 * hour }, { cost: { titanBar: 8, glass: 16, circuit: 8, iridium: 4 }, time: 5 * hour }],
+  well: [{ cost: { ironBar: 12, glass: 12, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 8, glass: 16, circuit: 8, iridium: 4 }, time: 5 * hour }],
   command: [{ cost: { ironBar: 40, glass: 20, circuit: 12, powerCell: 4 }, time: 3 * hour }, { cost: { titanBar: 32, circuit: 24, powerCell: 12, iridium: 16 }, time: 10 * hour }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
