@@ -1,9 +1,9 @@
 // Draws the power cables: thin lines overhead, from a mast on one roof to a mast on the next, with poles under the long ones.
-// They never touch the ground between buildings, so nobody has to walk round them. Light runs along the ones that carry power.
+// They never touch the ground between buildings, so nobody has to walk round them. A small light at each end is green while there is power, and red when there is none.
 import * as T from 'three';
-import type { Game } from './game.ts';
+import { sunShare, type Game } from './game.ts';
 import { LOOK } from './look.ts';
-import { buildingById, gridOf, placeOf } from './power.ts';
+import { buildingById, cableLights, placeOf } from './power.ts';
 import { BLD, type BuildingKind } from './data.ts';
 import { roofAt } from './buildings.ts';
 import { fromShip } from './flight.ts';
@@ -12,7 +12,7 @@ import { around, box, hoop, lit, model, turned } from './models.ts';
 import { groundAt } from './planet.ts';
 import { blocksDoor, fromPlan } from './plans.ts';
 import { onRoad } from './roads.ts';
-import { SHIP, levelOf, type Building } from './state.ts';
+import { SHIP, levelOf, type Building, type Cable } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { scene } from './world.ts';
 
@@ -20,26 +20,17 @@ const { hypot, sin, cos, max, min, round, ceil, PI } = Math;
 const SIDES = 5, THICK = 0.042;
 const SPAN = 27; // the longest a line hangs free, in metres
 const POLE = 6.6, LOWEST = 5.4; // height of a pole, and of the lowest mast. Trucks fit under both
-const time = { value: 0 };
 
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
-material.onBeforeCompile = s => {
-  s.uniforms.time = time;
-  s.uniforms.spark = { value: new T.Color(LOOK.cable.light) };
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 flow; varying vec2 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = flow;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time; uniform vec3 spark; varying vec2 vFlow;')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += spark * vFlow.y * (.006 + 1.9 * pow(fract(vFlow.x / 7. - time * .7), 14.));');
-};
 
 type Top = { x: number; y: number; z: number };
-type Run = { points: Top[]; on: boolean; colour?: string };
+type Run = { points: Top[]; colour?: string };
 /** One shape for all of them, so any number of lines is a single thing to draw. */
 function shape(runs: Run[]): T.BufferGeometry {
-  const places: number[] = [], normals: number[] = [], colours: number[] = [], flow: number[] = [], index: number[] = [];
+  const places: number[] = [], normals: number[] = [], colours: number[] = [], index: number[] = [];
   const plain = new T.Color(LOOK.cable.skin);
-  for (const { points, on, colour } of runs) {
+  for (const { points, colour } of runs) {
     const skin = colour ? new T.Color(colour) : plain, thick = colour ? THICK * 1.6 : THICK;
-    let gone = 0;
     for (let n = 1; n < points.length; n++) {
       const a = points[n - 1], b = points[n], dx = b.x - a.x, dz = b.z - a.z, long = max(0.1, hypot(dx, dz)), steps = max(3, min(18, round(long / 1.6))), nx = -dz / long, nz = dx / long;
       for (let i = 0; i <= steps; i++) {
@@ -49,18 +40,15 @@ function shape(runs: Run[]): T.BufferGeometry {
           places.push(a.x + dx * t + nx * side * thick, y + up * thick, a.z + dz * t + nz * side * thick);
           normals.push(nx * side, up, nz * side);
           colours.push(skin.r, skin.g, skin.b);
-          flow.push(gone + t * long, on ? 1 : 0);
           if (i < steps) { const l = (k + 1) % SIDES; index.push(first + k, first + k + SIDES, first + l, first + l, first + k + SIDES, first + l + SIDES); }
         }
       }
-      gone += long;
     }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
-  g.setAttribute('flow', new T.Float32BufferAttribute(flow, 2));
   g.setIndex(index);
   return g;
 }
@@ -143,15 +131,34 @@ function line(g: Game, a: Stand, b: Stand, high: number, poles: Stand[]): Top[] 
   return points;
 }
 
-let shown = '', carried = '';
-export function resetCables(): void { shown = carried = ''; laid.visible = held.visible = false; showStands([]); }
+/* ---------- Lights ---------- */
+
+const lampShape = new T.SphereGeometry(0.17, 8, 5), lampMaterial = new T.MeshBasicMaterial();
+const ON = new T.Color(LOOK.cable.on).multiplyScalar(LOOK.cable.shine), OFF = new T.Color(LOOK.cable.off).multiplyScalar(LOOK.cable.shine), DARK = new T.Color(LOOK.cable.skin);
+const OUT = 1.1; // metres from the mast, so the lights of several lines on one mast stay apart
+let lamps: T.InstancedMesh | null = null;
+/** Two for each line, the first at its a end. They hang on the line itself. */
+function hangLamps(runs: Run[]): void {
+  if (lamps) { scene.remove(lamps); lamps.dispose(); lamps = null; }
+  if (!runs.length) return;
+  lamps = new T.InstancedMesh(lampShape, lampMaterial, runs.length * 2);
+  lamps.frustumCulled = false;
+  const place = new T.Matrix4();
+  runs.forEach(({ points }, i) => [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]].forEach(([p, to], end) => {
+    const long = max(0.1, hypot(to.x - p.x, to.z - p.z)), t = min(0.3, OUT / long);
+    lamps!.setMatrixAt(i * 2 + end, place.makeTranslation(p.x + (to.x - p.x) * t, p.y + (to.y - p.y) * t - sag(long) * 4 * t * (1 - t), p.z + (to.z - p.z) * t));
+    lamps!.setColorAt(i * 2 + end, DARK);
+  }));
+  scene.add(lamps);
+}
+
+let shown = '', carried = '', lighted = '', drawn: Cable[] = [];
+export function resetCables(): void { shown = carried = lighted = ''; drawn = []; laid.visible = held.visible = false; showStands([]); hangLamps([]); }
 
 /** Match the drawn cables to the game. Rebuilds only when something about them changes. here: the building you are inside of, whose own lines are left out with its roof. */
-export function showCables(g: Game, d: number, here: Building | null = null): void {
-  time.value = (time.value + d) % 1000;
-  const s = g.s, live = (id: number) => { const grid = gridOf(g, id); return grid.level < 2 && (grid.stored > 0 || grid.net > 0); };
-  const ready = (id: number) => !id || (buildingById(s, id)?.built ?? 0) >= 1;
-  const key = `${here?.id ?? ''}:${s.buildings.length}:${s.buildings.reduce((n, b) => n + levelOf(b), 0)}:${s.roads.length}:` + s.cables.map(c => `${c.a}-${c.b}${live(c.a) ? '+' : ''}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
+export function showCables(g: Game, here: Building | null = null): void {
+  const s = g.s, ready = (id: number) => !id || (buildingById(s, id)?.built ?? 0) >= 1;
+  const key = `${here?.id ?? ''}:${s.buildings.length}:${s.buildings.reduce((n, b) => n + levelOf(b), 0)}:${s.roads.length}:` + s.cables.map(c => `${c.a}-${c.b}${ready(c.a) && ready(c.b) ? '' : '.'}`).join();
   if (key !== shown) {
     shown = key;
     // A mast is as tall as its highest line needs.
@@ -162,20 +169,29 @@ export function showCables(g: Game, d: number, here: Building | null = null): vo
       for (const id of [c.a, c.b]) high.set(id, max(high.get(id) ?? 0, h));
     }
     const poles: Stand[] = [], masts = new Map([...high].map(([id, h]) => [id, mast(g, id, h)] as const));
-    const runs = cables.flatMap(c => { const a = masts.get(c.a), b = masts.get(c.b); return a && b ? [{ points: line(g, a, b, over.get(c)!, poles), on: live(c.a) && ready(c.a) && ready(c.b) }] : []; });
+    drawn = cables.filter(c => masts.get(c.a) && masts.get(c.b));
+    const runs = drawn.map(c => ({ points: line(g, masts.get(c.a)!, masts.get(c.b)!, over.get(c)!, poles) }));
     showStands([...poles, ...[...masts.values()].filter(m => !!m)]);
     laid.geometry.dispose();
     laid.geometry = shape(runs);
     laid.visible = runs.length > 0;
+    hangLamps(runs);
+    lighted = '';
+  }
+  const lights = new Map(cableLights(g, sunShare(s)).map((l, i) => [s.cables[i], l])), now = drawn.map(c => { const l = lights.get(c); return l ? (l.a ? '+' : '-') + (l.b ? '+' : '-') : '..'; }).join('');
+  if (lamps && now !== lighted) {
+    lighted = now;
+    for (let i = 0; i < now.length; i++) lamps.setColorAt(i, now[i] === '+' ? ON : now[i] === '-' ? OFF : DARK);
+    lamps.instanceColor!.needsUpdate = true;
   }
   const c = g.cabling, from = c && c.from !== null ? placeOf(s, c.from) : null;
   held.visible = !!from;
   if (!c || !from) { carried = ''; return; }
-  const bad = !!c.problem && c.to !== null || c.pieces > s.stores.cable, now = `${c.from}:${c.to ?? `${s.x.toFixed(2)},${s.z.toFixed(2)}`}${bad}`;
-  if (now === carried) return;
-  carried = now;
+  const bad = !!c.problem && c.to !== null || c.pieces > s.stores.cable, holding = `${c.from}:${c.to ?? `${s.x.toFixed(2)},${s.z.toFixed(2)}`}${bad}`;
+  if (holding === carried) return;
+  carried = holding;
   // From the mast down to the commander's hand, or on to the next mast once it is in reach.
   const start = mast(g, c.from!)!, end = c.to === null ? null : mast(g, c.to), hand = { x: s.x, y: groundAt(s.x, s.z) + 1.3, z: s.z, foot: 0 };
   held.geometry.dispose();
-  held.geometry = shape([{ points: end ? line(g, start, end, 0, []) : [start, hand], on: false, colour: bad ? LOOK.placing.bad : LOOK.placing.ok }]);
+  held.geometry = shape([{ points: end ? line(g, start, end, 0, []) : [start, hand], colour: bad ? LOOK.placing.bad : LOOK.placing.ok }]);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, GAIN, ITEMS, LEVELS, type BuildingKind } from '../src/data.ts';
+import { BLD, BUILDINGS, DAY, GAIN, ITEMS, LEVELS, type BuildingKind } from '../src/data.ts';
 import { canCharge, makeGame, others, rovers, stateToSave, type Game } from '../src/game.ts';
 import { bays, making, startJob, whyNot } from '../src/jobs.ts';
 import { feed, feedAll, gainsOf, topLevel, upgradeOf } from '../src/levels.ts';
@@ -11,15 +11,15 @@ import { joinAll, levelOf, newBuilding, newState, readSave, stock, type Building
 /** A finished base in a row, wired together, with plenty in the stores. */
 function base(...kinds: BuildingKind[]): Game {
   const s = newState('helix');
-  Object.assign(s, { savedAt: 1, power: 60, stores: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
-  s.buildings = kinds.map((kind, i) => ({ ...newBuilding(s.nextId++, kind, 24 + i * 16, 4, 0, 1), charge: kind === 'battery' ? 100 : 0 }));
+  Object.assign(s, { savedAt: 1, power: 40, stores: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
+  s.buildings = kinds.map((kind, i) => ({ ...newBuilding(s.nextId++, kind, 24 + i * 16, 4, 0, 1), charge: kind === 'battery' ? 60 : 0 }));
   s.cables = joinAll(s.buildings);
   const g = makeGame(s);
   begin(g);
   return g;
 }
 const of = (g: Game, kind: BuildingKind) => g.s.buildings.find(b => b.kind === kind)!;
-const run = (g: Game, seconds: number, each = () => {}) => { for (let i = 0; i < seconds * 60; i++) { each(); g.s.oxygen = 1; g.s.power = 60; tick(g); } };
+const run = (g: Game, seconds: number, each = () => {}) => { for (let i = 0; i < seconds * 60; i++) { each(); g.s.oxygen = 1; g.s.power = 40; tick(g); } };
 const raise = (g: Game, b: Building) => { const u = upgradeOf(g, b)!; assert.ok(feedAll(g, b) > 0, `${b.kind}: ${u.problem}`); run(g, u.time + 1); };
 
 test('a command center takes resources, improves itself, then the buildings around it', () => {
@@ -96,7 +96,7 @@ test('a nuclear station needs a better command center, and runs by night', () =>
   of(g, 'command').level = 2;
   assert.equal(buildProblem(g, 'reactor'), '');
   const h = base('reactor', 'solar', 'foundry');
-  h.s.time = 0.75 * 420;
+  h.s.time = 0.75 * DAY;
   tick(h);
   assert.ok(gridOf(h, 0).net > BLD.reactor.power - 1);
   const list = powerList(h, 0, 0);

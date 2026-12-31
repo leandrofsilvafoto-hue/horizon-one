@@ -48,25 +48,25 @@ export const CORPS: Record<CorpId, { name: string; text: string; speed: number; 
  * one: only one per base. old: only in bases from before, never offered.
  * radius: footprint in metres. height: how tall it is for the camera, 0 to ignore. time: seconds to build.
  * needs: the level the command center must be at before you can build it.
- * power: made (+) or used (-) all the time. work: extra power used while it is making something.
+ * power: kilowatts made (+) or used (-) all the time. work: extra kilowatts while it is making something.
  */
 export type BuildingInfo = { name: string; text: string; cost: Cost; time: number; radius: number; power: number; work?: number; height: number; one?: true; old?: true; needs?: 2 | 3 };
 export const BLD: Record<BuildingKind, BuildingInfo> = {
-  solar: { name: 'Solar array', text: 'Makes power by day. Run a cable from it to whatever needs power.', cost: { iron: 6, silica: 6 }, time: 20, radius: 3.4, power: 5, height: 3 },
-  battery: { name: 'Battery bank', text: 'Stores 100 power for everything on the same cables, so the base survives the dark.', cost: { ironBar: 4, powerCell: 1 }, time: 25, radius: 2.2, power: 0, height: 2.4 },
-  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air and water. Refills your suit nearby while it has power.', cost: { iron: 8, ice: 8 }, time: 30, radius: 3.2, power: -1, work: 1, height: 3.9 },
-  foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable.', cost: { iron: 14, silica: 10 }, time: 45, radius: 6, power: -0.5, work: 2.5, height: 7 },
-  habitat: { name: 'Living quarters', text: 'Beds, medbay and a galley for four crew. The galley cooks meals.', cost: { ironBar: 10, glass: 6 }, time: 60, radius: 5.4, power: -1, work: 0.5, height: 4.8 },
-  workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells.', cost: { ironBar: 8, copper: 6 }, time: 45, radius: 4.6, power: -0.5, work: 1.5, height: 3.6 },
-  hydro: { name: 'Hydroponics', text: 'A hall of growing racks. Turns water and light into organics to feed the crew.', cost: { ironBar: 10, glass: 12, water: 8 }, time: 90, radius: 7, power: -1, work: 2, height: 5 },
-  depot: { name: 'Vehicle depot', text: 'Build the rover here, then fit it with equipment.', cost: { ironBar: 14, glass: 4, copper: 4 }, time: 60, radius: 6, power: -0.5, work: 2, height: 5.1 },
-  pad: { name: 'Landing pad', text: 'Cleared, lit and level. Room for one small ship.', cost: { ironBar: 12, titanBar: 6 }, time: 75, radius: 8, power: -0.5, height: 0, one: true, old: true },
-  comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes a lot of stored power.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -1, work: 5, height: 14, one: true },
-  spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -1.5, height: 9, one: true },
-  command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -1, height: 9, one: true },
-  reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels. Runs on uranium.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4, uranium: 8 }, time: 150, radius: 6, power: 14, height: 8, needs: 2 },
-  rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 12, copper: 6, circuit: 2, powerCell: 1 }, time: 75, radius: 5, power: 0, work: 3, height: 11 },
-  collector: { name: 'Organic collector', text: 'Stands on a vent. On warm ground it skims the living mats for organics, on a frozen spring it draws ice. Neither runs out.', cost: { ironBar: 10, glass: 8, circuit: 2 }, time: 60, radius: 4, power: 0, work: 2, height: 6 },
+  solar: { name: 'Solar array', text: 'Makes 10 kW in full sun and nothing at night. Run a cable from it to whatever needs power.', cost: { iron: 6, silica: 6 }, time: 20, radius: 3.4, power: 10, height: 3 },
+  battery: { name: 'Battery bank', text: 'Stores 60 kWh for everything on the same cables: enough for 5 kW through a whole night.', cost: { ironBar: 4, powerCell: 1 }, time: 25, radius: 2.2, power: 0, height: 2.4 },
+  oxygen: { name: 'Oxygen plant', text: 'Turns ice into air and water. Refills your suit nearby while it has power.', cost: { iron: 8, ice: 8 }, time: 30, radius: 3.2, power: -2, work: 3, height: 3.9 },
+  foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable.', cost: { iron: 14, silica: 10 }, time: 45, radius: 6, power: -1, work: 8, height: 7 },
+  habitat: { name: 'Living quarters', text: 'Beds, medbay and a galley for four crew. The galley cooks meals.', cost: { ironBar: 10, glass: 6 }, time: 60, radius: 5.4, power: -2, work: 1, height: 4.8 },
+  workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells.', cost: { ironBar: 8, copper: 6 }, time: 45, radius: 4.6, power: -1, work: 4, height: 3.6 },
+  hydro: { name: 'Hydroponics', text: 'A hall of growing racks. Turns water and light into organics to feed the crew.', cost: { ironBar: 10, glass: 12, water: 8 }, time: 90, radius: 7, power: -3, work: 4, height: 5 },
+  depot: { name: 'Vehicle depot', text: 'Build the rover here, then fit it with equipment.', cost: { ironBar: 14, glass: 4, copper: 4 }, time: 60, radius: 6, power: -1, work: 5, height: 5.1 },
+  pad: { name: 'Landing pad', text: 'Cleared, lit and level. Room for one small ship.', cost: { ironBar: 12, titanBar: 6 }, time: 75, radius: 8, power: -1, height: 0, one: true, old: true },
+  comms: { name: 'Communications hub', text: 'A tall mast that can reach your crew in orbit. Calling them takes 14 kW until it is done.', cost: { ironBar: 8, titanBar: 4, circuit: 6, powerCell: 2 }, time: 120, radius: 5, power: -2, work: 12, height: 14, one: true },
+  spaceport: { name: 'Spaceport', text: 'A full port with a tower and fuel lines. The crew ship comes down here.', cost: { ironBar: 20, titanBar: 10, glass: 8 }, time: 150, radius: 15, power: -3, height: 9, one: true },
+  command: { name: 'Command center', text: 'The heart of the base. Feed it resources to improve itself and the buildings around it.', cost: { ironBar: 16, glass: 8, circuit: 4 }, time: 90, radius: 6, power: -2, height: 9, one: true },
+  reactor: { name: 'Nuclear station', text: 'Strong, steady power by day and night, for a base that has outgrown its panels. Runs on uranium.', cost: { ironBar: 16, titanBar: 10, circuit: 8, powerCell: 4, uranium: 8 }, time: 150, radius: 6, power: 40, height: 8, needs: 2 },
+  rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 12, copper: 6, circuit: 2, powerCell: 1 }, time: 75, radius: 5, power: 0, work: 8, height: 11 },
+  collector: { name: 'Organic collector', text: 'Stands on a vent. On warm ground it skims the living mats for organics, on a frozen spring it draws ice. Neither runs out.', cost: { ironBar: 10, glass: 8, circuit: 2 }, time: 60, radius: 4, power: 0, work: 4, height: 6 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
@@ -158,7 +158,12 @@ export const DIG: Record<DepositKind, Dig> = {
 /** Units dug in all to reach mining skill 1, 2, 3 and so on. Each one also digs a tenth faster. */
 export const SKILL = [0, 80, 240, 500, 900];
 
-export const DAY = 420; // seconds in one Veyra day
+/** Seconds in one Veyra hour. One minute of play, so 1 kW for one minute is 1 kWh. */
+export const HOUR = 60;
+export const DAY = 24 * HOUR; // seconds in one Veyra day: half of it light, half dark
+
+/** Who gets power first when there is not enough for everyone: air, then shelter, food and the rest. The ones that only make or store it are left out. */
+export const POWER_ORDER: BuildingKind[] = ['oxygen', 'habitat', 'command', 'hydro', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'collector', 'rig'];
 
 export const TUNE = {
   walkSpeed: 7,
@@ -168,11 +173,13 @@ export const TUNE = {
   roverSize: [60, 140], // without, with the cargo rack
   roverRange: [900, 2600], // metres, without and with the long-range cell
   suitAir: 110, // seconds
-  basePower: 60, // the ship's own battery
-  batteryPower: 100,
-  shipMakes: 1, // power from the ship itself
-  powerRate: 0.12, // stored power per second for each unit made or used
-  powerRestart: 5, // stored power before a dead group switches back on
+  basePower: 40, // kWh in the ship's own battery
+  batteryPower: 60, // kWh in one battery bank
+  shipMakes: 3, // kW from the ship itself, day and night: always enough for one oxygen plant
+  powerRestart: 3, // kWh before a line that ran dry switches everything back on
+  reserves: [0, 0.25, 0.5], // shares of the batteries you can keep back for air and lights
+  roverCell: [15, 40], // kWh, without and with the long-range cell
+  charger: 15, // kW one rover charges with
   mineTime: { hand: 0.95, cutter: 0.5, rover: 0.28 }, // seconds per unit
   queue: 5, // jobs one building can have waiting
   cablePiece: 4, // metres one piece of cable reaches
