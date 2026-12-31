@@ -1,11 +1,12 @@
 // Draws the crew. Where they are and what they do is decided in people.ts; here they walk through doors, work and leave tracks.
+import { isChest } from './chests.ts';
 import { rovers, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { distance, lerp, near, turn, type Point } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
 import { crewOf, doingOf } from './people.ts';
 import { groundAt } from './planet.ts';
-import { floorUnder, fromPlan, planOf, roomAt } from './plans.ts';
+import { floorUnder, fromPlan, keepOut, planOf, roomAt, toPlan } from './plans.ts';
 import { bareGround } from './roads.ts';
 import type { Building } from './state.ts';
 import { leaveTracks } from './tracks.ts';
@@ -19,11 +20,13 @@ const ENTER = 2.6; // seconds from outside the door to a place in the room
 
 export function resetCrew(): void { for (const c of shown.values()) c.man.discard(); shown.clear(); }
 
-/** The door, and the place inside that belongs to this person. */
+/** The door, and a place inside for the i-th person there. */
 function wayIn(b: Building, i: number): { door: Point; inside: Point; face: Point } {
-  const plan = planOf(b), door = plan?.door ?? { x: 0, z: 4.6 }, places = plan?.stations ?? [], s = places[(i + 1) % max(1, places.length)] ?? { x: door.x, z: door.z - 2.5 }, aside = i >= places.length ? 0.8 : 0, middle = { x: 0, z: 0 };
-  const inside = { x: s.x + aside, z: s.z }, face = plan?.round ? middle : { x: inside.x * 2, z: inside.z * 2 };
-  return { door: fromPlan(b, door), inside: fromPlan(b, inside), face: fromPlan(b, face) };
+  const plan = planOf(b), door = plan?.door ?? { x: 0, z: 4.6 }, all = plan?.stations ?? [], places = [...all.filter(o => !isChest(o.id)), ...all.filter(o => isChest(o.id))], s = places[i % max(1, places.length)] ?? { x: door.x, z: door.z - 2.5 };
+  // Beside the place itself, so the commander can still get to it.
+  const inside = fromPlan(b, { x: s.x + (i >= places.length ? -0.85 : 0.85), z: s.z }), at = toPlan(b, inside), face = plan?.round ? { x: 0, z: 0 } : { x: at.x, z: at.z * 3 };
+  if (plan?.room) keepOut(b, inside, 0.4);
+  return { door: fromPlan(b, door), inside, face: fromPlan(b, face) };
 }
 
 export function showCrew(g: Game, d: number, visible: boolean): void {
@@ -45,7 +48,7 @@ export function showCrew(g: Game, d: number, visible: boolean): void {
     c.deep = min(1, max(0, c.deep + (inside && inside === c.room ? d : -d) / ENTER));
     let at: Point = near(g.s, p), heading = m.heading;
     if (c.deep > 0 && c.room) {
-      const { door, inside: spot, face } = wayIn(c.room, i), k = c.deep * 2, going = c.deep < 1;
+      const { door, inside: spot, face } = wayIn(c.room, all.filter((o, k) => k < i && doingOf(g, o)?.task.inside === c.room).length), k = c.deep * 2, going = c.deep < 1;
       const a = k < 1 ? p : door, b = k < 1 ? door : spot, t = k < 1 ? k : k - 1;
       at = { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
       heading = going ? atan2(b.x - a.x, b.z - a.z) + (inside ? 0 : Math.PI) : atan2(face.x - spot.x, face.z - spot.z);

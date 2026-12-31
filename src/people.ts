@@ -158,7 +158,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   }
   if (load) return put(o.to);
   const picks = toFetch(g, o), many = picks.reduce((n, [, c]) => n + c, 0), source = the(g, o.from);
-  if (!many) return wait('wait', o.from, `Nothing to fetch from ${source} yet`, false);
+  if (!many) return wait('wait', o.from, toFetch(g, o, true).length ? `There is enough at ${name} for now` : `Nothing to fetch from ${source} yet`, false);
   if (many < CREW.least && o.from !== SHIP && !isSite(buildingById(g.s, o.to) ?? { built: 1 } as Building)) return wait('wait', o.from, `Waiting for more at ${source}`, false);
   return {
     key: 'get' + o.from, ...go(g, o.from, i), text: `Fetching ${picks.map(([k]) => low(RES[k].name)).join(', ')} from ${source}`, seconds: CREW.handle,
@@ -173,15 +173,15 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   };
 }
 
-/** What one trip would bring: [item, how many]. From a building only what it has no use for itself, unless you asked for just that. */
-function toFetch(g: Game, o: Order & { job: 'carry' }): [ItemKind, number][] {
+/** What one trip would bring: [item, how many]. From a building only what it has no use for itself, unless you asked for just that. anyway: also when there is plenty. */
+function toFetch(g: Game, o: Order & { job: 'carry' }, anyway = false): [ItemKind, number][] {
   const b = buildingById(g.s, o.from), dest = buildingById(g.s, o.to), to = spot(g, o.to), picks: [ItemKind, number][] = [];
   if (!to) return picks;
   const there = to.things(), have = (k: ItemKind) => !b ? g.s.stores[k] : isMachine(b.kind) ? spot(g, b.id)?.things()[k] ?? 0 : k === o.item || !usedAt(b.kind, k) ? b.tray?.[k] ?? 0 : 0;
   let left: number = CREW.pack;
   // The scarcest there goes first, and one kind never fills up the whole place.
   for (const k of ITEMS.filter(k => (!o.item || k === o.item) && takes(g, o.to, k)).sort((a, b) => there[a] - there[b])) {
-    const n = Math.floor(min(left, have(k), to.room(k), dest && !isSite(dest) ? max(0, CREW.fill - there[k]) : Infinity));
+    const n = Math.floor(min(left, have(k), to.room(k), dest && !isSite(dest) && !anyway ? max(0, CREW.fill - there[k]) : Infinity));
     if (n > 0) { picks.push([k, n]); left -= n; }
   }
   return picks;

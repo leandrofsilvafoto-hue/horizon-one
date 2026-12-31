@@ -1,6 +1,7 @@
 // The Crew tab: who they are, how they are doing, what there is for them to live on, and their orders.
 import { CREW, ITEMS, MINERALS, RES, type ItemKind } from './data.ts';
-import type { Game } from './game.ts';
+import { me, type Game } from './game.ts';
+import { distance } from './maths.ts';
 import { clock } from './hud.ts';
 import { airFor, beds, canFetch, canHelp, crewCanDig, crewOf, digFrom, doingOf, giveOrder, kept, lasts, loadOf, nameOf, orderText, outputs, placeName, takes, tradeOf, trouble } from './people.ts';
 import { buildingById } from './power.ts';
@@ -36,11 +37,11 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
   if (fresh) draft = start ? { ...start } : p.order ? { ...p.order } : { job: 'none' };
   if (!again) setStage('commander');
   const show = () => openCrew(g, p.who, undefined, true), air = airFor(g), sleep = beds(g).length, n = all.length, m = doingOf(g, p), no = trouble(g, p);
-  const place = (id: number) => ({ value: id, name: placeName(g, id) }), built = g.s.buildings;
+  const place = (id: number) => ({ value: id, name: placeName(g, id), note: `${round(distance(buildingById(g.s, id) ?? { x: 0, z: 0 }, me(g)))} m from you` }), built = g.s.buildings;
   const left = all.map(o => item(String(o.who), '', `${nameOf(o)}, ${tradeOf(o).trade.toLowerCase()}`, trouble(g, o) || doingOf(g, o)?.task.text || '', o === p, false)).join('')
     + '<h4>What they live on</h4>'
     + supply('Meals', kept(g, 'meals'), lasts(g, 'meals')) + supply('Water', kept(g, 'water'), lasts(g, 'water'))
-    + facts(['Air', `for ${air} of ${n}`], ['Beds with power', `${min(sleep, n)} of ${n}`])
+    + facts(['Air', air ? `enough for ${air}` : 'none'], ['Beds with power', `${min(sleep, n)} of ${n}`])
     + (air < n ? '<p class="stop">An oxygen plant with power makes air for four.</p>' : '') + (sleep < n ? '<p class="stop">Without a bed they get tired and work at half speed.</p>' : '')
     + (kept(g, 'meals') < n || kept(g, 'water') < n ? '<p class="stop">Carry meals and water to the living quarters, or tell somebody to.</p>' : '');
 
@@ -53,7 +54,7 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
       ? '<h4>From</h4>' + pick('from', takers(id => id === SHIP || canFetch(buildingById(g.s, id)!)), draft.from, '')
         + (draft.from !== undefined ? '<h4>To</h4>' + pick('to', takers(id => id !== draft.from && ITEMS.some(k => takes(g, id, k) && offers(g, draft.from!, k))), draft.to, 'Nowhere has a use for what is there.') : '')
         + (things.length > 1 ? '<h4>What</h4>' + pick('item', [{ value: '', name: 'Whatever it can use' }, ...things.map(k => ({ value: k, name: RES[k].name }))], draft.item ?? '', '') : '')
-      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', built.filter(canHelp).map(b => ({ ...place(b.id), note: b.built < 1 ? 'Being built' : b.improving !== undefined ? 'Being improved' : undefined })), draft.at, 'There is nothing to help with yet.')
+      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', built.filter(canHelp).map(b => ({ ...place(b.id), ...(b.built < 1 ? { note: 'Being built' } : b.improving !== undefined ? { note: 'Being improved' } : {}) })), draft.at, 'There is nothing to help with yet.')
         + '<p class="hint">Building, making and digging go half again as fast with somebody at it, and more with the right trade.</p>'
         : '<p class="hint">They look around the base and wait.</p>';
   const next = finished(g), same = typeof next !== 'string' && orderText(g, next) === orderText(g, p.order);
