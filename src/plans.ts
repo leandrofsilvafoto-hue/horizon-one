@@ -50,6 +50,11 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
     solid: [[-2.95, -1.75, -2.7, -0.2], [1.75, 2.95, -2.7, -0.2], [-1.1, 1.1, -2.7, -2.1], [-3.6, -2.7, 0.9, 2.5], [2.5, 3.6, 1.3, 2.7]],
     stations: [{ id: 'bed', name: 'Treatment bed', x: -1.05, z: -1.2, reach: 1.5 }],
   },
+  armory: {
+    floor: 0.3, room: [-3.8, 3.8, -2.8, 2.8], high: 3, door: { x: 1.6, z: 2.94, wide: 2.2, high: 2.5 },
+    solid: [[-3.8, -0.9, -2.8, -1.75], [-0.6, 3.8, -2.8, -2.2], [-3.8, -2.85, -0.9, 2.8], [3.05, 3.8, -1.5, 1.2]],
+    stations: [{ id: 'bench', name: 'Weapon bench', x: -2.2, z: -1.15 }, { id: 'rack', name: 'Weapon rack', x: 0.9, z: -1.5 }, { id: 'locker', name: 'Lockers', x: 2.45, z: -0.2 }],
+  },
   command: {
     floor: 0.4, room: [-5.1, 5.1, -5.1, 5.1], round: { walk: 3.9, wall: 5.1 }, high: 3, door: { x: 0, z: 5.5, wide: 2.2, high: 2.5 },
     solid: [[-1.1, 1.1, -1.1, 1.1], [-1.35, 1.35, -0.6, 0.6], [-0.6, 0.6, -1.35, 1.35]],
@@ -89,6 +94,7 @@ export const FOOT: Record<BuildingKind, { front: number; back: number; side: num
   solar: { front: 3.2, back: 3.2, side: 3.2 }, battery: { front: 1.6, back: 1.6, side: 2.2 }, oxygen: { front: 3.2, back: 3.2, side: 3.2 },
   foundry: { front: 3.4, back: 4, side: 5.9, door: 1.8 }, habitat: { front: 5.4, back: 5, side: 5 }, workshop: { front: 3, back: 3, side: 4, door: 1.7 },
   hydro: { front: 6.4, back: 6.4, side: 6.4 }, depot: { front: 4.5, back: 4.5, side: 10.6 }, pad: { front: 8, back: 8, side: 8 },
+  armory: { front: 3.6, back: 3.6, side: 4.6, door: 1.6 },
   medical: { front: 3.2, back: 3.2, side: 4.2 }, comms: { front: 4.6, back: 4.6, side: 4.6 }, spaceport: { front: 12.2, back: 12, side: 13 }, command: { front: 6, back: 6, side: 6 }, reactor: { front: 6, back: 6, side: 6 }, rig: { front: 4.6, back: 4.6, side: 4.6 }, quarry: { front: 4.6, back: 4.6, side: 4.6 }, collector: { front: 3.7, back: 3.7, side: 3.7 }, well: { front: 3.7, back: 3.7, side: 3.7 },
 };
 

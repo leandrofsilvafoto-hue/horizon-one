@@ -4,9 +4,9 @@ import { MINES_MOVED, mouthSpots } from './mines.ts';
 import { CELLS, depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
-import { BLD, CORPS, DAY, ITEMS, MINERALS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, PACE, RECIPES, TUNE, UPG, WEAPONS, type BuildingKind, type CorpId, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId, type WeaponId } from './data.ts';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
@@ -28,6 +28,8 @@ export type StepId = typeof STEP_IDS[number];
 /** The commander. health and dose, which is radiation: 0 to 1. over: seconds of harmful radiation so far. treat: seconds left in bed, of whole, in the building bed. */
 export type Body = { health: number; dose: number; over: number; sick?: boolean; treat?: number; whole?: number; bed?: number };
 export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
+/** The commander's weapons. primary: the one on the back. loaded: shots left in each magazine, missing: full. best: seconds, the fastest target practice. */
+export type Arms = { primary?: WeaponId; loaded: Partial<Record<WeaponId, number>>; best?: number };
 /** kind: missing for the heavy rover, see vehicles.ts. air: share left in its own tank, missing: full. */
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number };
 /** What somebody was told to do. Places are building ids, or SHIP. item in carry: only this, or anything the place can use. Guarding and sheltering will be more of these. */
@@ -67,6 +69,7 @@ export type State = {
   toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
   aboard?: true; // the commander is inside the ship
   rested?: number; // the time on Veyra until which a good night's sleep helps
+  arms?: Arms; // missing: no weapon yet
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -146,6 +149,13 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
   // Version 10 adds stone and sand.
   9: old => {
     const s = { ...old, version: 10 }, more = (m: any) => m && Object.assign(m, { stone: m.stone ?? 0, sand: m.sand ?? 0 });
+    [s.stores, s.pack, s.mined, s.made, s.rover?.cargo, ...(s.others ?? []).map((r: any) => r.cargo)].forEach(more);
+    for (const b of s.buildings) { more(b.fed); more(b.tray); Object.values(b.chests ?? {}).forEach(more); }
+    return s;
+  },
+  // Version 11 adds ammunition.
+  10: old => {
+    const s = { ...old, version: 11 }, more = (m: any) => m && Object.assign(m, { ammo: m.ammo ?? 0 });
     [s.stores, s.pack, s.mined, s.made, s.rover?.cargo, ...(s.others ?? []).map((r: any) => r.cargo)].forEach(more);
     for (const b of s.buildings) { more(b.fed); more(b.tray); Object.values(b.chests ?? {}).forEach(more); }
     return s;
@@ -232,6 +242,11 @@ function check(s: State): void {
       if (!o) { need(o === null); continue; }
       if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work'); number(o.at); }
     }
+  }
+  if (s.arms) {
+    const a = s.arms;
+    need(a.primary === undefined || (Object.hasOwn(WEAPONS, a.primary) && WEAPONS[a.primary].slot === 'primary' && !!s.upgrades[a.primary]));
+    need(Object.entries(a.loaded).every(([k, n]) => Object.hasOwn(WEAPONS, k) && n >= 0)); number(...Object.values(a.loaded), a.best ?? 0);
   }
   if (s.rested !== undefined) number(s.rested);
   need(s.aboard === undefined || s.aboard === true);

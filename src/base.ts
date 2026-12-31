@@ -34,7 +34,7 @@ const hourIn = (g: Game, hours: number) => { const h = (6 + g.s.time / HOUR + ho
 const pair = (...two: [string, string][]) => `<div class="sum">${two.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
 /** Seconds until the batteries on a line are full or empty at the present rate. */
 const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / abs(l.net) * HOUR; };
-const fitted = (g: Game, at: 'workshop' | 'depot') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
+const fitted = (g: Game, at: 'workshop' | 'depot' | 'armory') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
 const stored = (g: Game, ...items: ItemKind[]) => { const all = atBase(g); return facts(...items.map((k): [string, string] => [RES[k].name + ' at the base', String(all[k])])); };
 
 /** How much sun there is through one day, with a line at this moment. */
@@ -68,6 +68,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
   habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew on Veyra', String(g.s.crew)], ['Beds with power', String(beds(g).length)], ...(crewAsleep(g) && g.s.crew ? [['Crew', 'Asleep until 06:00']] as [string, string][] : []), ['Meals for the crew', String(kept(g, 'meals'))], ['Water for the crew', String(kept(g, 'water'))]),
   workshop: g => fitted(g, 'workshop'),
+  armory: g => stored(g, 'ammo', 'powerCell') + fitted(g, 'armory') + facts(['Best target practice', g.s.arms?.best ? `${g.s.arms.best} seconds` : 'None yet']),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Bays in use', `${housed(g)} of ${bays(g)}`]) + all.map(r => { const v = vehicleOf(r); return meter(v.name, `${round(r.charge * 100)}%, ${round(r.charge * rangeOf(g.s.upgrades, r))} m`, r.charge) + (v.air ? meter('Its air tank', round(airOf(r) * 100) + '%', airOf(r)) : ''); }).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
