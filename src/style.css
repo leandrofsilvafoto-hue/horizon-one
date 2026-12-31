@@ -43,6 +43,8 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Oxygen"] { --icon: url("./icons/wind.svg"); }
 [data-is="Power"] { --icon: url("./icons/bolt.svg"); }
 [data-is="Cargo"] { --icon: url("./icons/package.svg"); }
+[data-is="Load"] { --icon: url("./icons/package.svg"); }
+[data-is="Fill air"] { --icon: url("./icons/wind.svg"); }
 [data-is="Rover"] { --icon: url("./icons/car-suv.svg"); }
 [data-is="Menu"] { --icon: url("./icons/menu-2.svg"); }
 [data-is="Commander"] { --icon: url("./icons/helmet.svg"); }

@@ -1,5 +1,6 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
 import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
@@ -11,12 +12,12 @@ import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, 
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
-import { atRig, emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
+import { emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
-import { SHIP, levelOf, newBuilding, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
+import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
-  LANDER, bag, bagFull, bagSize, canAfford, canBreathe, canMine, canUnload, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  me, pay, others, radiusOf, roverRange, rovers, roverSize, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
+  me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
@@ -50,8 +51,6 @@ export function tick(g: Game): void {
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   mine(g, TICK);
-  unload(g);
-  load(g);
   runBase(g, TICK);
   if (g.placing) movePlacing(g);
   if (g.cabling) moveCable(g);
@@ -66,6 +65,29 @@ export function tickBase(g: Game): void {
   g.s.time += TICK;
   runBase(g, TICK);
 }
+
+/** Is there work that time alone moves forward? */
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b));
+/** Let the base work on for the time the game was closed: building, making, digging and power, but no air used and nobody hungry. Returns what got done, in words for the player, or ''. */
+export function catchUp(g: Game, seconds: number): string {
+  const s = g.s, time = min(seconds, TUNE.awayMost);
+  if (!(time > 5) || g.cutscene) return '';
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called;
+  g.events = [];
+  // Long enough steps to be quick, short enough to follow the sun.
+  for (let left = time, step = clamp(time / 20000, 5, 15); left > 0; left -= step) {
+    const d = min(step, left);
+    s.time += d;
+    runBase(g, d, true);
+  }
+  g.events = events;
+  if (!worked) return '';
+  const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
+  const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0) - bins;
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
+  return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}`;
+}
+const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
 
 /** Move on once a step is done, past any later ones that already are. */
 function story(g: Game): void {
@@ -108,13 +130,21 @@ function drive(g: Game, d: number): void {
   r.charge = max(0, r.charge - went / roverRange(g));
   g.wheel += went / 0.72;
   g.s.x = r.x; g.s.z = r.z;
-  g.s.oxygen = min(1, g.s.oxygen + d * 0.1);
   g.stride = 0;
 }
 
 /** The rover is long and narrow, so it is three circles in a row. */
 function keepOffRover(r: RoverState, p: Point): void {
   for (const k of [-2, 0, 2]) pushOut(p, { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, 2.2);
+}
+
+/** Hook the suit up to the ship or an oxygen plant. It fills while the commander stays there. Returns why not, or ''. */
+export function refill(g: Game): string {
+  if (!airHere(g)) return 'Stand beside the ship or an oxygen plant with power';
+  if (g.s.oxygen > 0.995) return 'Your suit is full';
+  g.refilling = true;
+  sound(g, 'enter');
+  return '';
 }
 
 /** Is there something solid here? For finding a way round things. */
@@ -139,8 +169,14 @@ function walk(g: Game, d: number): void {
   keepClear(g, s, 0.5);
   for (const r of rovers(s)) keepOffRover(r, s);
   passage(g);
-  if (canBreathe(g)) s.oxygen = min(1, s.oxygen + d * 0.35);
-  else s.oxygen -= d / suitAir(g);
+  const air = g.refilling ? airHere(g) : 0;
+  if (air) {
+    s.oxygen = min(1, s.oxygen + d / air);
+    if (s.oxygen === 1) { g.refilling = false; toast(g, 'Suit full'); sound(g, 'online'); }
+  } else {
+    if (g.refilling) { g.refilling = false; toast(g, 'The air hose came off'); }
+    if (!sheltered(g)) s.oxygen -= d / suitAir(g);
+  }
   if (s.oxygen <= 0) blackout(g);
 }
 
@@ -213,23 +249,32 @@ function lookAround(g: Game): void {
   g.canBoard = false;
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
-  if (s.inRover) { if (!s.upgrades.arm) g.target = null; return; }
+  if (s.inRover) {
+    if (!s.upgrades.arm) g.target = null;
+    if (g.target) return;
+    // From the seat you reach the ship's hold, the bins of machines and building sites.
+    const b = s.buildings.find(b => (isSite(b) || (b.built >= 1 && isMachine(b.kind))) && distance(b, p) - radiusOf(b) < 5);
+    g.use = b ? { kind: b.kind, building: b.id } : atShip(g, 5) ? { kind: 'ship' } : null;
+    return;
+  }
   // Every finished building can be opened. Where you make things comes first; the others give way to a deposit that is closer.
   let closest = Infinity;
   for (const b of s.buildings) {
     const m = distance(b, p) - radiusOf(b);
-    if (b.built < 1 || m > 3.2) continue;
+    if ((b.built < 1 && !isSite(b)) || m > 3.2) continue;
     // Some buildings have places to stand at, most of them inside. The others you just walk up to.
-    const station = stationAt(b, p), makes = makesAt(b.kind).length > 0, order = station ? -1000 : makes ? m - 100 : m;
-    if (order > closest || (!station && (planOf(b)?.stations.length || (!makes && g.target && m > reach - 1.2)))) continue;
+    const site = isSite(b), station = site ? null : stationAt(b, p), makes = !site && makesAt(b.kind).length > 0, order = station ? -1000 : makes ? m - 100 : m;
+    if (order > closest || (!station && ((!site && planOf(b)?.stations.length) || (!makes && g.target && m > reach - 1.2)))) continue;
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
+  if (!g.use && !g.target && atShip(g, 3.2)) g.use = { kind: 'ship' };
   // The rover you are closest to is the one you can drive.
   const near = rovers(s).filter(r => distance(r, p) < 6).sort((a, b) => distance(a, p) - distance(b, p))[0];
   g.canBoard = !!near;
   if (near && near !== s.rover) { const rest = others(s); rest[rest.indexOf(near)] = s.rover!; s.rover = near; }
+  if (!g.use && !g.target && near && distance(near, p) < 4.5) g.use = { kind: 'rover' };
 }
 
 function mine(g: Game, d: number): void {
@@ -251,60 +296,45 @@ function mine(g: Game, d: number): void {
   }
   g.events.push({ type: 'mined', deposit: t });
   sound(g, s.inRover ? 'mineRover' : 'mineHand');
-  if (bagFull(g)) toast(g, 'Cargo full. Unload at the ship.');
-}
-
-function move(from: Stock, to: Stock, room = Infinity): number {
-  let moved = 0;
-  for (const k of ITEMS) { const n = min(from[k], room - moved); to[k] += n; from[k] -= n; moved += n; }
-  return moved;
-}
-
-function unload(g: Game): void {
-  if (!canUnload(g)) return;
-  let n = move(g.s.pack, g.s.stores);
-  if (g.s.inRover) n += move(g.s.rover!.cargo, g.s.stores);
-  if (n) { toast(g, `${n} units unloaded`); sound(g, 'unload'); }
-}
-
-/** Beside a rig, its ore goes into your pack or the rover. In handfuls, so it does not chatter while you wait there. */
-function load(g: Game): void {
-  const b = atRig(g, me(g)), room = bagSize(g) - total(bag(g));
-  if (!b || room <= 0 || (b.ore ?? 0) < Math.min(5, room)) return;
-  const got = emptyBin(b, room);
-  if (!got) return;
-  bag(g)[got.kind] += got.count;
-  toast(g, `${got.count} ${RES[got.kind].name.toLowerCase()} from the ${b.kind}${bagFull(g) ? '. Cargo full' : ''}`);
-  sound(g, 'unload');
+  if (bagFull(g)) toast(g, fullText);
 }
 
 function regrow(g: Game, d: number): void {
   if ((g.regrowTimer += d) < TUNE.regrowEvery) return;
+  const waited = g.regrowTimer / TUNE.regrowEvery;
   g.regrowTimer = 0;
   const survey = max(1, ...g.s.buildings.filter(b => b.kind === 'comms' && isPowered(g, b)).map(b => GAIN.survey[levelOf(b) - 1]));
-  for (const n of g.deposits) if (n.amount < n.full && n.mine === undefined && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey);
+  for (const n of g.deposits) if (n.amount < n.full && n.mine === undefined && distance(n, me(g)) > 40) n.amount = min(n.full, n.amount + TUNE.regrowBy * survey * waited);
 }
 
 /* ---------- The base ---------- */
 
 const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b);
 
-function runBase(g: Game, d: number): void {
+/** One step of everything that goes on without the player. away: the game is closed, so the crew rest. */
+function runBase(g: Game, d: number, away = false): void {
   const s = g.s, was = gridOf(g, SHIP).level;
   for (const b of s.buildings) if (b.built < 1) {
+    if (b.fed) {
+      if (ITEMS.some(k => siteNeeds(b, k))) continue;
+      delete b.fed;
+      toast(g, `${BLD[b.kind].name}: everything is here, and the work begins`, 4);
+      sound(g, 'place');
+      save(g);
+    }
     b.built = min(1, b.built + d / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
     toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || isMachine(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
     save(g);
   }
-  readyJobs(g);
+  s.buildings.forEach(readyJobs);
   runPower(g, d, sunShare(g.s), working(g));
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
   runJobs(g, d, (b, id) => finishJob(g, b, id));
   runRigs(g, d);
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
-  if (s.crew) runCrew(g, d);
+  if (s.crew && !away) runCrew(g, d);
   regrow(g, d);
 }
 
@@ -324,25 +354,28 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   if (id === 'spare') { (s.others ??= []).push(newRover(g, b)); toast(g, 'Another rover is ready at the depot.', 4); }
   else if (id === 'rover') toast(g, 'The rover is ready in the garage.', 4);
   else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
-  else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} more in the stores`);
+  else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} ready to collect at the ${BLD[b.kind].name.toLowerCase()}`);
   sound(g, 'craft');
   save(g);
 }
 
+/** Where the crew look for food: their quarters first, then the ship. */
+const galleys = (g: Game): Stock[] => [...g.s.buildings.filter(b => b.kind === 'habitat' && b.tray).map(b => b.tray!), g.s.stores];
+export const mealsKept = (g: Game): number => galleys(g).reduce((n, m) => n + m.meals, 0);
 /** The crew eat together, twice a day, and only work when they are fed. */
 function runCrew(g: Game, d: number): void {
   const s = g.s;
   if ((s.mealTimer -= d) <= 0) {
     s.mealTimer += TUNE.mealEvery;
-    const hungry = s.stores.meals < s.crew;
-    if (!hungry) s.stores.meals -= s.crew;
+    const hungry = mealsKept(g) < s.crew;
+    if (!hungry) { let left = s.crew; for (const m of galleys(g)) { const n = min(left, m.meals); m.meals -= n; left -= n; } }
     if (hungry && !s.hungry) radio(g, RADIO.hungry);
     s.hungry = hungry;
   }
   const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).reduce((n, b) => n + levelOf(b), 0);
   if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
   g.crewTimer = 0;
-  // The crew haul from the fullest rig. Without one they scratch about by hand.
+  // The crew haul to the ship from the fullest rig. Without one they scratch about by hand.
   const rig = s.buildings.filter(b => isMachine(b.kind) && (b.ore ?? 0) >= 5).sort((a, b) => b.ore! - a.ore!)[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
   if (got) s.stores[got.kind] += got.count;
   else s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
@@ -356,11 +389,14 @@ export function pressAction(g: Game): void {
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
-  if (g.use) { g.input.mine = false; g.events.push(g.use.kind === 'zero' ? { type: 'readLog' } : { type: 'open', at: g.use.kind, building: g.use.building, station: g.use.station }); return; }
-  if (g.target && !canMine(g)) toast(g, bagFull(g) ? 'Cargo full. Unload at the ship.' : digProblem(g, g.target.kind) + '.');
+  const u = g.use;
+  if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
+  if (g.target && !canMine(g)) toast(g, bagFull(g) ? fullText : digProblem(g, g.target.kind) + '.');
 }
 
-/** The second button, or F: drive, get out, or cancel a building. */
+/** Offer air here? Not while there is a rover to get into, unless the suit is running low. */
+export const offersAir = (g: Game): boolean => !g.refilling && g.s.oxygen < 0.98 && airHere(g) > 0 && (!g.canBoard || g.s.oxygen < 0.5);
+/** The second button, or F: drive, get out, fill the suit, or cancel a building. */
 export function pressSecond(g: Game): void {
   if (g.cutscene) return;
   const s = g.s, r = s.rover;
@@ -376,30 +412,31 @@ export function pressSecond(g: Game): void {
     g.speed = 0;
     sound(g, 'exit');
     g.events.push({ type: 'zoom', inRover: false });
-  } else if (g.canBoard && r) {
-    move(s.pack, r.cargo, roverSize(g) - total(r.cargo));
+  } else if (offersAir(g)) refill(g);
+  else if (g.canBoard && r) {
+    g.refilling = false;
     s.inRover = true;
     sound(g, 'enter');
     g.events.push({ type: 'zoom', inRover: true });
   }
 }
 
-/** Why this kind cannot be built yet, cost aside, or ''. */
+/** Why this kind cannot be marked out yet, or ''. Its materials are carried in afterwards. */
 export function buildProblem(g: Game, kind: BuildingKind): string {
   const { one, needs } = BLD[kind], c = center(g);
   if (one && findBuilding(g, kind)) return 'You have one';
-  if (kind === 'collector' && !spotsFor(kind).some(o => isFree(g, o))) return 'Find a thermal field or a frozen spring first';
+  if ((kind === 'collector' || kind === 'well') && !spotsFor(kind).some(o => isFree(g, o))) return kind === 'well' ? 'Find a frozen spring first' : 'Find a thermal field first';
   if (kind === 'rig' && !seams.some(o => isFree(g, o))) return g.s.upgrades.scanner ? 'Find an underground deposit first' : 'Make the deep scan upgrade first';
   return needs && (!c || levelOf(c) < needs) ? `Needs a level ${needs} command center` : '';
 }
-export const canBuild = (g: Game, kind: BuildingKind) => canAfford(g, BLD[kind].cost) && !buildProblem(g, kind);
+export const canBuild = (g: Game, kind: BuildingKind) => !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
   if (g.s.inRover || g.cutscene || isBelow(g.s) || !canBuild(g, kind)) return;
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
-  toast(g, kind === 'collector' ? 'Walk to a vent, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
+  toast(g, kind === 'collector' ? 'Walk to a warm vent, then tap Place.' : kind === 'well' ? 'Walk to a frozen spring, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
 }
 
 export function rotatePlacing(g: Game): void {
@@ -424,7 +461,7 @@ function movePlacing(g: Game): void {
 /** A machine needs no road. It goes right on top of a deposit you have found, and faces the ship. */
 function moveMachine(g: Game, kind: Machine): void {
   const p = g.placing!, { x, z, heading } = g.s, seam = nearestSeam(g, g.s, kind === 'rig' ? 16 : 9, kind);
-  if (!seam) { Object.assign(p, { x: x + sin(heading) * 8, z: z + cos(heading) * 8, angle: heading + Math.PI, problem: kind === 'rig' ? 'Needs an underground deposit' : 'Needs a vent' }); return; }
+  if (!seam) { Object.assign(p, { x: x + sin(heading) * 8, z: z + cos(heading) * 8, angle: heading + Math.PI, problem: kind === 'rig' ? 'Needs an underground deposit' : kind === 'well' ? 'Needs a frozen spring' : 'Needs a warm vent' }); return; }
   Object.assign(p, { x: seam.x, z: seam.z, angle: atan2(-seam.x, -seam.z) });
   p.problem = placingProblem(g, kind, p, p.angle);
 }
@@ -440,7 +477,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (nearMouth(at, radius)) return 'Too close to a mine';
   if (rovers(g.s).some(r => toFoot({ ...at, kind, angle }, r) < 3)) return 'The rover is in the way';
   if (toLava(at) < radius + 0.5) return 'Lava is in the way';
-  if (kind !== 'collector' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
+  if (kind !== 'collector' && kind !== 'well' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
   return '';
 }
@@ -449,18 +486,29 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
 const roadUnder = (g: Game, kind: BuildingKind, at: Point, angle: number) => g.s.roads.some(r => distance(r.c, at) < 70 && roadSpots(r).some(p => toFoot({ ...at, kind, angle }, p) < ROAD.half + 0.1));
 
 function place(g: Game): void {
-  const p = g.placing!, cost = BLD[p.kind].cost;
-  if (!canAfford(g, cost)) { g.placing = null; return; }
+  const p = g.placing!;
   if (p.problem) { toast(g, p.problem); sound(g, 'refuse'); return; }
-  pay(g, cost);
-  const b = newBuilding(g.s.nextId++, p.kind, p.x, p.z, p.angle);
+  const b: Building = { ...newBuilding(g.s.nextId++, p.kind, p.x, p.z, p.angle), fed: stock() };
   if (isMachine(p.kind)) { b.seam = nearestSeam(g, p, 1, p.kind)!.id; b.ore = 0; }
   g.s.buildings.push(b);
   g.placing = null;
-  if (BLD[p.kind].power || p.kind === 'battery' || isMachine(p.kind)) startCable(g, b.id); // the wiring can be done while it goes up
+  toast(g, 'Marked out. Now carry the materials here.', 5);
   g.input.mine = false;
   sound(g, 'place');
   save(g);
+}
+
+/** Take away a site nobody has put anything into. Returns why not, or ''. */
+export function clearSite(g: Game, id: number): string {
+  const s = g.s, b = buildingById(s, id);
+  if (!b || !isSite(b)) return 'The work has begun';
+  if (total(b.fed!)) return 'Take the materials out first';
+  for (const c of cablesOf(s, id)) s.stores.cable += cablePieces(cableLength(s, c.a, c.b));
+  s.cables = s.cables.filter(c => c.a !== id && c.b !== id);
+  s.buildings.splice(s.buildings.indexOf(b), 1);
+  g.use = null;
+  save(g);
+  return '';
 }
 
 /* ---------- Roads ---------- */
@@ -548,7 +596,7 @@ function moveCable(g: Game): void {
   const from = c.from === null ? null : placeOf(s, c.from)!;
   const metres = !from ? 0 : c.to !== null ? cableLength(s, c.from!, c.to) : max(1, distance(from, s) - from.radius);
   c.pieces = from ? cablePieces(metres) : 0;
-  c.problem = c.joined ? '' : metres > longest(s, c.from, c.to) ? 'Too far for one cable' : c.pieces > s.stores.cable ? `Needs ${c.pieces} cable, you have ${s.stores.cable}` : c.to === null ? 'Walk to the ship or a building' : '';
+  c.problem = c.joined ? '' : metres > longest(s, c.from, c.to) ? 'Too far for one cable' : c.pieces > atHand(g, 'cable') ? `Needs ${c.pieces} cable, you carry ${atHand(g, 'cable')}` : c.to === null ? 'Walk to the ship or a building' : '';
 }
 
 function connect(g: Game): void {
@@ -559,11 +607,11 @@ function connect(g: Game): void {
   if (c.from === null) { c.from = c.to; sound(g, 'rotate'); return; }
   if (c.joined) {
     s.cables = s.cables.filter(o => o !== cableBetween(s, c.from!, c.to!));
-    s.stores.cable += c.pieces;
-    toast(g, `Cable taken up, ${c.pieces} back in the stores`);
+    carriers(g)[0].add('cable', c.pieces);
+    toast(g, `Cable taken up. You carry ${atHand(g, 'cable')}`);
   } else {
     s.cables.push({ a: c.from, b: c.to });
-    s.stores.cable -= c.pieces;
+    useUp(g, 'cable', c.pieces);
     toast(g, 'Connected');
   }
   g.cabling = null;
@@ -589,7 +637,7 @@ function blackout(g: Game): void {
   const lost = total(g.s.pack) > 0;
   g.s.pack = stock();
   g.placing = g.cabling = g.paving = null;
-  g.mining = false;
+  g.mining = g.refilling = false;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost };
 }
 

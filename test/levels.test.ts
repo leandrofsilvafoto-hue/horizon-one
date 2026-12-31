@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BLD, BUILDINGS, DAY, GAIN, ITEMS, LEVELS, type BuildingKind } from '../src/data.ts';
 import { canCharge, makeGame, others, rovers, stateToSave, type Game } from '../src/game.ts';
+import { putIn, spotOf } from '../src/hands.ts';
 import { bays, making, startJob, whyNot } from '../src/jobs.ts';
 import { feed, feedAll, gainsOf, topLevel, upgradeOf } from '../src/levels.ts';
 import { gridOf, powerList } from '../src/power.ts';
-import { begin, buildProblem, tick } from '../src/simulation.ts';
-import { joinAll, levelOf, newBuilding, newState, readSave, stock, type Building } from '../src/state.ts';
+import { begin, buildProblem, catchUp, tick } from '../src/simulation.ts';
+import { joinAll, levelOf, newBuilding, newState, readSave, stock, trayOf, type Building } from '../src/state.ts';
 
-/** A finished base in a row, wired together, with plenty in the stores. */
+/** A finished base in a row, wired together, and a backpack with plenty of everything. */
 function base(...kinds: BuildingKind[]): Game {
   const s = newState('helix');
-  Object.assign(s, { savedAt: 1, power: 40, stores: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
+  Object.assign(s, { savedAt: 1, power: 40, pack: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
   s.buildings = kinds.map((kind, i) => ({ ...newBuilding(s.nextId++, kind, 24 + i * 16, 4, 0, 1), charge: kind === 'battery' ? 60 : 0 }));
   s.cables = joinAll(s.buildings);
   const g = makeGame(s);
@@ -19,7 +20,11 @@ function base(...kinds: BuildingKind[]): Game {
   return g;
 }
 const of = (g: Game, kind: BuildingKind) => g.s.buildings.find(b => b.kind === kind)!;
-const run = (g: Game, seconds: number, each = () => {}) => { for (let i = 0; i < seconds * 60; i++) { each(); g.s.oxygen = 1; g.s.power = 40; tick(g); } };
+/** Short waits are played, long ones pass with the game closed. */
+const run = (g: Game, seconds: number) => {
+  if (seconds > 60) for (let left = seconds; left > 0; left -= 30) { g.s.power = 40; for (const b of g.s.buildings) if (b.kind === 'battery') b.charge = 60; catchUp(g, Math.min(30, Math.max(5.1, left))); }
+  else for (let i = 0; i < seconds * 60; i++) { g.s.oxygen = 1; g.s.power = 40; tick(g); }
+};
 const raise = (g: Game, b: Building) => { const u = upgradeOf(g, b)!; assert.ok(feedAll(g, b) > 0, `${b.kind}: ${u.problem}`); run(g, u.time + 1); };
 
 test('a command center takes resources, improves itself, then the buildings around it', () => {
@@ -28,7 +33,8 @@ test('a command center takes resources, improves itself, then the buildings arou
   assert.equal(upgradeOf(g, f)!.problem, 'Improve the command center first');
   const cost = LEVELS.command![0].cost;
   assert.equal(feed(g, c, 'ironBar', 5), 5);
-  assert.equal(g.s.stores.ironBar, 495);
+  assert.equal(g.s.pack.ironBar, 495);
+  assert.equal(g.s.stores.ironBar, 0);
   run(g, 1);
   assert.equal(c.improving, undefined);
   assert.equal(feed(g, c, 'ironBar'), cost.ironBar! - 5);
@@ -37,11 +43,11 @@ test('a command center takes resources, improves itself, then the buildings arou
   assert.equal(levelOf(c), 2);
   raise(g, f);
   assert.equal(levelOf(f), 2);
-  assert.equal(making('ironBar', 2).gives.ironBar, 3);
-  const had = g.s.stores.ironBar;
-  startJob(g, f.id, 'ironBar');
-  run(g, 20);
-  assert.equal(g.s.stores.ironBar, had + 3);
+  assert.equal(making('ironBar', 2).gives.ironBar, 6);
+  trayOf(f).iron = 6;
+  assert.equal(startJob(g, f.id, 'ironBar'), '');
+  run(g, making('ironBar', 2).time + 1);
+  assert.equal(f.tray!.ironBar, 6);
 });
 
 test('improving goes one at a time, needs power and reach, and survives a save', () => {
@@ -65,8 +71,9 @@ test('improving goes one at a time, needs power and reach, and survives a save',
 test('a depot has room for one, two, then three rovers, and its level unlocks equipment', () => {
   const g = base('depot', 'battery'), d = of(g, 'depot');
   assert.equal(whyNot(g, d, 'spare'), 'Needs the rover');
-  startJob(g, d.id, 'rover');
-  run(g, 62);
+  putIn(g, spotOf(g, { at: 'building', id: d.id })!, { ironBar: 100, glass: 40, powerCell: 20, titanBar: 20 });
+  assert.equal(startJob(g, d.id, 'rover'), '');
+  run(g, making('rover').time + 1);
   assert.equal(rovers(g.s).length, 1);
   assert.match(whyNot(g, d, 'spare'), /bay/);
   assert.equal(whyNot(g, d, 'rack'), 'Needs a level 2 depot');
@@ -75,7 +82,7 @@ test('a depot has room for one, two, then three rovers, and its level unlocks eq
   assert.equal(whyNot(g, d, 'rack'), '');
   assert.equal(startJob(g, d.id, 'spare'), '');
   assert.notEqual(startJob(g, d.id, 'spare'), '');
-  run(g, 62);
+  run(g, making('spare', 2).time + 1);
   assert.equal(others(g.s).length, 1);
   assert.ok(whyNot(g, d, 'spare'));
   // The one you stand beside is the one you get into.

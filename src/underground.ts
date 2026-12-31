@@ -1,7 +1,7 @@
 // Machines that stand on something and gather it by themselves: mining rigs on deposits deep under the ground, found with a
-// ground scanner, and organic collectors on the vents of thermal fields and frozen springs. No drawing here.
+// ground scanner, and collectors on the vents of thermal fields and frozen springs, for organics and water. No drawing here.
 // Saves store their ids, so never change the order or the random sequence below. Add new ones at the end.
-import { DIG, GAIN, RES, TUNE, ZERO, type BuildingKind, type DepositKind } from './data.ts';
+import { DIG, GAIN, RES, ZERO, type BuildingKind, type DepositKind } from './data.ts';
 import type { Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
 import { mines } from './mines.ts';
@@ -10,9 +10,9 @@ import { canWork } from './power.ts';
 import { fields } from './vents.ts';
 import { levelOf, type Building, type State } from './state.ts';
 
-export type Machine = 'rig' | 'collector';
+export type Machine = 'rig' | 'collector' | 'well';
 /** What a machine stands on. vent: a hole in a field, for a collector. It never runs out. */
-export type Seam = Point & { id: number; kind: DepositKind | 'organics'; full: number; vent?: true };
+export type Seam = Point & { id: number; kind: DepositKind | 'organics' | 'water'; full: number; vent?: true };
 /** Clear of the surface deposits (0 to 999) and the veins in the mines (from 1000), which share the list of what has been found. */
 const FIRST = 2000;
 /** Mineral, metres from the ship, units. */
@@ -32,11 +32,11 @@ for (const [kind, far, full] of WANTED) for (let tries = 0; tries < 400; tries++
   break;
 }
 
-const ventSeams: Seam[] = fields.flatMap(f => f.vents.map(v => ({ ...v, kind: f.kind === 'ice' ? 'ice' as const : 'organics' as const, full: Infinity, vent: true as const })));
+const ventSeams: Seam[] = fields.flatMap(f => f.vents.map(v => ({ ...v, kind: f.kind === 'ice' ? 'water' as const : 'organics' as const, full: Infinity, vent: true as const })));
 /** Everything a machine can stand on. */
-export const spotsFor = (kind: Machine): Seam[] => kind === 'rig' ? seams : ventSeams;
-export const isMachine = (kind: BuildingKind): kind is Machine => kind === 'rig' || kind === 'collector';
-export const seamOf = (b: Building): Seam | null => (b.kind === 'collector' ? ventSeams : seams).find(o => o.id === b.seam) ?? null;
+export const spotsFor = (kind: Machine): Seam[] => kind === 'rig' ? seams : ventSeams.filter(o => (o.kind === 'water') === (kind === 'well'));
+export const isMachine = (kind: BuildingKind): kind is Machine => kind === 'rig' || kind === 'collector' || kind === 'well';
+export const seamOf = (b: Building): Seam | null => (b.kind === 'rig' ? seams : ventSeams).find(o => o.id === b.seam) ?? null;
 /** Units still down there. */
 export const leftIn = (s: State, seam: Seam): number => Math.max(0, seam.full - (s.seams?.[seam.id] ?? 0));
 export const seamsKnown = (g: Game): Seam[] => seams.filter(o => g.found.has(o.id));
@@ -46,12 +46,12 @@ export const isFree = (g: Game, seam: Seam): boolean => g.found.has(seam.id) && 
 export const nearestSeam = (g: Game, p: Point, reach = Infinity, kind: Machine = 'rig'): Seam | null => spotsFor(kind).filter(o => isFree(g, o) && distance(o, p) < reach).sort((a, b) => distance(a, p) - distance(b, p))[0] ?? null;
 
 /** The rig level that reaches a mineral. */
-export const rigLevelFor = (kind: Seam['kind']): 1 | 2 | 3 => kind === 'organics' ? 1 : Math.max(1, DIG[kind].tier - 1) as 1 | 2 | 3;
+export const rigLevelFor = (kind: Seam['kind']): 1 | 2 | 3 => kind === 'organics' || kind === 'water' ? 1 : Math.max(1, DIG[kind].tier - 1) as 1 | 2 | 3;
 export const binSize = (b: Building): number => (b.kind === 'rig' ? GAIN.bin : GAIN.jar)[levelOf(b) - 1];
 /** How full the ore bin of a rig is, 0 to 1. */
 export const binShare = (b: Building): number => Math.min(1, (b.ore ?? 0) / binSize(b));
-/** Seconds a machine takes for one unit. Harder minerals take longer, and ice comes up faster than anything grows. */
-export const rigTime = (b: Building): number => { const seam = seamOf(b); if (b.kind === 'collector') return GAIN.skim[levelOf(b) - 1] * (seam?.kind === 'ice' ? 0.6 : 1); return GAIN.dig[levelOf(b) - 1] * (seam && seam.kind !== 'organics' ? 1 + 0.25 * (DIG[seam.kind].tier - 1) : 1); };
+/** Seconds a machine takes for one unit. Harder minerals take longer, and water comes up faster than anything grows. */
+export const rigTime = (b: Building): number => { const seam = seamOf(b); if (b.kind !== 'rig') return GAIN.skim[levelOf(b) - 1] * (b.kind === 'well' ? 0.6 : 1); return GAIN.dig[levelOf(b) - 1] * (seam && seam.kind !== 'organics' && seam.kind !== 'water' ? 1 + 0.25 * (DIG[seam.kind].tier - 1) : 1); };
 
 /** Why a finished machine stands still, power aside, in words for the player, or ''. */
 export function rigProblem(g: Game, b: Building): string {
@@ -72,13 +72,15 @@ export const collectorWorking = rigWorking;
 export function runRigs(g: Game, d: number): void {
   for (const b of g.s.buildings) {
     if (!rigWorking(g, b)) continue;
-    const timer = (g.rigTimers.get(b.id) ?? 0) + d, time = rigTime(b);
-    g.rigTimers.set(b.id, timer < time ? timer : timer - time);
-    if (timer < time) continue;
-    b.ore = (b.ore ?? 0) + 1;
-    if (b.kind === 'collector') continue;
-    const dug = g.s.seams ??= {};
-    dug[b.seam!] = (dug[b.seam!] ?? 0) + 1;
+    let timer = (g.rigTimers.get(b.id) ?? 0) + d;
+    const time = rigTime(b);
+    for (; timer >= time && rigBusy(g, b); timer -= time) {
+      b.ore = (b.ore ?? 0) + 1;
+      if (b.kind !== 'rig') continue;
+      const dug = g.s.seams ??= {};
+      dug[b.seam!] = (dug[b.seam!] ?? 0) + 1;
+    }
+    g.rigTimers.set(b.id, timer % time);
   }
 }
 /** Take ore out of a rig's bin. Returns how many units and of what. */
@@ -88,5 +90,3 @@ export function emptyBin(b: Building, room: number): { kind: Seam['kind']; count
   b.ore! -= count;
   return { kind: seam.kind, count };
 }
-/** Near enough to a rig to load up. */
-export const atRig = (g: Game, p: Point): Building | null => g.s.buildings.find(b => isMachine(b.kind) && b.built >= 1 && distance(b, p) < TUNE.rigReach) ?? null;

@@ -111,9 +111,10 @@ export function listen(c: Controls): void {
     c.action();
   });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(t, () => { held = false; });
-  el('second').onclick = c.second;
-  el('third').onclick = c.third;
-  el('scan').onclick = c.scan;
+  // Buttons come and go under a finger. When one hides, its neighbour slides over, so a tap only counts for the button it began on.
+  let began: Element | null = null;
+  addEventListener('pointerdown', e => { began = (e.target as Element).closest('button'); }, true);
+  for (const id of ['second', 'third', 'scan'] as const) el(id).onclick = e => { if (!e.detail || began === el(id)) c[id](); };
   el('menu').onclick = c.menu;
   el('commander').onclick = c.gear;
 

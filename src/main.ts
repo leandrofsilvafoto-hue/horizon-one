@@ -38,10 +38,11 @@ import { openSaves, readSettings, readTracks, writeSettings, writeSlot, writeTra
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
-import { TICK, begin, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
+import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { play, setMuted } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
+import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
@@ -72,6 +73,7 @@ function startGame(into: number, s: State): void {
   showBuildings(game.s.buildings);
   resetHud();
   begin(game);
+  whileAway(s.savedAt);
   showActors(game, before, 0, 0);
   resetCamera();
   show(el('title'), false);
@@ -85,6 +87,13 @@ function dress(): void {
   resetInside();
   resetCables();
   resetRoads();
+}
+
+/** The base worked on while nobody was looking: the game was closed, or another app was in front. since: clock time. */
+function whileAway(since: number): void {
+  if (!game || since < 1e12) return; // new, or from a save that does not know
+  const news = catchUp(game, (Date.now() - since) / 1000);
+  if (news) game.events.push({ type: 'radio', text: news }, { type: 'save' });
 }
 
 async function saveGame(): Promise<void> {
@@ -121,7 +130,9 @@ function handle(e: GameEvent): void {
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
-    case 'open': letGo(); return isChest(e.station) ? openStorage(game!, e.building, e.station) : openBuilding(game!, e.building);
+    case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building);
+    case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
+    case 'openRover': letGo(); return openStorage(game!, { at: 'rover' });
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
 }
@@ -218,7 +229,7 @@ function frame(now: number): void {
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showRigs(machinesNow(g, 'rig'), who, playing ? d : 0);
-    showCollectors(machinesNow(g, 'collector'), who, playing ? d : 0);
+    showCollectors([...machinesNow(g, 'collector'), ...machinesNow(g, 'well')], who, playing ? d : 0);
     showRoads(g.s.roads, g.s.buildings);
     showCrags(g.s.buildings, g.s.roads);
     showPlacing(g.placing);
@@ -230,6 +241,7 @@ function frame(now: number): void {
     aimGameCamera(g, d);
     viewRoom(here, camera.position);
     if (playing) showHud(g, d);
+    showTimers(g, playing && !g.cutscene && !g.paving && !here, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
@@ -243,10 +255,17 @@ function frame(now: number): void {
 const machinesNow = (g: Game, kind: Machine): RigNow[] => g.s.buildings.filter(b => b.kind === kind).map(b => ({ b, digging: rigWorking(g, b), full: binShare(b), colour: LOOK.mineral[seamOf(b)!.kind] }));
 
 /** Going to the background: save, and be paused on return. */
+let left = 0; // clock time the app went to the background
 function leave(): void {
+  left ||= Date.now();
   letGo();
   void saveGame();
   if (game && !sheetOpen()) menu();
+}
+function comeBack(): void {
+  if (left) whileAway(left);
+  left = 0;
+  runEvents();
 }
 
 /** Wait for something, but not for ever. */
@@ -262,7 +281,7 @@ async function boot(): Promise<void> {
   readyStage();
   fitScreen();
   addEventListener('resize', fitScreen);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else comeBack(); });
   addEventListener('pagehide', leave);
   listen(controls);
   setTabs(openTab);
