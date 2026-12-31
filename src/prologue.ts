@@ -119,7 +119,7 @@ export function playPrologue(p: Prologue, s: Stage, t: number): Take {
     kestrel.rotation.set(0, -1.15, -0.1);
     solace.position.set(lerp(70, 104, k), 66, lerp(460, 420, k));
     solace.rotation.set(0, 2.2, 0.06);
-    ship.position.set(lerp(17, -15, k), lerp(-9, -14, k), lerp(34, 84, k));
+    ship.position.set(lerp(17, -15, k), lerp(-6, -10, k), lerp(34, 84, k));
     ship.rotation.set(-0.05, -0.62, 0.2);
     p.fleet[0].position.set(lerp(40, 0, k), 12, lerp(84, 136, k));
     p.fleet[0].rotation.set(-0.05, -0.62, 0.16);
