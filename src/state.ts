@@ -4,7 +4,7 @@ import { MINES_MOVED, mouthSpots } from './mines.ts';
 import { CELLS, depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
-import { BLD, CORPS, DAY, ITEMS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
 export const SAVE_VERSION = 10;
 
@@ -23,13 +23,17 @@ export const trayOf = (b: Building): Stock => b.tray ??= stock();
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'light', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'light', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'orders', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 /** The commander. health and dose, which is radiation: 0 to 1. over: seconds of harmful radiation so far. treat: seconds left in bed, of whole, in the building bed. */
 export type Body = { health: number; dose: number; over: number; sick?: boolean; treat?: number; whole?: number; bed?: number };
 export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
 /** kind: missing for the heavy rover, see vehicles.ts. air: share left in its own tank, missing: full. */
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number };
+/** What somebody was told to do. Places are building ids, or SHIP. item in carry: only this, or anything the place can use. Guarding and sheltering will be more of these. */
+export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number };
+/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. */
+export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null };
 export type State = {
   version: number;
   corp: CorpId;
@@ -54,9 +58,10 @@ export type State = {
   found?: number[]; // deposits and mines on the map. Older saves have none
   step: StepId;
   called: boolean; // the communications hub has reached the crew
-  mealTimer: number; // seconds until the crew eats
-  hungry: boolean;
+  mealTimer: number; // no longer used: everybody eats when they are hungry
+  hungry: boolean; // somebody has nothing to eat
   crew: number;
+  people?: Person[]; // the crew by name. Missing until they have landed, and in older saves
   foundZero: boolean;
   body?: Body; // missing in saves from before: in good health
   toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
@@ -72,7 +77,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, body: newBody(), toured: false, world: 2,
+  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: 0, hungry: false, crew: 0, foundZero: false, body: newBody(), toured: false, world: 2,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -217,6 +222,16 @@ function check(s: State): void {
     const b = s.body;
     number(b.health, b.dose, b.over); need(b.health >= 0 && b.health <= 1 && b.dose >= 0 && b.dose <= 1 && (b.sick === undefined || typeof b.sick === 'boolean'));
     if (b.treat !== undefined) { number(b.treat, b.whole); need(s.buildings.some(o => o.id === b.bed && o.kind === 'medical') && !s.inRover); }
+  }
+  if (s.people) {
+    need(Array.isArray(s.people) && s.people.length <= 200 && new Set(s.people.map(p => p.who)).size === s.people.length);
+    for (const p of s.people) {
+      number(p.x, p.z, p.food, p.water, p.rest, ...Object.values(p.load));
+      need(Number.isInteger(p.who) && p.who >= 0 && Object.entries(p.load).every(([k, n]) => (ITEMS as string[]).includes(k) && n >= 0));
+      const o = p.order;
+      if (!o) { need(o === null); continue; }
+      if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work'); number(o.at); }
+    }
   }
   if (s.rested !== undefined) number(s.rested);
   need(s.aboard === undefined || s.aboard === true);

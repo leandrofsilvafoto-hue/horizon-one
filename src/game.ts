@@ -10,8 +10,9 @@ import { isRested, type Sleep } from './sleep.ts';
 import type { Dig } from './digging.ts';
 import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
+import type { Doing } from './people.ts';
 import { isPowered, type Grid } from './power.ts';
-import { pace, type Harm } from './body.ts';
+import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
 import { SHIP, levelOf, newBody, type Building, type RoverState, type State } from './state.ts';
 
@@ -24,6 +25,7 @@ export type GameEvent =
   | { type: 'sound'; name: SoundName }
   | { type: 'mined'; deposit: Point & { kind: DepositKind } }
   | { type: 'open'; at: BuildingKind; building: number; station?: string }
+  | { type: 'openCrew'; who: number }
   | { type: 'openShip' } | { type: 'aboard'; station: ShipStation } | { type: 'openRover' }
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
@@ -36,7 +38,7 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
-export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation };
+export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined };
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
@@ -80,7 +82,10 @@ export type Game = {
   wheel: number;
   grids: Map<number, Grid>; // by building id; joined buildings share one
   wiring: string; // what grids was worked out from
-  crewTimer: number; crewNext: number;
+  crew: Map<number, Doing>; // what each of the crew is up to, by person
+  help: Map<number, number>; // how much faster work goes in a building because of the crew at it, by id
+  told: Set<string>; // what Control has already said the crew are missing
+  brought: number; // units the crew have put away since the game was opened
   regrowTimer: number; saveTimer: number;
 };
 
@@ -98,7 +103,7 @@ export function makeGame(s: State): Game {
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
     target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, refilling: false, canPark: false, portFlight: null, mining: false, exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
-    grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
+    grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
 
@@ -134,6 +139,11 @@ export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1)
 /** Is all of this in one pile? */
 export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEMS.every(k => (from?.[k] ?? 0) >= (cost[k] ?? 0));
 export const pay = (from: Stock, cost: Cost) => { for (const k of ITEMS) from[k] -= cost[k] ?? 0; };
+
+/** How fast work goes in a building: 1, or more with crew at it. */
+export const pace = (g: Game, b: Building): number => 1 + (g.help.get(b.id) ?? 0);
+/** Seconds until a building stands. */
+export const buildLeft = (g: Game, b: Building): number => (1 - b.built) * BLD[b.kind].time / pace(g, b);
 
 const online = (b: Building) => b.built >= 1;
 export const countOnline = (g: Game, kind: BuildingKind) => g.s.buildings.filter(b => b.kind === kind && online(b)).length;
@@ -176,7 +186,7 @@ export function airHere(g: Game): number {
   return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, airRover(g) ? TUNE.roverAir : Infinity, 1e9) % 1e9;
 }
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s)) / (isRested(g.s) ? TUNE.sleep.digs : 1) / (g.s.inRover ? 1 : pace(g));
+export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s)) / (isRested(g.s) ? TUNE.sleep.digs : 1) / (g.s.inRover ? 1 : vigour(g));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 /** Can the vehicle be fitted with the drill arm and so on? Only the heavy rover. */

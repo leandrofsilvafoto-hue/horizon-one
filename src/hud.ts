@@ -5,7 +5,7 @@ import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
 import { offShip, shipStation } from './aboard.ts';
 import { sleepProblem } from './sleep.ts';
 import { BODY, inTreatment, sickbed } from './body.ts';
-import { LANDER, isAboard, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { LANDER, isAboard, bag, buildLeft, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
@@ -20,6 +20,7 @@ import { buildingById, canWork, gridOf, placeOf } from './power.ts';
 import { groundAt, holeAt } from './planet.ts';
 import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
+import { crewOf, doingOf, nameOf, shortOf, tradeOf, trouble } from './people.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
@@ -50,7 +51,7 @@ el('face').innerHTML = helixEmblem('badge');
 // Health and radiation are two arcs around the oxygen, each with its number above its own side.
 const ARC = 'pathLength="100" d="M';
 el('vitals').innerHTML = `<div id="suit"><div id="body">${['Health', 'Radiation'].map(n => `<div><small data-is="${n}">${n}</small><b></b></div>`).join('')}</div><svg id="arcs" viewBox="0 0 160 160" aria-hidden="true"><path class="track" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="fill" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="track" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/><path class="limit" d="${limitMark()}"/><path class="fill dose" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/></svg><div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div></div>`
-  + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
+  + `<div id="lines">${['Power', 'Cargo', 'Rover', 'Crew'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
 const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
 el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
 
@@ -131,6 +132,7 @@ function noteworthy(g: Game): Note | null {
     const o = shipStation(g.ship.heading, s), text = { helm: 'Base, power and time', suit: `Your suit has ${round(s.oxygen * 100)}% air`, hold: `${total(s.stores)} units`, bunk: sleepProblem(g) || 'Sleep until sunrise' };
     return o && { at: offShip(g.ship.heading, o), up: 4.4, name: o.name, text: text[o.id] };
   }
+  if (g.use?.kind === 'crew') { const who = g.use.who, one = crewOf(g).find(o => o.who === who); return one ? { at: one, up: 2.3, name: `${nameOf(one)}, ${tradeOf(one).trade.toLowerCase()}`, text: doingOf(g, one)?.task.text ?? '', bad: !!trouble(g, one) } : null; }
   if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: vehicleOf(s.rover!).name, text: aboard(s.rover!) };
   if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
@@ -146,7 +148,7 @@ function noteworthy(g: Game): Note | null {
   const vent = nearestSeam(g, p, 5, 'collector') ?? nearestSeam(g, p, 5, 'well');
   if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 14).sort((a, b) => distance(a, p) - distance(b, p))[0];
-  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
+  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil(buildLeft(g, site)))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: vehicleOf(s.rover).name, text: `${round(s.rover.charge * 100)}% charge, ${aboard(s.rover)}` };
   return null;
 }
@@ -234,6 +236,10 @@ export function showHud(g: Game, d: number): void {
   if (s.rover) write(el('lines').children[2].children[0], { light: 'Light', heavy: 'Rover', digger: 'Digger' }[kindOf(s.rover)]);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
 
+  const people = crewOf(g), short = shortOf(g), idle = people.filter(o => !o.order).length;
+  show(el('lines').children[3], people.length > 0);
+  if (people.length) line(3, [[Math.min(...people.flatMap(o => [o.food, o.water])), 'var(--text)']], short || (idle ? `${idle} without orders` : `${people.length} with orders`), !!short);
+
   // Time and place.
   const part = s.time / DAY % 1, hours = (6 + part * 24) % 24, day = part < 0.5;
   if (before && s.played > before.played) speed = distance(p, before) / (s.played - before.played);
@@ -259,7 +265,7 @@ export function showHud(g: Game, d: number): void {
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else if (lying) { label('action', ''); label('second', 'Get up'); label('third', ''); }
   else {
-    label('action', g.sleep ? 'Wake up' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
+    label('action', g.sleep ? 'Wake up' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
     label('second', g.sleep ? '' : s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below || aboard ? '' : 'Build');
   }

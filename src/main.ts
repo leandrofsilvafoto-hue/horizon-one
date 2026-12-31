@@ -11,8 +11,10 @@ import './console.css';
 import { actorDust, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
+import { atDoors } from './crew.ts';
 import { openBase, openBuilding } from './base.ts';
 import { resetCables, showCables } from './cables.ts';
+import { openCrew } from './crewpage.ts';
 import { showCabin, viewCabin } from './cabin.ts';
 import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
@@ -143,6 +145,7 @@ function handle(e: GameEvent): void {
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building);
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
+    case 'openCrew': letGo(); return openCrew(game!, e.who);
     case 'aboard': letGo(); return openShipStation(game!, e.station);
     case 'openRover': letGo(); return openStorage(game!, { at: 'rover' });
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
@@ -215,7 +218,7 @@ function build(g: Game): void {
 function openTab(tab: Tab): void {
   const g = game;
   if (!g) return;
-  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else if (tab === 'base') openBase(g); else openCommander(g);
+  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else if (tab === 'base') openBase(g); else if (tab === 'crew') openCrew(g); else openCommander(g);
 }
 
 /* ---------- The loop ---------- */
@@ -251,7 +254,7 @@ function frame(now: number): void {
     else if (sheetRuns() && (sinceRefresh += d) > 0.2) { sinceRefresh = 0; refreshSheet(); }
     showDeposits(g.deposits);
     const here = inside(g), who = g.s.inRover ? g.s.rover! : g.s;
-    moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }], d);
+    moveDoors(g.s.buildings, [{ x: who.x, z: who.z, reach: g.s.inRover ? 7 : 2.2 }, ...atDoors(g)], d);
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showRigs(machinesNow(g, 'rig'), who, playing ? d : 0);
@@ -265,6 +268,7 @@ function frame(now: number): void {
     showGuides(g, doomedRoad());
     showStakes(g);
     showCables(g, here);
+    show(el('crewTab'), g.s.crew > 0);
     const aboard = isAboard(g) && !g.cutscene;
     showCabin(g.ship.heading, aboard, g.s.stores, !!g.sleep);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);

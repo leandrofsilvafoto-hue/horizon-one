@@ -1,6 +1,6 @@
 // The commander menu: who you are, what you carry, and the gear on the suit, with a line from each piece to where it sits.
 import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, type SlotId } from './data.ts';
-import { bodyOf, isSick, pace } from './body.ts';
+import { bodyOf, isSick, vigour } from './body.ts';
 import { bag, bagSize, digProblem, skillOf, suitAir, total, type Game } from './game.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
@@ -29,7 +29,7 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   const many = Math.min(size, 60), each = size / many; // the rover carries too much for one square each
   const hold = Array.from({ length: many }, (_, i) => cells[Math.floor(i * each)] ?? '<i></i>').join('');
   const identity = `<small class="cap">Veyra, sol ${sol(s)}</small><h3>${corp.name} expedition</h3>`
-    + facts(['Health', `${Math.round(bodyOf(g).health * 100)}%${isSick(g) ? ', radiation sickness' : ''}`], ['Radiation', `${Math.round(bodyOf(g).dose * 100)}%`], ['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed * pace(g)).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Mining skill', `${skill}${next ? `, next in ${next - total(s.mined)} units` : ', the highest'}`], ['Crew on Veyra', String(s.crew)])
+    + facts(['Health', `${Math.round(bodyOf(g).health * 100)}%${isSick(g) ? ', radiation sickness' : ''}`], ['Radiation', `${Math.round(bodyOf(g).dose * 100)}%`], ['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed * vigour(g)).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Mining skill', `${skill}${next ? `, next in ${next - total(s.mined)} units` : ', the highest'}`], ['Crew on Veyra', String(s.crew)])
     + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `<span>${symbol(k)}${RES[k].name} ${load[k]}</span>`).join('') : 'Empty. What you mine goes here until you put it away.'}</p></div>`;
 
   let detail = '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';

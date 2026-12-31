@@ -65,9 +65,9 @@ export type BuildingInfo = { name: string; text: string; cost: Cost; time: numbe
 export const BLD: Record<BuildingKind, BuildingInfo> = {
   solar: { name: 'Solar array', text: 'Makes 10 kW in full sun and nothing at night. Run a cable from it to whatever needs power.', cost: { iron: 16, silica: 14 }, time: 6 * min, radius: 3.4, power: 10, height: 3 },
   battery: { name: 'Battery bank', text: 'Stores 60 kWh for everything on the same cables: enough for 5 kW through a whole night.', cost: { ironBar: 10, powerCell: 2 }, time: 25 * min, radius: 2.2, power: 0, height: 2.4 },
-  oxygen: { name: 'Oxygen plant', text: 'Makes air while it has power. Walk up to it to fill your suit. It also melts ice into water.', cost: { iron: 20, ice: 20 }, time: 15 * min, radius: 3.2, power: -2, work: 3, height: 3.9 },
+  oxygen: { name: 'Oxygen plant', text: 'Makes air for four crew while it has power. Walk up to it to fill your suit. It also melts ice into water.', cost: { iron: 20, ice: 20 }, time: 15 * min, radius: 3.2, power: -2, work: 3, height: 3.9 },
   foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable. Carry the ore in, and carry the bars out.', cost: { iron: 36, silica: 24 }, time: 40 * min, radius: 6, power: -1, work: 8, height: 7 },
-  habitat: { name: 'Living quarters', text: 'Beds and a galley for four crew. The galley cooks meals, and the crew eat what is kept here.', cost: { ironBar: 24, glass: 14 }, time: 1.5 * hour, radius: 5.4, power: -2, work: 1, height: 4.8 },
+  habitat: { name: 'Living quarters', text: 'Beds and a galley for four crew. The galley cooks meals. The crew eat and drink what is kept here.', cost: { ironBar: 24, glass: 14 }, time: 1.5 * hour, radius: 5.4, power: -2, work: 1, height: 4.8 },
   workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells from what you carry in.', cost: { ironBar: 20, copper: 16 }, time: hour, radius: 4.6, power: -1, work: 4, height: 3.6 },
   hydro: { name: 'Hydroponics', text: 'A hall of growing racks. Turns water and light into organics to feed the crew.', cost: { ironBar: 26, glass: 30, water: 20 }, time: 4 * hour, radius: 7, power: -3, work: 4, height: 5 },
   depot: { name: 'Vehicle depot', text: 'Build the heavy rover and the excavator here, and fit the rover with equipment.', cost: { ironBar: 36, glass: 10, copper: 10 }, time: 5 * hour, radius: 6, power: -1, work: 5, height: 5.1 },
@@ -214,7 +214,6 @@ export const TUNE = {
   rigCable: 120, // metres, when one end is a mining rig: its mast is tall
   smellVents: { foot: 65, rover: 100 }, // metres you notice the vapour of a field from
   deepScan: { foot: 50, rover: 90 }, // metres the ground scanner looks around you
-  crewLoad: 10, // units each home's crew brings from the rigs in one round
   startCable: 16, // pieces the ship brings
   chestSize: 60, // items one chest or locker holds
   traySize: 200, // items a building keeps beside its machines
@@ -227,14 +226,38 @@ export const TUNE = {
     rested: 16, // hours it lasts after a full night
     digs: 1.2, // how much faster a rested commander digs
   },
-  mealEvery: 3600, // seconds of play between crew meals
   regrowEvery: 5,
   regrowBy: 0.01, // units. An empty deposit takes most of a day to fill up
   sight: { foot: 26, rover: 45 }, // metres you notice deposits from
   scan: { foot: 80, rover: 150, rest: 12 }, // metres a scan reaches, and seconds between two
-  crewGatherEvery: 150,
   autosaveEvery: 5,
   awayMost: 7 * 24 * hour, // seconds the base works on by itself while the game is closed
+};
+
+/** The four aboard the Long Patience. good: what they do better than the others. */
+export type Trade = 'dig' | 'build' | 'grow' | 'craft';
+export const PEOPLE: { name: string; trade: string; text: string; good: Trade }[] = [
+  { name: 'Duarte', trade: 'Engineer', text: 'Better than the others at putting up and improving buildings.', good: 'build' },
+  { name: 'Okoye', trade: 'Geologist', text: 'Better than the others at digging, by hand and with a rig.', good: 'dig' },
+  { name: 'Lindgren', trade: 'Botanist', text: 'Better than the others with plants, meals, water and air.', good: 'grow' },
+  { name: 'Sato', trade: 'Machinist', text: 'Better than the others at the foundry, the workshop and the depot.', good: 'craft' },
+];
+/** How the crew work and live. Every number is a guess, made to be changed after playing. */
+export const CREW = {
+  stroll: 1.75, run: 3, // metres a second
+  pack: 20, // units they carry
+  dig: [12, 8], // seconds for one unit, without and with the pulse cutter
+  reach: 250, // metres they go for minerals: there and back on one suit of air
+  handle: 6, // seconds to load or unload
+  least: 4, // units worth a trip from a building
+  fill: 50, // units of one kind they stack up in one building
+  help: 0.5, // how much faster work goes with one of them at it
+  better: 1.5, // times that for the one who is good at it
+  food: 5400, water: 3600, // seconds until somebody full is starving or parched
+  ask: 0.35, // they go for a meal or a drink below this
+  eat: 20, // seconds
+  awake: 4320, sleep: 600, // seconds from rested to worn out, and back
+  air: [4, 8, 12], // people one oxygen plant makes air for, by its level
 };
 
 /** The wreck of Horizon Zero, in metres from your lander. */

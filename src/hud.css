@@ -182,7 +182,7 @@
   #place { left: 0; right: 0; transform: none; justify-content: center; } #place div:nth-child(4) { display: none; }
   #vitals { flex-direction: column; align-items: flex-start; gap: 8px; left: calc(var(--left) + 4px); } #suit { width: 120px; } #arcs { width: 120px; height: 120px; } #body { width: 132px; margin: 0 -6px 2px; } #body b { font-size: 16px; } #hud #body small { font-size: 10px; } #body small::before { display: none; } #air { margin: 14px; } #bodyNote { bottom: calc(var(--bottom) + 330px); font-size: 12px; } #air { width: 92px; height: 92px; } #air b { font-size: 21px; } #hud #air small, #air span { font-size: 10px; } #lines { width: 174px; gap: 7px; } .line, .line b { font-size: 12px; }
   #actions { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 250px; gap: 8px; right: calc(var(--right) + 4px); } #actions #action { width: 100px; height: 100px; } #actions button { width: 64px; height: 64px; font-size: 12px; } #actions button::before { width: 22px; height: 22px; margin-bottom: 2px; }
-  #radio { bottom: 384px; } #toast { bottom: 304px; }
+  #radio { bottom: 412px; } #toast { bottom: 342px; }
 }
 @media (max-height: 480px) {
   #stores { left: 50%; right: auto; transform: translateX(-50%); padding: 2px 4px 5px; } #stores div { min-width: 60px; padding: 1px 4px; column-gap: 4px; } #stores b { font-size: 15px; } #stores span { font-size: 11px; }

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GAIN, MINERALS, TUNE } from '../src/data.ts';
+import { GAIN, MINERALS } from '../src/data.ts';
 import { scan } from '../src/finding.ts';
 import { makeGame, stateToSave } from '../src/game.ts';
 import { spotOf, takeOut } from '../src/hands.ts';
 import { distance } from '../src/maths.ts';
 import { mines } from '../src/mines.ts';
 import { begin, buildProblem, placingProblem, tick } from '../src/simulation.ts';
-import { newBuilding, newState, readSave, stock } from '../src/state.ts';
+import { newBuilding, newState, readSave } from '../src/state.ts';
 import { leftIn, rigLevelFor, rigProblem, rigWorking, seams } from '../src/underground.ts';
 
 /** A base with a rig on the first deposit of a kind, wired to its own reactor. */
@@ -76,13 +76,4 @@ test('without power it stands still, and hard minerals need a better rig', () =>
   assert.match(rigProblem(hard.g, hard.rig), /level 2 rig/);
   assert.equal(rigProblem(withRig('titan', 2).g, withRig('titan', 2).rig), '');
   assert.match(rigProblem(withRig('iridium', 2).g, withRig('iridium', 2).rig), /level 3 rig/);
-});
-
-test('the crew empties the bins', () => {
-  const { g, rig } = withRig();
-  const home = newBuilding(3, 'habitat', rig.x + 60, rig.z, 0, 1);
-  g.s.buildings.push(home); g.s.cables.push({ a: 2, b: 3 }); g.s.nextId = 4; g.s.crew = 4; g.s.stores = stock({ meals: 50 }); g.s.step = 'home';
-  rig.ore = 40;
-  run(g, TUNE.crewGatherEvery + 1);
-  assert.ok(g.s.stores.iron >= 10, String(g.s.stores.iron));
 });

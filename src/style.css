@@ -20,6 +20,8 @@ button:disabled { color: var(--muted); cursor: default; }
 /* Icons: drawn in the colour of the text beside them */
 [data-is]::before { content: ''; flex: none; display: inline-block; width: 1.3em; height: 1.3em; margin-right: .55em; vertical-align: -.28em; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 [data-is="Mine"], [data-is="Dig"] { --icon: url("./icons/pick.svg"); }
+[data-is="Crew"] { --icon: url("./icons/users.svg"); }
+[data-is="Talk"] { --icon: url("./icons/message.svg"); }
 [data-is="Scan"] { --icon: url("./icons/radar.svg"); }
 [data-is="Open"] { --icon: url("./icons/tool.svg"); }
 [data-is="Connect"] { --icon: url("./icons/plug-connected.svg"); }

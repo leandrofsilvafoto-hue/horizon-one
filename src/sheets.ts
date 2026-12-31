@@ -14,7 +14,7 @@ import { ZERO_LOG } from './story.ts';
 import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 
-export type Tab = 'commander' | 'base' | 'build' | 'menu';
+export type Tab = 'commander' | 'crew' | 'base' | 'build' | 'menu';
 let onClose: (() => void) | undefined, redraw: (() => void) | undefined;
 export const sheetOpen = () => !el('sheet').classList.contains('hide');
 /** This menu shows work going on, so the base must not stand still behind it. */
@@ -123,6 +123,7 @@ const HOW_TO: [string, string][] = [
   ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
+  ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],
   ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
   ['Body', 'Health comes back when you rest indoors. Uranium gives off radiation, also in your backpack, and needs the radiation suit. In the red for three minutes, you get radiation sickness, and only the medical center cures it.'],
   ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],

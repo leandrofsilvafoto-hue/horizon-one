@@ -2,7 +2,7 @@
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 import type { Harm } from './body.ts';
 import type { Point } from './maths.ts';
-import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, rovers, type Game } from './game.ts';
+import { LANDER, buildLeft, findBuilding, pace, isOnline, landingSite, me, nearestDeposit, rovers, type Game } from './game.ts';
 import { center, upgradeOf } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
 import { atBase, atHand, roomLeft, whereIs } from './hands.ts';
@@ -64,7 +64,7 @@ const joined = (g: Game, kind: BuildingKind) => g.s.buildings.some(b => b.kind =
 /** Put up a building. The step ends when it stands and, unless it only makes power, has some. */
 const build = (id: StepId & BuildingKind, title: string, text: string, radio: string): Step => {
   const going = (g: Game) => g.s.buildings.find(b => b.kind === id && b.built < 1 && !isSite(b)), site = (g: Game) => g.s.buildings.find(b => b.kind === id && isSite(b));
-  const wait = (g: Game) => { const b = going(g); return b && !isOnline(g, id) ? (1 - b.built) * BLD[id].time : null; };
+  const wait = (g: Game) => { const b = going(g); return b && !isOnline(g, id) ? buildLeft(g, b) : null; };
   return {
     id, title, text, radio, wait,
     done: g => id === 'solar' ? isOnline(g, id) : id === 'battery' ? isOnline(g, id) && joined(g, id) : g.s.buildings.some(b => b.kind === id && isPowered(g, b)),
@@ -81,12 +81,12 @@ const build = (id: StepId & BuildingKind, title: string, text: string, radio: st
 /** Make something and wait for it. count: how many must have been made since landing. */
 const make = (id: StepId, what: MakeId, title: string, text: string, radio: string, done: (g: Game) => boolean, count?: [ItemKind, number]): Step => {
   const at: BuildingKind = what in RECIPES ? RECIPES[what as RecipeId].at : UPG[what as UpgradeId].at, takes = what in RECIPES ? RECIPES[what as RecipeId].takes : UPG[what as UpgradeId].cost;
-  const job = (g: Game) => g.s.buildings.map(b => activeJob(b)).find(j => j?.make === what), maker = (g: Game): Building | null => findBuilding(g, at);
+  const job = (g: Game) => g.s.buildings.map(b => activeJob(b)).find(j => j?.make === what), maker = (g: Game): Building | null => findBuilding(g, at), left = (g: Game) => { const b = g.s.buildings.find(b => activeJob(b)?.make === what); return b ? activeJob(b)!.left / pace(g, b) : null; };
   return {
     id, title, text, radio, done,
-    wait: g => job(g)?.left ?? null,
+    wait: left,
     where: g => { const b = maker(g); return job(g) || !b ? b : source(g, takes, b.tray ?? {}, b) ?? b; },
-    progress: g => count ? `${RES[count[0]].name} ${Math.min(count[1], g.s.made[count[0]])}/${count[1]}` : job(g) ? `Working, ${clock(job(g)!.left)} left` : costProgress(takes, maker(g)?.tray ?? {}),
+    progress: g => count ? `${RES[count[0]].name} ${Math.min(count[1], g.s.made[count[0]])}/${count[1]}` : job(g) ? `Working, ${clock(left(g)!)} left` : costProgress(takes, maker(g)?.tray ?? {}),
   };
 };
 
@@ -134,8 +134,9 @@ export const STEPS: Step[] = [
   build('comms', 'Build the communications hub', 'The last thing between you and company.', 'The port looks good from up here. I can’t wake them from this end, though. That call has to come from the surface.'),
   make('call', 'signal', 'Call the crew', 'Start the transmitter at the hub, and keep the power up until it gets through.', 'The mast is up. It draws more than anything you’ve built, so fill your batteries before you start.', g => g.s.called),
   { id: 'crew', title: 'The crew is coming down', text: 'Stand by.', radio: 'We heard you. Long Patience is releasing the shuttle. Four souls. You did this.', done: g => g.s.crew > 0, where: g => landingSite(g), progress: () => '' },
+  { id: 'orders', title: 'Give your crew work', text: 'Open Crew in the menus, or walk up to one of them. They eat and drink what is kept in the living quarters.', radio: 'Four pairs of hands, Commander, and they are yours to order about. Let them dig and haul while you go further out. Keep water and meals in their quarters, and the air running.', done: g => !!g.s.people?.some(p => p.order), where: () => null, progress: () => '' },
   { id: 'signal', title: 'Find the signal', text: 'Something is transmitting to the northwest. Take the rover.', radio: 'Commander, one more thing. We’re picking up a beacon out there. It’s one of ours. That shouldn’t be possible. You’re the first ones here.', done: g => g.s.foundZero, where: () => ZERO, progress: () => '' },
-  { id: 'home', title: 'Veyra is yours', text: 'Your crew gathers minerals as long as there are meals. Keep expanding the base.', done: () => false, where: () => null, progress: g => `${g.s.crew} crew on Veyra` },
+  { id: 'home', title: 'Veyra is yours', text: 'Your crew follow your orders as long as they have food, water and air. Keep expanding the base.', done: () => false, where: () => null, progress: g => `${g.s.crew} crew on Veyra` },
 ];
 export const stepNumber = (s: State) => STEPS.findIndex(o => o.id === s.step);
 export const currentStep = (s: State) => STEPS[stepNumber(s)];
@@ -146,7 +147,10 @@ export const stepWait = (g: Game) => currentStep(g.s).wait?.(g) ?? null;
 
 export const RADIO = {
   dark: 'The base just went dark. No power means no air from the plant. Add solar arrays, and a battery bank to ride out the night.',
-  hungry: 'Your crew missed a meal, and nobody hauls ore on an empty stomach. Grow organics, and cook them in the living quarters. Leave the meals there.',
+  orders: 'Your crew are waiting for orders, Commander. Open Crew in the menus and give each of them something to do. They need meals and water in the living quarters, and an oxygen plant that runs.',
+  food: 'Your crew are out of meals, and nobody hauls ore on an empty stomach. Grow organics, and cook them in the living quarters. Leave the meals there.',
+  water: 'Your crew have nothing to drink, so they have stopped work. Bring water to the living quarters.',
+  air: 'There is not enough air for all of your crew to go out. Check the power of your oxygen plant, or run another one.',
   blackout: (lost: boolean, why: Harm) => `You blacked out, and the suit walked you home.${lost ? ' You dropped what you were carrying.' : ''} ${{ air: 'Watch your oxygen', radiation: 'Stay away from radiation', sick: 'You are sick, and it will not pass by itself. Get to a medical center', heat: 'Lava is not a campfire', wound: 'Rest inside until you have healed' }[why]}, Commander.`,
   radiationFirst: 'Your radiation is in the red. Get away from the source and rest inside, right now. A few minutes like this will make you truly sick, and only a medical center can treat that. You don’t have one yet.',
   radiation: 'Your radiation is in the red. Get away from the source and rest inside. Stay in the red for a few minutes, and you are looking at a very long time in bed.',

@@ -8,11 +8,11 @@ const PARTS: Stop[] = [
   { at: '#goal', title: 'Your objective', text: 'What to do next, and what it still needs. The orange marker out in the world shows you the way.' },
   { at: '#body', title: 'Health and radiation', text: 'Health comes back when you rest indoors. Radiation must stay low: too much for too long makes you truly sick, and the cure is a very long time in bed.' },
   { at: '#air', title: 'Oxygen', text: 'How much air your suit has left, and for how long. Fill it at the ship or at an oxygen plant, before it runs out.' },
-  { at: '#lines', title: 'Power and cargo', text: 'The power stored in the base, and how much you carry. Once you have a vehicle, a line below shows the charge of the one you last drove.' },
+  { at: '#lines', title: 'Power and cargo', text: 'The power stored in the base, and how much you carry. Once you have a vehicle, a line below shows the charge of the one you last drove. When your crew lands, a line shows how they are doing.' },
   { at: '#stores', title: 'Minerals at the base', text: 'What lies at the base in all, for information. To use it, you carry it to where it is needed. The arrow hides this bar.' },
   { at: '#dial', title: 'The map', text: 'You are in the middle. It fills up as you find deposits. Tap it to see further.' },
   { at: '#place', title: 'Time and place', text: 'The hour on Veyra, how long the light lasts, and how far away the ship is.' },
-  { at: '#commander', title: 'You', text: 'Tap your badge to see your suit, your tools, and what you are able to mine.' },
+  { at: '#commander', title: 'You', text: 'Tap your badge to see your suit, your tools, and what you are able to mine. When your crew lands, a page there gives them their jobs.' },
   { at: '#actions', title: 'What you can do', text: 'Scan looks for deposits, and Build puts up your base. The large button appears when there is something to mine, open or use.' },
   { at: '#menu', title: 'The menu', text: 'Pause, sound settings, and how to play. You can take this tour again from there.' },
 ];

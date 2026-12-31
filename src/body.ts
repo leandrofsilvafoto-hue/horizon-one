@@ -34,7 +34,7 @@ const SUIT: UpgradeId = 'shield';
 export const bodyOf = (g: Game): Body => g.s.body ??= newBody();
 export const isSick = (g: Game): boolean => !!g.s.body?.sick;
 /** 1 when well, less when sick. For walking and digging. */
-export const pace = (g: Game): number => isSick(g) ? BODY.sickPace : 1;
+export const vigour = (g: Game): number => isSick(g) ? BODY.sickPace : 1;
 export const inTreatment = (g: Game): boolean => g.s.body?.treat !== undefined;
 
 /** Radiation the commander takes in each second. Whatever adds radiation belongs in here, such as a solar storm later. */

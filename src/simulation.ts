@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
@@ -12,16 +12,17 @@ import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearM
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
+import { crewOf, meetCrew, personNear, restCrew, runPeople, shortOf } from './people.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
-import { emptyBin, inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
+import { inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
   LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  airRover, drills, me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  airRover, drills, me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
-import { BODY, bodyOf, inTreatment, leaveBed, pace, recover, runBody, runTreatment, sickbed } from './body.ts';
+import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
@@ -77,12 +78,12 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g);
-/** Let the base work on for the time the game was closed: building, making, digging and power, but no air used and nobody hungry. Returns what got done, in words for the player, or ''. */
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g) || crewOf(g).some(p => p.order);
+/** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, lay = inTreatment(g);
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g);
   g.events = [];
   g.sleep = null; // the night went by without a dream
   // Long enough steps to be quick, short enough to follow the sun.
@@ -96,8 +97,8 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
-  return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}`;
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
+  return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}${short ? ` Your crew need you: ${short}.` : ''}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
 
@@ -172,7 +173,7 @@ function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * pace(g);
+    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
@@ -290,6 +291,7 @@ function sleepOn(g: Game): void {
   g.s.time = clockAt(z);
   runPower(g, g.s.time - was, sunShare(g.s), () => false);
   const dark = gridOf(g, SHIP).level === 2;
+  restCrew(g, g.s.time - was);
   runBase(g, TICK);
   if (dark && !z.dark) { wakeUp(g); radio(g, RADIO.dark); return; }
   if (z.t >= sleepLength(z)) wakeUp(g);
@@ -363,6 +365,9 @@ function lookAround(g: Game): void {
   }
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (!g.use && !g.target && atShip(g, 3.2)) g.use = { kind: 'ship' };
+  // Somebody to give orders to.
+  const who = g.use || g.target ? null : personNear(g, p, 2.6);
+  if (who) g.use = { kind: 'crew', who: who.who };
   // The rover you are closest to is the one you can drive.
   const near = rovers(s).filter(r => distance(r, p) < 6).sort((a, b) => distance(a, p) - distance(b, p))[0];
   g.canBoard = !!near;
@@ -405,9 +410,11 @@ function regrow(g: Game, d: number): void {
 
 const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b) || sickbed(g) === b;
 
-/** One step of everything that goes on without the player. away: the game is closed, so the crew rest. */
+/** One step of everything that goes on without the player. away: the game is closed. The crew go on too, on what is kept for them. */
 function runBase(g: Game, d: number, away = false): void {
   const s = g.s, was = gridOf(g, SHIP).level;
+  if (s.crew && !away) meetCrew(g);
+  runPeople(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {
       if (ITEMS.some(k => siteNeeds(b, k))) continue;
@@ -416,7 +423,7 @@ function runBase(g: Game, d: number, away = false): void {
       sound(g, 'place');
       save(g);
     }
-    b.built = min(1, b.built + d / BLD[b.kind].time);
+    b.built = min(1, b.built + d * pace(g, b) / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
     toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || isMachine(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
@@ -430,7 +437,6 @@ function runBase(g: Game, d: number, away = false): void {
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   runTreatment(g, d, wasSick => { radio(g, wasSick ? RADIO.cured : RADIO.mended); sound(g, 'online'); });
   for (const r of rovers(s)) if (vehicleOf(r).air && airOf(r) < 1 && chargerFor(g, r) !== null) r.air = min(1, airOf(r) + d / TUNE.roverAirFills);
-  if (s.crew && !away) runCrew(g, d);
   regrow(g, d);
 }
 
@@ -463,28 +469,6 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   save(g);
 }
 
-/** Where the crew look for food: their quarters first, then the ship. */
-const galleys = (g: Game): Stock[] => [...g.s.buildings.filter(b => b.kind === 'habitat' && b.tray).map(b => b.tray!), g.s.stores];
-export const mealsKept = (g: Game): number => galleys(g).reduce((n, m) => n + m.meals, 0);
-/** The crew eat together, twice a day, and only work when they are fed. */
-function runCrew(g: Game, d: number): void {
-  const s = g.s;
-  if ((s.mealTimer -= d) <= 0) {
-    s.mealTimer += TUNE.mealEvery;
-    const hungry = mealsKept(g) < s.crew;
-    if (!hungry) { let left = s.crew; for (const m of galleys(g)) { const n = min(left, m.meals); m.meals -= n; left -= n; } }
-    if (hungry && !s.hungry) radio(g, RADIO.hungry);
-    s.hungry = hungry;
-  }
-  const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).reduce((n, b) => n + levelOf(b), 0);
-  if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
-  g.crewTimer = 0;
-  // The crew haul to the ship from the fullest rig. Without one they scratch about by hand.
-  const rig = s.buildings.filter(b => isMachine(b.kind) && inBin(b) >= 5).sort((a, b) => inBin(b) - inBin(a))[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
-  if (got) s.stores[got.kind] += got.count;
-  else s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
-}
-
 /* ---------- Things the player does ---------- */
 
 /** The large button, or E. Mining itself is held down and goes through input.mine. */
@@ -503,7 +487,7 @@ export function pressAction(g: Game): void {
     g.events.push({ type: 'aboard', station: u.station });
     return;
   }
-  if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
+  if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');
 }
 
