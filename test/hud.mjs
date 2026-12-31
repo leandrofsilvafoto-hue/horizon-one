@@ -1,12 +1,12 @@
 // Puts the screen in play through its hardest moments on every device it should fit, and fails when two parts touch or one leaves the screen.
-// Run after a build: npm run build && node test/hud.mjs [folder for screenshots] [devices, such as phone,mac]
+// Run after a build: npm run build && node test/hud.mjs [folder for screenshots] [devices, such as phone,mac] [moments, such as full,armed]
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const shots = process.argv[2], only = process.argv[3]?.split(',');
+const shots = process.argv[2], only = process.argv[3]?.split(','), some = process.argv[4]?.split(',');
 if (shots) mkdirSync(shots, { recursive: true });
 // The part of the screen the page gets, in points, and what the notch and the home bar take from it: top, right, bottom, left.
 const DEVICES = [
@@ -114,6 +114,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
+    if (some && !some.includes(moment)) continue;
     await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
