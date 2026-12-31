@@ -22,7 +22,7 @@ export function openWall(g: Game, id: number): void {
   const left = `<h3>${wallName(w)}</h3><p>${TEXT[level - 1]}${w.gate ? ' It opens by itself for you, your crew and your vehicles.' : ''}</p>` + facts(['Level', `${level} of 3`], ['Length', `${round(wallLength(w))} m`], ['Height', `${wallHigh(w)} m`], ['Joined pieces', String(row.length)])
     + (!w.fed && w.built < 1 ? meter('Being built', `${clock(ceil(wallLeft(g, w)))} left`, w.built) : w.improving !== undefined ? meter(`Becoming a ${wallName(w, level + 1).toLowerCase()}`, `${clock(ceil(wallLeft(g, w)))} left`, wallShare(w)) : '')
     + (w.built >= 1 && !urgent(w) ? upkeep(g, w) : '')
-    + '<div class="moves"><button data-id="take">Take this piece down</button></div><p class="hint">What went into it goes back to the ship.</p>';
+    + '<div class="moves"><button data-id="take">Take this piece down</button></div><p class="hint">What went into it goes back to the ship, less what is ruined.</p>';
   let right = '';
   if (wants) {
     const near = wanting(g.s, wallMiddle(w), WALLS.spill), more = near.length - (near.includes(w) ? 1 : 0), can = ITEMS.some(k => hand(k) && near.concat(w).some(o => wallNeeds(o, k)));
@@ -37,7 +37,7 @@ export function openWall(g: Game, id: number): void {
     right = `<h3>${wallName(w, next)}</h3><p>${TEXT[next - 1]}</p>` + facts(['Height', `${WALLS.high[next - 1]} m`], ['Time for this piece', span(stepTime(w, next))], ['This piece takes', costText(stepCost(w, next))], ...(others.length > 1 ? [[`All ${others.length} joined pieces take`, costText(all)] as [string, string]] : []))
       + act('raise', !no, no || 'Raise this piece') + (others.length > 1 ? `<button class="big again" data-id="raiseAll">Raise all ${others.length} joined pieces</button>` : '') + '<p class="hint">It keeps standing while you bring the materials. Your crew can carry them and help to build.</p>';
   } else right = story(w.improving !== undefined || w.built < 1 ? 'The work goes on by itself, also while the game is closed. Somebody from your crew at the walls makes it faster.' : 'This is as strong as it gets.');
-  if (w.built >= 1 && urgent(w)) right = upkeep(g, w) + right;
+  if (w.built >= 1 && urgent(w)) right = upkeep(g, w) + (raiseProblem(w) === 'Repair it first' ? '' : right);
   openSheet(wallName(w) + (w.built < 1 && w.fed ? ', marked out' : ''), `<div class="pair"><div>${left}</div><div>${right}</div></div>`, tap => {
     const [what, k] = tap.split(':'), spot = spotOf(g, { at: 'wall', id });
     if (upkeepTap(g, w, tap, show)) return;
