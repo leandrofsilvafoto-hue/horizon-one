@@ -188,7 +188,7 @@ function layGround(x: number, z: number, reach: number): void {
 }
 
 /* ---------- Rock formations ---------- */
-const plain = { columns: columnShapes(true), cliff: cliffShapes(true) };
+const plain = { columns: columnShapes(true), cliff: cliffShapes(true).map(c => simpler(c, 0.9)) };
 const formations: { field: Field; mine: typeof crags; stand: T.Matrix4[] }[] = [];
 for (const [kind, shapes] of [['columns', columnShapes()], ['cliff', cliffShapes()], ['arch', [archShape(5), archShape(12), archShape(31)]]] as [CragKind, T.BufferGeometry[]][]) shapes.forEach((shape, k) => {
   const mine = crags.filter(c => c.kind === kind && c.shape === k);
@@ -232,9 +232,10 @@ export function showDeposits(deposits: Deposit[]): void {
     depositShown[d.id] = d.amount;
     helper.position.set(d.x, groundAt(d.x, d.z) - 0.1, d.z);
     helper.rotation.set(0, d.angle, 0);
-    helper.scale.setScalar(hasOre(d) ? d.size * (0.5 + 0.5 * d.amount / d.full) : 0.0001);
+    helper.scale.setScalar(d.size * (0.5 + 0.5 * d.amount / d.full));
     helper.updateMatrix();
-    depositFields[d.kind].poses[depositSlot[d.id]].copy(helper.matrix);
+    const pose = depositFields[d.kind].poses[depositSlot[d.id]].copy(helper.matrix);
+    if (!hasOre(d)) pose.elements[15] = 0; // nothing left to draw
     stale = true;
   }
 }
@@ -284,7 +285,8 @@ export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz);
 export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); }
 
 /* ---------- Pools of light on the ground ---------- */
-export type Pool = { x: number; z: number; radius: number; colour: string };
+/** angle and long: turned that way, and stretched to this many times its width. */
+export type Pool = { x: number; z: number; radius: number; colour: string; angle?: number; long?: number };
 const poolMaterial = new T.MeshBasicMaterial({ map: softSpot, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const poolMesh = new T.Mesh(new T.BufferGeometry(), poolMaterial);
 poolMesh.renderOrder = 1;
@@ -294,14 +296,14 @@ const shadeMesh = new T.Mesh(new T.BufferGeometry(), shadeMaterial);
 scene.add(shadeMesh);
 
 /** Soft round sheets that follow the ground. */
-function drape(pools: Pool[], steps: (p: Pool) => number): T.BufferGeometry {
+function drape(pools: Pool[], steps: (p: Pool) => number, lift = 0.05): T.BufferGeometry {
   const places: number[] = [], uvs: number[] = [], colours: number[] = [], index: number[] = [], c = new T.Color();
   for (const p of pools) {
     const first = places.length / 3, N = steps(p);
     c.set(p.colour);
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-      const u = i / N, v = j / N, x = p.x + (u * 2 - 1) * p.radius, z = p.z + (v * 2 - 1) * p.radius, q = first + j * (N + 1) + i;
-      places.push(x, groundAt(x, z) + 0.05, z);
+      const u = i / N, v = j / N, across = (u * 2 - 1) * p.radius, along = (v * 2 - 1) * p.radius * (p.long ?? 1), s = sin(p.angle ?? 0), k = cos(p.angle ?? 0), x = p.x + across * k + along * s, z = p.z - across * s + along * k, q = first + j * (N + 1) + i;
+      places.push(x, groundAt(x, z) + lift, z);
       uvs.push(u, v);
       colours.push(c.r, c.g, c.b);
       if (i < N && j < N) index.push(q, q + N + 1, q + 1, q + N + 1, q + N + 2, q + 1);
@@ -320,6 +322,22 @@ export function showPools(pools: Pool[], footprints: Pool[]): void {
   poolMesh.geometry = drape([{ x: 0, z: 0, radius: 11, colour: LOOK.light.pool }, ...pools], () => 14);
   shadeMesh.geometry.dispose();
   shadeMesh.geometry = drape([{ x: 0, z: 0, radius: 7, colour: '#000' }, ...footprints], shadeSteps);
+}
+/** Lamplight on the ground. It multiplies what is already drawn, so grit, slabs and road marks show up in it as under a real lamp, at almost no cost. */
+const lampPower = { value: 0 };
+const lampMaterial = new T.ShaderMaterial({
+  defines: { USE_FOG: '' }, // so that it bends with the ground it lies on, see surfaces.ts
+  uniforms: { lampPower }, vertexColors: true, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
+  vertexShader: 'varying vec2 at; varying vec3 tint; varying float far; void main() { at = uv * 2. - 1.; tint = color;\n#include <begin_vertex>\n#include <project_vertex>\nfar = -mvPosition.z; }',
+  fragmentShader: 'uniform float lampPower; varying vec2 at; varying vec3 tint; varying float far; void main() { float r = dot(at, at), edge = max(1. - r, 0.); gl_FragColor = vec4(tint * lampPower * edge * edge / (1. + 5. * r) * exp(-far * .004), 1.); }',
+});
+const lampSheets = new Map<string, T.Mesh>();
+/** what: whose lamps these are, so each owner can change its own. */
+export function showLamplight(what: string, lamps: Pool[]): void {
+  let sheet = lampSheets.get(what);
+  if (!sheet) { lampSheets.set(what, sheet = new T.Mesh(new T.BufferGeometry(), lampMaterial)); sheet.renderOrder = 0; scene.add(sheet); }
+  sheet.geometry.dispose();
+  sheet.geometry = drape(lamps, p => p.radius * (p.long ?? 1) > 6 ? 12 : 5, 0.09);
 }
 /** The dark at the foot of the pillars and arches, so they stand in the ground and not on it. */
 function shadeCrags(): void {
@@ -582,7 +600,9 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   mist.day = day;
   mist.centre.copy(centre);
   mist.sun.copy(sunColour.value);
-  poolMaterial.opacity = lerp(0.2, 0.02, day);
+  poolMaterial.opacity = lerp(L.poolGlow, 0.01, day);
+  lampPower.value = L.lampOnGround * (1 - day) * (1 - indoors);
+  for (const sheet of lampSheets.values()) sheet.visible = day < 0.97 && !below && coverYaw === null;
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   if (coverYaw !== coverNow) hangGiant(coverYaw);
   if (coverYaw !== null) lightCover(centre);

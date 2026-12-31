@@ -68,7 +68,7 @@ type Detailed = T.Mesh & { userData: { fine?: T.BufferGeometry; coarse?: number 
 export function showLevel(scene: T.Object3D, level: Level): void {
   scene.traverseVisible(o => {
     const m = o as Detailed;
-    if (!m.isMesh || m.material !== kitMaterial) return;
+    if (!m.isMesh || m.material !== kitMaterial || !(m.userData.fine ?? m.geometry).attributes.position?.count) return; // or its shape is still on the way
     if (!m.userData.fine) { if (!level) return; m.userData.fine = m.geometry; }
     const wanted = level ? copiesOf(m.userData.fine, m.userData.coarse ?? 1)[level] : m.userData.fine;
     if (m.geometry !== wanted) m.geometry = wanted;

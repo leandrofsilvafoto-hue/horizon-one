@@ -4,7 +4,8 @@ import { TUNE, ZERO } from './data.ts';
 import { landingSite, hasOre, others, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, near, smooth, turn } from './maths.ts';
-import { discard, makeRover, meshes, wreckModel, type RoverMesh } from './models.ts';
+import { discard, meshes, wreckModel } from './models.ts';
+import { makeRover, type RoverMesh } from './rover.ts';
 import { resetCrew, showCrew } from './crew.ts';
 import { makeMan, type Man } from './man.ts';
 import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
@@ -16,7 +17,7 @@ import { bareGround } from './roads.ts';
 import { softSpot } from './surfaces.ts';
 import { landingDust, settleDust } from './dust.ts';
 import { leaveTracks } from './tracks.ts';
-import { aimTorch, kickDust, puff, scene } from './world.ts';
+import { aimTorch, kickDust, puff, scene, showLamplight } from './world.ts';
 
 const { sin, cos, atan2 } = Math;
 let ship: Ship, man: Man, rover: RoverMesh | null = null, spares: RoverMesh[] = [], crewShip: Ship | null = null, rampOut = 0;
@@ -44,6 +45,8 @@ export function resetActors(): void {
   crewShip?.discard();
   resetCrew();
   rover = crewShip = null;
+  beams = '';
+  showLamplight('rovers', []);
   rampOut = 0;
   ship = makeShip(accent);
   ship.group.rotation.order = 'YXZ';
@@ -90,6 +93,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   showMan(g, out ?? between(before.man, s, t), d, out?.lift);
   if (s.rover) showRover(g, rover ??= newRover(), s.inRover ? between(before.rover, s.rover, t) : { ...near(s, s.rover), heading: s.rover.heading }, true, d);
   others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), { ...near(s, r), heading: r.heading }, false, d));
+  parkedBeams(g);
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5;
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
   else focus.copy(man.group.position).y += 1.4;
@@ -172,7 +176,7 @@ const bare = (g: Game) => (x: number, z: number) => bareGround(g.s.buildings, g.
 /** How a rover sits on its springs: tilt and height, each with its own speed. */
 type Springs = { speed: number; heading: number; x: number; z: number; steer: number; dive: number; diveV: number; roll: number; rollV: number; sink: number; sinkV: number; high: number };
 const springs = new WeakMap<RoverMesh, Springs>();
-function newRover(): RoverMesh { const r = makeRover(accent); scene.add(r.group); return r; }
+function newRover(): RoverMesh { const r = makeRover(); scene.add(r.group); return r; }
 /** now: the one being driven, or driven last. */
 function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean, d: number): void {
   const { group, body, wheels, arm, rack } = mesh, sx = sin(r.heading), cz = cos(r.heading);
@@ -202,6 +206,15 @@ function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean, d: number): 
     leaveTracks(mesh, 'wheel', r.x, r.z, r.heading, bare(g));
   }
   arm.rotation.y = now && g.s.inRover && g.mining ? sin(g.s.time * 40) * 0.03 : 0;
+}
+
+/** Headlights of the rovers nobody is driving. The one being driven has the real lamp. */
+let beams = '';
+function parkedBeams(g: Game): void {
+  const s = g.s, out = [...s.rover && !s.inRover ? [s.rover] : [], ...others(s)].filter(r => !roomAt(s.buildings, r)).map(r => ({ ...near(s, r), heading: r.heading })), key = out.map(r => [r.x, r.z, r.heading].map(n => n.toFixed(1))).join();
+  if (key === beams) return;
+  beams = key;
+  showLamplight('rovers', out.map(r => ({ x: r.x + sin(r.heading) * 6.6, z: r.z + cos(r.heading) * 6.6, radius: 3.4, long: 1.55, angle: r.heading, colour: LOOK.light.beam })));
 }
 
 /** Sparks and dust that go on while something is happening. */

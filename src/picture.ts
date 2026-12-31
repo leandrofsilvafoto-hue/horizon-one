@@ -61,7 +61,7 @@ const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; u
 const soften = pass(`void main() { vec3 c = texture2D(map, at).rgb; float sum = 0., all = 0.;
   for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 s = texture2D(map, at + px * vec2(x, y)).rg; float w = max(1. - abs(s.g - c.g) / (.02 * c.g + .15), .001); sum += s.r * w; all += w; }
   gl_FragColor = vec4(sum / all, c.g, c.b, 1.); }`, { map, px });
-const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, lit; uniform vec4 lens; uniform mat4 stand; uniform vec3 mistColour, sunAt, sunColour; uniform float exposure, glow, vignette, grain, time;
+const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, lit; uniform vec4 lens; uniform mat4 stand; uniform vec3 mistColour, sunAt, sunColour; uniform float exposure, contrast, glow, vignette, grain, time;
   vec3 film(vec3 v) { v *= .6; return clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0., 1.); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
@@ -74,8 +74,10 @@ const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, li
     vec2 d = at - .5;
     c = film(c * exposure * (1. - vignette * smoothstep(.1, .62, dot(d, d) * 1.5)));
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
+    // Contrast around a dark grey, so shadows deepen while white hulls and lamps keep their light.
+    c = mix(c, c * c * (3. - 2. * c) * 1.06, contrast);
     gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + time) - .5) * grain, 1.);
-  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
+  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, contrast: { value: P.contrast }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
 
 const size = new T.Vector2();
 export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number; shade: number; centre: T.Vector3; sunAt: T.Vector3; sun: T.Color } | null = null): void {
