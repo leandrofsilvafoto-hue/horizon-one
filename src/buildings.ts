@@ -9,7 +9,8 @@ import { buildingModel, decalMaterial, glassMaterial, type Door } from './models
 import { groundAt } from './planet.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
-import { kickDust, scene, showPools } from './world.ts';
+import { planOf } from './plans.ts';
+import { kickDust, scene, showLamplight, showPools, type Pool } from './world.ts';
 
 type Batch = { meshes: T.InstancedMesh[]; door?: { mesh: T.InstancedMesh; at: Door['at'] }; room: number };
 const helper = new T.Object3D();
@@ -56,6 +57,7 @@ export function resetBuildings(): void {
   batches = new Map();
   liftRoof(null);
   showPools([], []);
+  showLamplight('buildings', []);
   shown = plotted = '';
 }
 
@@ -72,6 +74,13 @@ function liftRoof(b: Building | null): void {
   scene.add(roof);
 }
 
+/** The lamp over a door shines on the ground before it. */
+function doorLight(b: Building): Pool[] {
+  const door = planOf(b)?.door;
+  if (!door) return [];
+  const s = Math.sin(b.angle), c = Math.cos(b.angle), wide = door.wide * 0.6 + 2.2, z = door.z + wide * 0.55;
+  return [{ x: b.x + door.x * c + z * s, z: b.z - door.x * s + z * c, radius: wide, colour: LOOK.light.flood, angle: b.angle, long: 1.15 }];
+}
 /** Match the drawn base to the saved one. Does nothing when nothing changed. */
 export function showBuildings(all: Building[], inside: Building | null = null): void {
   liftRoof(inside);
@@ -81,7 +90,8 @@ export function showBuildings(all: Building[], inside: Building | null = null): 
   const plot = all.length + ':' + all.reduce((n, b) => n + b.built, 0), grown = plot !== plotted;
   plotted = plot;
   if (grown) {  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
-    all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' }))); }
+    all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' })));
+    showLamplight('buildings', [{ x: 0, z: 0, radius: 9, colour: LOOK.light.flood }, ...all.filter(b => b.built >= 1).flatMap(doorLight)]); }
   for (const kind of BUILDINGS) for (const level of [1, 2, 3] as const) {
     const name = kind + level, list = all.filter(b => b.kind === kind && levelOf(b) === level);
     let batch = batches.get(name);

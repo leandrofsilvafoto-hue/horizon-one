@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { BLD, BUILDINGS, type BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
-import { buildingModel, discard, makeRover, meshes } from './models.ts';
+import { buildingModel, discard, meshes } from './models.ts';
+import { makeRover } from './rover.ts';
 import { renderer } from './view.ts';
 import { scene as world } from './world.ts';
 
@@ -20,7 +21,7 @@ export function drawThumbs(): void {
   renderer.setSize(640, 400, false);
   for (const kind of [...BUILDINGS, 'rover'] as const) {
     let group: T.Group;
-    if (kind === 'rover') { const r = makeRover(accent); r.arm.visible = r.rack.visible = false; group = r.group; } else group = meshes(buildingModel[kind](accent));
+    if (kind === 'rover') { const r = makeRover(); r.arm.visible = r.rack.visible = false; group = r.group; } else group = meshes(buildingModel[kind](accent));
     const tall = kind === 'rover' ? 0 : BLD[kind].height, size = kind === 'rover' ? 3.6 : Math.max(BLD[kind].radius, tall * 0.5);
     scene.add(group);
     camera.position.set(size * 2.6, size * 2, size * 3.4);

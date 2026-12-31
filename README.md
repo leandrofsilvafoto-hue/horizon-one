@@ -17,7 +17,8 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | To change | Edit |
 | --- | --- |
 | Colours, light, sky | `src/look.ts` |
-| Shapes of ships, buildings, rover | `src/models.ts` |
+| Shapes of ships and buildings | `src/models.ts` |
+| Shape of the rover | `tools/blender/rover.py`, which writes `src/scans/rover.bin` (how to run it is at the top); its colours are in `src/rover.ts` |
 | What rock, hull and crystal look like up close | `src/surfaces.ts` |
 | Glow, contrast, grain | `src/look.ts` (`picture`), drawn by `src/picture.ts` |
 | Page layout and type sizes | `src/style.css` (basics, title, film), `src/hud.css` (in play), `src/console.css` (menus) |
