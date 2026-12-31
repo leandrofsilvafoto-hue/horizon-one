@@ -19,7 +19,7 @@ import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
 export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId;
-type Fit = { worn?: Worn; primary?: WeaponId | null; sidearm?: WeaponId | null; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
+type Fit = { primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
 const L = LOOK.stage, FOV = 24;
