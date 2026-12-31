@@ -61,9 +61,16 @@ function rockPattern(): T.Texture {
    ground and hull files: slope in red and green, shade in blue. */
 const loader = new T.TextureLoader(), loading: Promise<unknown>[] = [];
 let arrived = 0;
+/** Four pictures at a time: a browser may allow only six downloads from one place, and the lettering must not wait behind them. */
+let busy = 0;
+const queue: (() => void)[] = [];
+async function inTurn<R>(fetchIt: () => Promise<R>): Promise<R> {
+  if (busy >= 4) await new Promise<void>(go => queue.push(go)); else busy++;
+  try { return await fetchIt(); } finally { const next = queue.shift(); if (next) next(); else busy--; }
+}
 export function image(address: string, grey = 128): T.Texture {
   const texture = finish(new T.Texture(plain(grey)));
-  loading.push(loader.loadAsync(address).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
+  loading.push(inTurn(() => loader.loadAsync(address)).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
   return texture;
 }
 /** Something else that arrives with the pictures. */
