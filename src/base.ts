@@ -1,7 +1,7 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
 import { crewAsleep } from './sleep.ts';
-import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
+import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, WEAPONS, type BuildingKind, type Cost, type ItemKind, type UpgradeId, type WeaponId } from './data.ts';
 import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
 import { openStorage } from './storage.ts';
@@ -19,6 +19,8 @@ import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { refill, startCable } from './simulation.ts';
+import { weaponFacts } from './commander.ts';
+import { carry, primaryOf, startPractice } from './weapons.ts';
 import { setStage, showGear } from './stage.ts';
 import { binShare, binSize, inBin, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
 import { SHIP, isSite, levelOf, type Building, type MakeId } from './state.ts';
@@ -150,6 +152,7 @@ function stores(g: Game): string {
   return `<h3>Stores</h3><p>Everything at the base and where it lies. Buildings only use what you carry to them.</p><h4>Out of the ground</h4><div class="goods">${ITEMS.filter(k => RES[k].raw).map(card).join('')}</div><h4>Made at the base</h4><div class="goods">${ITEMS.filter(k => !RES[k].raw).map(card).join('')}</div>`;
 }
 
+const isWeapon = (id: string | undefined): id is WeaponId => !!id && Object.hasOwn(WEAPONS, id);
 const GEAR = { drill: 'tool', pack: 'pack', tank: 'air', shield: 'suit' } as const;
 /** The menu of one building: what it can make, what it is making, and what it is connected to. */
 export function openBuilding(g: Game, id: number, seen?: MakeId, again = false): void {
@@ -162,6 +165,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   const show = (next?: MakeId, live = false) => openBuilding(g, id, next, live);
   if (!again) {
     if (now === 'light' || now === 'digger') setStage(now);
+    else if (isWeapon(now)) setStage(now);
     else if (b.kind === 'depot') setStage('heavy', { arm: !!up.arm || now === 'arm', rack: !!up.rack || now === 'rack' });
     else if (b.kind === 'workshop' && gear) { setStage('commander'); showGear(GEAR[now as keyof typeof GEAR]); }
     else setStage(b.kind, { level: levelOf(b) });
@@ -176,8 +180,9 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
     + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
     + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
-    + makes.map(m => item(m, isUpgrade(m) || m === 'signal' || m === 'spare' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
+    + makes.map(m => item(m, isWeapon(m) ? photo(thumbs[m]) : isUpgrade(m) || m === 'signal' || m === 'spare' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, isWeapon(m) && up[m] ? m === primaryOf(g) ? 'On your back' : WEAPONS[m].slot === 'sidearm' ? 'On your thigh' : 'In the rack' : note(m), m === now, !whyNot(g, b, m))).join('')
     + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
+    + (b.kind === 'armory' && b.built >= 1 ? tool('drones', 'Practice', 'Target practice', g.s.arms?.best ? `Your best is ${g.s.arms.best} seconds` : 'Six drones to shoot at') : '')
     + (g.s.crew && canHelp(b) ? tool('crew', 'Crew', atWork.length ? `${atWork.map(nameOf).join(' and ')} ${atWork.length > 1 ? 'work' : 'works'} here` : 'Send somebody to help', pace(g, b) > 1 ? `Work goes ${round((pace(g, b) - 1) * 100)}% faster now` : atWork.length ? 'Not at work right now' : 'Work goes faster with crew at it') : '')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
   openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '')), tap => {
@@ -185,6 +190,8 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
     if (what === 'crew') return openCrew(g, atWork[0]?.who, { job: 'work', at: id });
     if (what === 'open') return openStorage(g, { at: 'building', id });
+    if (what === 'drones') { const no = startPractice(g, b); closeSheet(); if (no) g.events.push({ type: 'toast', text: no + '.' }); return; }
+    if (what === 'carry') { carry(g, now as WeaponId); return show(now, true); }
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
     if (what === 'flip') { flip(g, b); return show(now, true); }
@@ -203,9 +210,10 @@ const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portF
 
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
+  if (isWeapon(id) && done) return `<h3>${m.name}</h3><p>${m.text}</p>` + weaponFacts(g, id) + (WEAPONS[id].slot === 'sidearm' ? '' : act('carry', id !== primaryOf(g), id === primaryOf(g) ? 'You carry this one' : 'Carry this one'));
   const bring = lacks(b, m.takes, m.once ? 1 : TUNE.queue), can = ITEMS.some(k => bring[k] && atHand(g, k)), out = readyIn(b), ready = ITEMS.reduce((n, k) => n + (out[k] ?? 0), 0);
   return `<h3>${m.name}</h3><p>${m.text}</p>` + (done ? '' : costList(g, m.takes, b.tray ?? {}, b.id) + (can ? `<button class="big again" data-id="fill">Put in what you carry for this</button>` : ''))
-    + facts(['Takes', span(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
+    + (isWeapon(id) ? weaponFacts(g, id) : '') + facts(['Takes', span(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`)
     + (ready ? `<button class="big again" data-id="take">Take what is ready, ${ready}</button>` : '');
 }

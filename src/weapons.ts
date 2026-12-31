@@ -86,7 +86,7 @@ export function reload(g: Game): string {
   if (loadedIn(g, id) >= w.holds) return 'Fully loaded';
   if (!atHand(g, w.takes)) return `No ${RES[w.takes].name.toLowerCase()} left. ${w.takes === 'ammo' ? 'An armory makes more' : 'A workshop makes more'}`;
   a.reload = w.reload;
-  g.events.push({ type: 'sound', name: 'reload' });
+  g.events.push({ type: 'sound', name: id === 'shotgun' ? 'shells' : id === 'plasma' ? 'cell' : 'reload' });
   return '';
 }
 

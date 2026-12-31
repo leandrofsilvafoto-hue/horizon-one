@@ -8,7 +8,7 @@ import '@fontsource/geist-mono/latin-500.css';
 import './style.css';
 import './hud.css';
 import './console.css';
-import { actorDust, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
+import { actorDust, fired, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { atDoors } from './crew.ts';
@@ -23,7 +23,7 @@ import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent 
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
-import { hear, minedSound } from './heard.ts';
+import { gunSound, burstSound, hear, minedSound, struckSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
@@ -50,6 +50,9 @@ import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacin
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
 import { endTour, nextStop, startTour, touring } from './tour.ts';
+import { resetShots, showBurst, showShot, showShots, showStruck } from './shots.ts';
+import { drawWeapon, primaryOf, putAway, reload, sidearmOf } from './weapons.ts';
+import { WEAPONS } from './data.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
 import { dozing, showSleep } from './sleepscreen.ts';
 import { showTimers } from './timers.ts';
@@ -92,6 +95,7 @@ function startGame(into: number, s: State): void {
 
 /** Clear away the last game's vehicles and buildings. */
 function dress(): void {
+  resetShots();
   resetActors();
   resetBuildings();
   resetInside();
@@ -140,10 +144,13 @@ function handle(e: GameEvent): void {
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
     case 'mined': minedSound(e.deposit.kind, game!.s.inRover); if (e.deposit.kind === 'stone' || e.deposit.kind === 'sand') return; return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'shot': showShot(e.weapon, fired(WEAPONS[e.weapon].kick), e.ends); return gunSound(e.weapon);
+    case 'burst': showBurst(e); return burstSound(e);
+    case 'struck': showStruck(e); return struckSound(e, e.down);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
-    case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building);
+    case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building, e.station === 'rack' ? primaryOf(game!) ?? sidearmOf(game!) ?? undefined : undefined);
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
     case 'openCrew': letGo(); return openCrew(game!, e.who);
     case 'aboard': letGo(); return openShipStation(game!, e.station);
@@ -192,11 +199,13 @@ const controls: Controls = {
   second: act(pressSecond),
   third: act(g => {
     if (g.sleep || isAboard(g)) return;
+    if (g.arms.out) { const no = reload(g); if (no) g.events.push({ type: 'toast', text: no + '.' }, { type: 'sound', name: 'empty' }); return; }
     if (g.paving) return nextTool();
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
-  scan: act(g => { if (!isAboard(g) && !g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
+  arms: act(drawWeapon),
+  scan: act(g => { if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
   gear: act(g => { if (g.sleep) return; letGo(); openCommander(g); }),
   drawing: () => !!game?.paving,
   draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
@@ -288,6 +297,7 @@ function frame(now: number): void {
   settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
   if (g && !g.cutscene && el('hud').classList.contains('hide')) { show(el('hud'), true); drawFrame(); }
+  showShots(g, !g || stopped() ? 0 : d, camera.quaternion);
   movePuffs(d, camera.quaternion);
   const room = moveStage(d);
   if (room) showLeads();
