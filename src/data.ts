@@ -76,7 +76,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 30, copper: 16, circuit: 5, powerCell: 2 }, time: 2.5 * hour, radius: 5, power: 0, work: 8, height: 11 },
   collector: { name: 'Organic collector', text: 'Stands on a warm vent and skims the living mats for organics. It never runs out.', cost: { ironBar: 24, glass: 20, circuit: 4 }, time: 3 * hour, radius: 4, power: 0, work: 4, height: 6 },
   well: { name: 'Water collector', text: 'Stands on a frozen spring, melts the ice as it forms and keeps the water in its tank. It never runs out.', cost: { ironBar: 16, glass: 8, copper: 8 }, time: 45 * min, radius: 4, power: 0, work: 4, height: 6 },
-  medical: { name: 'Medical center', text: 'Treats wounds, washes out radiation, and is the only cure for radiation sickness. That takes an hour in bed, and you can do nothing else meanwhile.', cost: { ironBar: 28, glass: 18, circuit: 6, water: 10 }, time: 3 * hour, radius: 5, power: -1, work: 6, height: 4.6 },
+  medical: { name: 'Medical center', text: 'Treats wounds, washes out radiation, and is the only cure for radiation sickness. That takes three hours in bed, less at a higher level, and you can do nothing else meanwhile.', cost: { ironBar: 28, glass: 18, circuit: 6, water: 10 }, time: 3 * hour, radius: 5, power: -1, work: 6, height: 4.6 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
@@ -112,7 +112,7 @@ export const GAIN = {
   battery: [1, 2, 3.5],
   air: [16, 10, 6], // seconds an oxygen plant takes to fill an empty suit
   bays: [1, 2, 3], // rovers a depot has room for
-  cure: [60 * min, 40 * min, 25 * min], // in bed with radiation sickness
+  cure: [3 * hour, 2 * hour, hour], // in bed with radiation sickness
   mend: [5 * min, 3 * min, 2 * min], // in bed with the gauge full of radiation, or with no health left. Less for less
   survey: [1, 1.5, 2], // how fast deposits refill
 };

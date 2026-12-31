@@ -74,11 +74,11 @@ test('sickness does not go away by itself and holds health down', () => {
   assert.ok(isSick(g) && g.s.body!.health <= BODY.sickTop + 1e-9);
 });
 
-test('the cure takes an hour in bed, holds without power and starts over when you get up', () => {
+test('the cure takes three hours in bed, two or one in a better center, holds without power and starts over when you get up', () => {
   const dark = ward(false, { body: sick() });
   assert.equal(treatProblem(dark.g, dark.b), 'Needs power');
   const { g, b } = ward(true, { body: sick() });
-  assert.equal(treatmentTime(g, b), GAIN.cure[0]);
+  assert.deepEqual(([1, 2, 3] as const).map(level => treatmentTime(g, { ...b, level: level === 1 ? undefined : level })), [3 * 3600, 2 * 3600, 3600]);
   assert.equal(startTreatment(g, b), '');
   const at = [g.s.x, g.s.z];
   g.input = { x: 1, z: 0, mine: false };
@@ -109,7 +109,7 @@ test('treatment goes on while the game is closed, and a save in bed loads in bed
   assert.ok(inTreatment(again));
   catchUp(again, 1800);
   assert.ok(isSick(again) && Math.abs(again.s.body!.treat! - (GAIN.cure[0] - 1800)) < 30, String(again.s.body!.treat));
-  catchUp(again, 1900);
+  catchUp(again, GAIN.cure[0] - 1700);
   assert.ok(!isSick(again) && !inTreatment(again));
   assert.equal(again.s.body!.health, 1);
 });
