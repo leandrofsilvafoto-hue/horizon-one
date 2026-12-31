@@ -10,9 +10,10 @@ import { groundAt } from './planet.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
 import { planOf } from './plans.ts';
+import { canWear, setWear } from './worn.ts';
 import { kickDust, scene, showLamplight, showPools, type Pool } from './world.ts';
 
-type Batch = { meshes: T.InstancedMesh[]; door?: { mesh: T.InstancedMesh; at: Door['at'] }; room: number };
+type Batch = { meshes: T.InstancedMesh[]; list: Building[]; door?: { mesh: T.InstancedMesh; at: Door['at'] }; room: number };
 const helper = new T.Object3D();
 let batches = new Map<string, Batch>();
 const accent = LOOK.accent;
@@ -21,7 +22,7 @@ let shown = '', plotted = '';
 const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, medical: LOOK.model.airGlow, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
 
 function makeBatch(kind: BuildingKind, level: 1 | 2 | 3, room: number): Batch {
-  const m = buildingModel[kind](accent, level), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, room };
+  const m = buildingModel[kind](accent, level), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, list: [], room };
   const add = (shape: T.BufferGeometry, material: T.Material, shadow: boolean) => {
     const mesh = new T.InstancedMesh(shape, material, room);
     mesh.castShadow = mesh.receiveShadow = shadow;
@@ -33,6 +34,7 @@ function makeBatch(kind: BuildingKind, level: 1 | 2 | 3, room: number): Batch {
   for (const d of m.decals) add(d.shape, decalMaterial(d), false);
   if (m.glass) { add(m.glass, glassMaterial, false); meshes[meshes.length - 1].renderOrder = 1; }
   if (m.door) { add(m.door.shape, kitMaterial, true); batch.door = { mesh: meshes[meshes.length - 1], at: m.door.at }; }
+  canWear(meshes, room);
   return batch;
 }
 /** Not drawn, but still throws the building's shadow, so a room stays dim while its roof is off. */
@@ -84,6 +86,10 @@ function doorLight(b: Building): Pool[] {
 /** Match the drawn base to the saved one. Does nothing when nothing changed. */
 export function showBuildings(all: Building[], inside: Building | null = null): void {
   liftRoof(inside);
+  arrange(all, inside);
+  for (const { meshes, list } of batches.values()) list.forEach((b, i) => setWear(meshes[0], i, b, b.id)); // the others share it
+}
+function arrange(all: Building[], inside: Building | null): void {
   const key = all.length + ':' + all.reduce((n, b) => n + b.built + doorOpen(b) + levelOf(b) * 7, 0) + ':' + (inside ? all.indexOf(inside) : '');
   if (key === shown) return;
   shown = key;
@@ -100,6 +106,7 @@ export function showBuildings(all: Building[], inside: Building | null = null): 
       if (batch) dropBatch(batch);
       batches.set(name, batch = makeBatch(kind, level, Math.ceil(list.length / 8) * 8));
     }
+    batch.list = list;
     list.forEach((b, i) => {
       helper.position.set(b.x, groundAt(b.x, b.z), b.z);
       helper.rotation.set(0, b.angle, 0);

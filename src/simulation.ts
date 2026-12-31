@@ -11,7 +11,7 @@ import { angleBetween, clamp, distance, lerp, near as seenFrom, turn, wrap, type
 import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearMouth } from './mines.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
-import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
+import { ROAD, bareGround, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { crewOf, meetCrew, personNear, restCrew, runPeople, shortOf } from './people.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
@@ -27,6 +27,7 @@ import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
+import { about, broken, crash, fitness, runSweep, runWear, things, wearDown } from './wear.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
@@ -62,6 +63,7 @@ export function tick(g: Game): void {
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   mine(g, TICK);
+  runSweep(g, TICK);
   runBase(g, TICK);
   if (g.placing) movePlacing(g);
   if (g.cabling) moveCable(g);
@@ -78,7 +80,7 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g) || crewOf(g).some(p => p.order);
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g) || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order);
 /** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
@@ -127,7 +129,7 @@ function goRound(g: Game): void {
 
 function drive(g: Game, d: number): void {
   const r = g.s.rover!, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
-  const v = vehicleOf(r), top = (r.charge > 0 ? v.speed : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
+  const v = vehicleOf(r), top = (r.charge > 0 && !broken(r) ? v.speed * fitness(r) : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
   if (push > 0.08) {
     const off = angleBetween(r.heading, heading);
     r.heading += clamp(off, -1, 1) * d * v.turn * min(1, 0.35 + g.speed / 8);
@@ -137,13 +139,19 @@ function drive(g: Game, d: number): void {
   const slope = (groundAt(r.x + sx * 2, r.z + cz * 2) - groundAt(r.x, r.z)) / 2, grip = clamp(1 - slope * 0.7, 0.25, 1.2);
   r.x += sx * g.speed * grip * d;
   r.z += cz * g.speed * grip * d;
+  const along = (r.x - before.x) * sx + (r.z - before.z) * cz; // before anything stands in the way
   keepClear(g, r, v.wide);
   for (const o of others(g.s)) keepOffRover(o, r);
+  // Something solid took the speed out of it.
+  const lost = (along - (r.x - before.x) * sx - (r.z - before.z) * cz) / d;
+  if (lost > g.speed * 0.5 && g.speed > 0) { crash(g, r, lost); g.speed *= 0.3; }
   const went = distance(r, before);
+  wearDown(r, went, bareGround(g.s.buildings, g.s.roads, r));
   r.charge = max(0, r.charge - went / roverRange(g));
   g.wheel += went / 0.72;
   g.s.x = r.x; g.s.z = r.z;
   g.stride = 0;
+  g.sweep = null;
   if (!sheltered(g) && (g.s.oxygen -= d / suitAir(g)) <= 0) blackout(g); // an open seat
 }
 
@@ -437,6 +445,7 @@ function runBase(g: Game, d: number, away = false): void {
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   runTreatment(g, d, wasSick => { radio(g, wasSick ? RADIO.cured : RADIO.mended); sound(g, 'online'); });
   for (const r of rovers(s)) if (vehicleOf(r).air && airOf(r) < 1 && chargerFor(g, r) !== null) r.air = min(1, airOf(r) + d / TUNE.roverAirFills);
+  runWear(g, d, t => { toast(g, `${about(t).name} repaired`, 4); sound(g, 'online'); save(g); });
   regrow(g, d);
 }
 
@@ -751,6 +760,7 @@ function blackout(g: Game): void {
   g.s.pack = stock();
   g.placing = g.cabling = g.paving = null;
   g.mining = g.refilling = false;
+  g.sweep = null;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };
 }
 

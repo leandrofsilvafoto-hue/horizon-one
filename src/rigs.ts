@@ -7,6 +7,7 @@ import { groundAt } from './planet.ts';
 import { RIG, beltOf, cleatParts, drillParts, lumpParts, pileParts, wheelParts } from './rig.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
+import { canWear, setWear } from './worn.ts';
 import { kickDust, scene } from './world.ts';
 
 const { sin, cos, min, random } = Math;
@@ -26,6 +27,7 @@ function make(many: number): void {
   const { head, string } = drillParts(LOOK.accent), add = (list: Parameters<typeof model>[0], n: number) => { const m = new T.InstancedMesh(model(list).solid, kitMaterial, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
   parts = { head: add(head, room), string: add(string, room), wheel: add(wheelParts(LOOK.accent), room * 2), pile: add(pileParts(), room), cleat: add(cleatParts(), room * CLEATS), lump: add(lumpParts(), room * LUMPS) };
   for (const k of ['cleat', 'lump'] as const) parts[k].castShadow = false;
+  canWear([parts.head], room); canWear([parts.wheel], room * 2);
 }
 export function showRigs(rigs: RigNow[], eye: Point, d: number): void {
   rigs = rigs.filter(r => r.b.built >= 1);
@@ -42,9 +44,9 @@ export function showRigs(rigs: RigNow[], eye: Point, d: number): void {
     s.stroke = (s.stroke + d * s.speed) % (DOWN + UP);
     const t = s.stroke < DOWN ? s.stroke / DOWN : 1 - (s.stroke - DOWN) / UP, y = lerp(RIG.high, RIG.low, t) + sin(s.turned * 7) * 0.012 * s.speed, level = levelOf(b), { x, z } = RIG.hole, bin = RIG.bin[level - 1], ground = groundAt(b.x, b.z);
     stand.position.set(b.x, ground, b.z); stand.rotation.y = b.angle; stand.updateMatrix();
-    put('head', x, y, z);
+    setWear(p.head, count.head, b, b.id); put('head', x, y, z);
     piece.rotation.y = s.turned; put('string', x, y, z);
-    for (const [wx, wy, wz] of RIG.pumps[level - 1]) { piece.rotation.z = s.turned * 0.8 * Math.sign(wx); put('wheel', wx, wy, wz); }
+    for (const [wx, wy, wz] of RIG.pumps[level - 1]) { piece.rotation.z = s.turned * 0.8 * Math.sign(wx); setWear(p.wheel, count.wheel, b, b.id); put('wheel', wx, wy, wz); }
     if (full > 0.01) { p.pile.setColorAt(count.pile, tint.set(colour).multiplyScalar(0.55)); piece.scale.set(bin.wide, 1, bin.deep); put('pile', bin.x, 0.5 + bin.high * min(1, full) * 0.86, bin.z); }
     // The belt. Lumps lie on it a little unevenly, and tumble over its end; none hangs in the air when it stops.
     if (distance(b, eye) < 90) {

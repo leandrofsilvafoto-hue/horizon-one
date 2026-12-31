@@ -13,7 +13,7 @@ const { round, min } = Math;
 /** The order being put together, before it is given. */
 type Draft = { job: 'none' | Order['job']; item?: ItemKind; from?: number; to?: number; at?: number };
 let draft: Draft = { job: 'none' }, seen = 0;
-const JOBS = { none: 'No orders', mine: 'Dig', carry: 'Carry', work: 'Work' } as const;
+const JOBS = { none: 'No orders', mine: 'Dig', carry: 'Carry', work: 'Work', mend: 'Repair' } as const;
 
 /** Rows to choose from. */
 const pick = (id: string, all: { value: string | number; name: string; note?: string }[], now: string | number | undefined, none: string) =>
@@ -23,6 +23,7 @@ const pick = (id: string, all: { value: string | number; name: string; note?: st
 function finished(g: Game): Order | null | string {
   const { job, item, from, to, at } = draft;
   if (job === 'none') return null;
+  if (job === 'mend') return { job };
   if (job === 'work') return at === undefined ? 'Choose where' : { job, at };
   if (job === 'mine') return !item ? 'Choose a mineral' : to === undefined ? 'Choose where it goes' : { job, item: item as (typeof MINERALS)[number], to };
   return from === undefined ? 'Choose where from' : to === undefined ? 'Choose where to' : { job, from, to, ...(item ? { item } : {}) };
@@ -54,8 +55,9 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
       ? '<h4>From</h4>' + pick('from', takers(id => id === SHIP || canFetch(buildingById(g.s, id)!)), draft.from, '')
         + (draft.from !== undefined ? '<h4>To</h4>' + pick('to', takers(id => id !== draft.from && ITEMS.some(k => takes(g, id, k) && offers(g, draft.from!, k))), draft.to, 'Nowhere has a use for what is there.') : '')
         + (things.length > 1 ? '<h4>What</h4>' + pick('item', [{ value: '', name: 'Whatever it can use' }, ...things.map(k => ({ value: k, name: RES[k].name }))], draft.item ?? '', '') : '')
-      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', built.filter(canHelp).map(b => ({ ...place(b.id), ...(b.built < 1 ? { note: 'Being built' } : b.improving !== undefined ? { note: 'Being improved' } : {}) })), draft.at, 'There is nothing to help with yet.')
+      : draft.job === 'work' ? '<h4>Where</h4>' + pick('at', built.filter(canHelp).map(b => ({ ...place(b.id), ...(b.built < 1 ? { note: 'Being built' } : b.mending !== undefined ? { note: 'Being repaired' } : b.improving !== undefined ? { note: 'Being improved' } : {}) })), draft.at, 'There is nothing to help with yet.')
         + '<p class="hint">Building, making and digging go half again as fast with somebody at it, and more with the right trade.</p>'
+        : draft.job === 'mend' ? '<p class="hint">Goes round the base, repairs what is worn or damaged, worst first, and brushes off sand. Takes the materials from the ship, so keep some there.</p>'
         : '<p class="hint">They look around the base and wait.</p>';
   const next = finished(g), same = typeof next !== 'string' && orderText(g, next) === orderText(g, p.order);
   const right = `<h3>${nameOf(p)}</h3><p>${tradeOf(p).trade}. ${tradeOf(p).text}</p>` + (no ? `<p class="stop">${no}</p>` : m?.task.bad ? `<p class="stop">${m.task.text}</p>` : '')

@@ -1,6 +1,5 @@
 // Simpler copies of every shape, for when the camera is far away. Detail smaller than a dot or two on the screen costs as much to draw as detail you can see.
 import * as T from 'three';
-import { kitMaterial } from './surfaces.ts';
 
 /** How far apart corners must be to stay apart, in metres. Seen from far enough, that is about two dots on an iPad. */
 const APART = [0, 0.06, 0.13];
@@ -43,6 +42,7 @@ export function simpler(fine: T.BufferGeometry, apart: number): T.BufferGeometry
   });
   const g = new T.BufferGeometry();
   for (const [name, a] of Object.entries(fine.attributes)) {
+    if (a instanceof T.InstancedBufferAttribute) { g.setAttribute(name, a); continue; } // one for each that stands there, not for each corner
     const size = a.itemSize, list = new (a.array.constructor as Float32ArrayConstructor)(from.length * size);
     from.forEach((i, k) => { for (let m = 0; m < size; m++) list[k * size + m] = name === 'position' ? sum[own[i] * 3 + m] / many[own[i]] : a.array[i * size + m]; });
     g.setAttribute(name, new T.BufferAttribute(list, size, a.normalized));
@@ -68,7 +68,7 @@ type Detailed = T.Mesh & { userData: { fine?: T.BufferGeometry; coarse?: number 
 export function showLevel(scene: T.Object3D, level: Level): void {
   scene.traverseVisible(o => {
     const m = o as Detailed;
-    if (!m.isMesh || m.material !== kitMaterial || !(m.userData.fine ?? m.geometry).attributes.position?.count) return; // or its shape is still on the way
+    if (!m.isMesh || !(m.material as T.Material).userData?.kit || !(m.userData.fine ?? m.geometry).attributes.position?.count) return; // or its shape is still on the way
     if (!m.userData.fine) { if (!level) return; m.userData.fine = m.geometry; }
     const wanted = level ? copiesOf(m.userData.fine, m.userData.coarse ?? 1)[level] : m.userData.fine;
     if (m.geometry !== wanted) m.geometry = wanted;

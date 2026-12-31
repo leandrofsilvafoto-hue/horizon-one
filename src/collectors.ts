@@ -9,6 +9,7 @@ import { pileParts } from './rig.ts';
 import type { RigNow } from './rigs.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
+import { canWear, setWear } from './worn.ts';
 import { scene } from './world.ts';
 
 const { sin, cos, min } = Math;
@@ -33,6 +34,7 @@ function make(many: number): void {
   const add = (shape: T.BufferGeometry, n: number, material: T.Material = kitMaterial) => { const m = new T.InstancedMesh(shape, material, room * n); m.castShadow = m.receiveShadow = material === kitMaterial; m.frustumCulled = false; scene.add(m); return m; };
   parts = { arm: add(model(armParts(LOOK.accent)).solid, 4), brush: add(model(brushParts()).solid, 4), rotor: add(model(rotorParts(LOOK.accent)).solid, 1), pile: add(model(pileParts()).solid, 1), fluid: add(fluidShape(), 4, fluidMaterial), blob: add(model(blobParts()).solid, 3 * BLOBS + SWIRL) };
   parts.blob.castShadow = false;
+  canWear([parts.arm], room * 4); canWear([parts.rotor], room);
 }
 export function showCollectors(list: RigNow[], eye: Point, d: number): void {
   list = list.filter(r => r.b.built >= 1);
@@ -50,12 +52,12 @@ export function showCollectors(list: RigNow[], eye: Point, d: number): void {
     for (let i = 0; i < arms; i++) {
       // Each arm swings a little back and forth as it goes round, like a hand feeling its way.
       const a = i / arms * 2 * Math.PI + s.turned * 0.45 + sin(s.turned * 1.3 + i * 2) * 0.16, lift = 0.05 + sin(s.turned * 2.1 + i * 1.7) * 0.04;
-      piece.rotation.y = a; put('arm', 0, lift, 0);
+      piece.rotation.y = a; setWear(p.arm, count.arm, b, b.id); put('arm', 0, lift, 0);
       piece.rotation.set(0, a, -s.turned * 5); put('brush', sin(a) * 1.25, 0.42 + lift, cos(a) * 1.25);
     }
     if (full > 0.01) { piece.scale.set(bin.wide, 1, bin.deep); put('pile', bin.x, 0.42 + bin.high * min(1, full) * 0.86, bin.z, colour, 0.5); }
     // The chamber in the middle: the core turns, and what the arms loosen swirls up round it.
-    piece.rotation.y = -s.turned * 1.6; put('rotor', 0, 0, 0);
+    piece.rotation.y = -s.turned * 1.6; setWear(p.rotor, count.rotor, b, b.id); put('rotor', 0, 0, 0);
     piece.scale.set(core.wide / glass.wide, core.to - core.from, core.wide / glass.wide); put('fluid', 0, core.from, 0, colour, 0.4);
     if (near) for (let i = 0; i < SWIRL; i++) {
       const t = (i / SWIRL + s.turned * 0.16) % 1, turn = i * 2.4 - s.turned * 1.1, wide = 0.45 + (i * 0.618 % 1) * 0.35;

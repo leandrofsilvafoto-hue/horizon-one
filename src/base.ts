@@ -23,6 +23,7 @@ import { setStage, showGear } from './stage.ts';
 import { binShare, binSize, inBin, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
 import { SHIP, isSite, levelOf, type Building, type MakeId } from './state.ts';
 import { thumbs } from './thumbs.ts';
+import { upkeep, upkeepNote, upkeepPage, upkeepTap, urgent } from './upkeep.ts';
 import { airOf, rangeOf, vehicleOf } from './vehicles.ts';
 
 const { round, abs, ceil, max } = Math;
@@ -113,20 +114,21 @@ function workLine(g: Game, b: Building, name: string): string {
   return meter(name, w.problem || (w.making ? `${w.making.name}, ${clock(ceil(w.left))}` : makesAt(b.kind).length ? 'Nothing to do' : 'Online'), w.share);
 }
 
-type Page = BuildingKind | 'stores' | 'power';
+type Page = BuildingKind | 'stores' | 'power' | 'upkeep';
 /** The Base tab. seen: a kind of building, the stores, or the power lines. */
 export function openBase(g: Game, seen?: Page, again = false): void {
   const all = BUILDINGS.filter(k => g.s.buildings.some(b => b.kind === k)), now = seen ?? all[0] ?? 'stores', ship = gridOf(g, SHIP);
   const list = pair(['Stored', `${round(ship.stored)}/${ship.size} kWh`], ['Balance', signed(ship.net)])
     + item('stores', gem('ironBar'), 'Stores', `${ITEMS.reduce((n, k) => n + atBase(g)[k], 0)} units`, now === 'stores', false)
     + item('power', '<i class="gem" data-is="Power"></i>', 'Power', ship.level ? 'Too little power' : ship.net < 0 ? 'Running on batteries' : 'Enough for everything', now === 'power', false)
+    + item('upkeep', '<i class="gem" data-is="Upkeep"></i>', 'Upkeep', upkeepNote(g), now === 'upkeep', false)
     + all.map(k => {
       const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), off = mine.filter(b => b.off).length, stopped = mine.filter(b => b.built >= 1 && !b.off && whyOff(g, b)).length;
       return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', off ? `${off} switched off` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
     }).join('');
-  const flat = now === 'stores' ? stores(g) : now === 'power' ? power(g) : '';
-  if (!again && now !== 'stores' && now !== 'power') setStage(now);
-  openSheet('Base', now === 'stores' || now === 'power' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${flat}</div></div>` : deck(list, kindPage(g, now)),
+  const flat = now === 'stores' ? stores(g) : now === 'power' ? power(g) : now === 'upkeep' ? upkeepPage(g) : '';
+  if (!again && !flat) setStage(now as BuildingKind);
+  openSheet('Base', now === 'stores' || now === 'power' || now === 'upkeep' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${flat}</div></div>` : deck(list, kindPage(g, now)),
     id => {
       const [what, which] = id.split(':');
       if (what === 'keep') { g.s.reserve = TUNE.reserves[+which]; g.events.push({ type: 'save' }); return openBase(g, now, true); }
@@ -163,7 +165,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (now === 'light' || now === 'digger') setStage(now);
     else if (b.kind === 'depot') setStage('heavy', { arm: !!up.arm || now === 'arm', rack: !!up.rack || now === 'rack' });
     else if (b.kind === 'workshop' && gear) { setStage('commander'); showGear(GEAR[now as keyof typeof GEAR]); }
-    else setStage(b.kind, { level: levelOf(b) });
+    else setStage(b.kind, { level: levelOf(b), worn: b });
   }
   const note = (m: MakeId) => {
     const at = b.jobs.findIndex(j => j.make === m);
@@ -179,7 +181,8 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
     + (g.s.crew && canHelp(b) ? tool('crew', 'Crew', atWork.length ? `${atWork.map(nameOf).join(' and ')} ${atWork.length > 1 ? 'work' : 'works'} here` : 'Send somebody to help', pace(g, b) > 1 ? `Work goes ${round((pace(g, b) - 1) * 100)}% faster now` : atWork.length ? 'Not at work right now' : 'Work goes faster with crew at it') : '')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
-  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '')), tap => {
+  openSheet(info.name, deck(left, (urgent(b) ? upkeep(g, b) : '') + (now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '')) + (urgent(b) ? '' : upkeep(g, b))), tap => {
+    if (upkeepTap(g, b, tap, () => show(now, true))) return;
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
     if (what === 'crew') return openCrew(g, atWork[0]?.who, { job: 'work', at: id });

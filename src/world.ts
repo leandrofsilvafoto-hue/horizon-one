@@ -337,6 +337,8 @@ const dust = specks(220, dustMaterial, 0.9, 0.6, 1.6);
 /** Glowing sparks. */
 export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
 export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1, rise = 0.8): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size, rise);
+/** Dark smoke that rises slowly from something broken. */
+export const smoke = (x: number, y: number, z: number, size: number): void => dust.add(x, y, z, LOOK.wear.smoke, 1, 1, 0.7, size, 2.6);
 /** Over the line where the map joins up: what is still in the air comes along. */
 export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz); dust.shift(dx, dz); }
 export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); }
