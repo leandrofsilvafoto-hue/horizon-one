@@ -16,8 +16,8 @@ import { emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBu
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
-  LANDER, airHere, atShip, bag, bagFull, canCharge, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunHeight, total, unitTime, type Game, type SoundName,
+  LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
+  me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
@@ -35,7 +35,7 @@ export function begin(g: Game): void {
   if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
   else if (g.s.step === 'crew' && !g.s.crew) crewDown(g);
   else radio(g, RADIO.back(currentStep(g.s).title));
-  runPower(g, 0, sunOf(g), working(g));
+  runPower(g, 0, sunShare(g.s), working(g));
 }
 
 export function tick(g: Game): void {
@@ -46,7 +46,6 @@ export function tick(g: Game): void {
   if (g.cutscene) return; // blacked out
   park(g, TICK);
   movePort(g, TICK);
-  for (const r of rovers(g.s)) if (r.charge < 1 && canCharge(g, r)) r.charge = min(1, r.charge + TICK * 0.07);
   lookOut(g, TICK);
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
@@ -300,7 +299,6 @@ function regrow(g: Game, d: number): void {
 
 /* ---------- The base ---------- */
 
-const sunOf = (g: Game) => clamp(sunHeight(g.s) * 2.2, 0, 1);
 const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b);
 
 /** One step of everything that goes on without the player. away: the game is closed, so the crew rest. */
@@ -321,7 +319,7 @@ function runBase(g: Game, d: number, away = false): void {
     save(g);
   }
   s.buildings.forEach(readyJobs);
-  runPower(g, d, sunOf(g), working(g));
+  runPower(g, d, sunShare(g.s), working(g));
   if (was < 2 && gridOf(g, SHIP).level === 2) radio(g, RADIO.dark);
   runJobs(g, d, (b, id) => finishJob(g, b, id));
   runRigs(g, d);

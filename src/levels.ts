@@ -74,9 +74,9 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
   const batches = (Object.keys(RECIPES) as RecipeId[]).filter(id => RECIPES[id].at === kind).flatMap(id => Object.values(RECIPES[id].gives).filter(n => n > 1).map(n => pair(`${RECIPES[id].name} per batch`, i => Math.floor(n * GAIN.output[i]))));
   const speed = pair('Working speed', i => `${Math.round(GAIN.output[i] * 100)}%`), fits = Object.values(UPG).filter(u => u.at === kind && u.level === level + 1).map((u): [string, string, string] => ['Unlocks', '', u.name]);
   switch (kind) {
-    case 'solar': return [pair('Power in full sun', i => BLD.solar.power * GAIN.solar[i])];
-    case 'reactor': return [pair('Power, day and night', i => BLD.reactor.power * GAIN.reactor[i])];
-    case 'battery': return [pair('Power stored', i => TUNE.batteryPower * GAIN.battery[i])];
+    case 'solar': return [pair('Power in full sun', i => `${BLD.solar.power * GAIN.solar[i]} kW`)];
+    case 'reactor': return [pair('Power, day and night', i => `${BLD.reactor.power * GAIN.reactor[i]} kW`)];
+    case 'battery': return [pair('Power stored', i => `${TUNE.batteryPower * GAIN.battery[i]} kWh`)];
     case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), ...batches];
     case 'habitat': return [pair('Beds', i => 4 * (i + 1)), pair('Minerals per round from the crew', i => i + 1), ...batches];
     case 'workshop': return [speed];

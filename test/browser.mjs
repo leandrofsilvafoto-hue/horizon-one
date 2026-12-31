@@ -169,7 +169,7 @@ async function savesAndOffline() {
   await page.tap('#shut');
 
   // A building's own menu: start something, and it gets done while the menu is open.
-  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.pack, { lithium: 6, ironBar: 2 }); g.s.power = 60; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.pack, { lithium: 6, ironBar: 2 }); g.s.power = 40; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
   await page.tap('[data-id="see:powerCell"]');
   await page.tap('[data-id=fill]');
   await page.tap('[data-id=make]');
@@ -199,7 +199,7 @@ async function savesAndOffline() {
   await page.waitForTimeout(300);
   await shot(page, '10-build');
   await page.tap('[data-id="see:battery"]');
-  assert.match(await page.textContent('.detail'), /Stores 100 power/);
+  assert.match(await page.textContent('.detail'), /Stores 60 kWh/);
   await page.tap('[data-id="see:solar"]');
   await page.tap('[data-id=solar]');
   await page.waitForTimeout(700);

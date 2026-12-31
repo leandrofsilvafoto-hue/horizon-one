@@ -2,7 +2,7 @@
 import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
 import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
@@ -178,7 +178,7 @@ export function showHud(g: Game, d: number): void {
   el('air').classList.toggle('low', low);
   el('hud').classList.toggle('danger', low && !breathing);
   const grid = gridOf(g, 0);
-  line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)}/${grid.size}  ${grid.net >= 0 ? '+' : '−'}${abs(grid.net).toFixed(1)}`, grid.stored < 8);
+  line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)} kWh  ${grid.net >= 0 ? '+' : '−'}${round(abs(grid.net))} kW`, grid.level === 2 || grid.stored < grid.size * 0.1);
   line(1, ITEMS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
   show(el('lines').children[2], !!s.rover);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
@@ -188,7 +188,7 @@ export function showHud(g: Game, d: number): void {
   if (before && s.played > before.played) speed = hypot(p.x - before.x, p.z - before.z) / (s.played - before.played);
   if (speed > 60) speed = 0; // carried home, not running
   before = { x: p.x, z: p.z, played: s.played };
-  const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(clamp(sunHeight(s) * 2.2, 0, 1) * 100) + '%',
+  const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(sunShare(s) * 100) + '%',
     `${pad(round(abs(p.z)), 3)} ${p.z > 0 ? 'S' : 'N'} ${pad(round(abs(p.x)), 3)} ${p.x < 0 ? 'W' : 'E'}`, round(distance(p, LANDER)) + ' m', speed.toFixed(1) + ' m/s'];
   if (below) { values[3] = below.name; values[4] = round(-groundAt(p.x, p.z)) + ' m down'; }
   values.forEach((v, i) => write(el('place').children[i].children[1], v));

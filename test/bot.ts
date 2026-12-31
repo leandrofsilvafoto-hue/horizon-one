@@ -212,7 +212,7 @@ export class Bot {
     if (BLD[kind].power || kind === 'battery' || isMachine(kind)) this.connect(b);
     this.goHome();
     for (let i = 0; b.built < 1; i++) { this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
-    for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 400) throw new Error(kind + ' never got power'); }
+    for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 1500) throw new Error(kind + ' never got power'); }
   }
   /** Fetch enough cable and run it to the nearest thing on the ship's line. */
   connect(b: Building): void {

@@ -6,7 +6,7 @@ import type { Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
 import { mines } from './mines.ts';
 import { depositSpots, roughness } from './planet.ts';
-import { gridOf } from './power.ts';
+import { canWork } from './power.ts';
 import { fields } from './vents.ts';
 import { levelOf, type Building, type State } from './state.ts';
 
@@ -62,7 +62,7 @@ export function rigProblem(g: Game, b: Building): string {
 /** It has something to do, whether or not there is power for it. */
 export const rigBusy = (g: Game, b: Building): boolean => isMachine(b.kind) && b.built >= 1 && !rigProblem(g, b);
 /** Is it digging right now? */
-export const rigWorking = (g: Game, b: Building): boolean => rigBusy(g, b) && gridOf(g, b.id).level === 0;
+export const rigWorking = (g: Game, b: Building): boolean => rigBusy(g, b) && canWork(g, b);
 
 export const collectorWorking = rigWorking;
 

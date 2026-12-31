@@ -2,7 +2,7 @@
 import type { Level } from './levels.ts';
 import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import { canAfford, pay, rovers, type Game } from './game.ts';
-import { buildingById, gridOf, whyOff } from './power.ts';
+import { buildingById, canWork, whyOff } from './power.ts';
 import { rigProblem } from './underground.ts';
 import { levelOf, trayOf, type Building, type Job, type MakeId } from './state.ts';
 
@@ -85,7 +85,7 @@ export function readyJobs(b: Building): void {
 /** Work for one step, which can be long enough for several jobs. done is called for each finished job, once its goods lie beside the machines. */
 export function runJobs(g: Game, d: number, done: (b: Building, id: MakeId) => void): void {
   for (const b of g.s.buildings) {
-    if (!b.jobs.length || gridOf(g, b.id).level > 0) continue;
+    if (!b.jobs.length || !canWork(g, b)) continue;
     for (let time = d; time > 0;) {
       const job = activeJob(b);
       if (!job) break;

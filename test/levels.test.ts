@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, GAIN, ITEMS, LEVELS, type BuildingKind } from '../src/data.ts';
+import { BLD, BUILDINGS, DAY, GAIN, ITEMS, LEVELS, type BuildingKind } from '../src/data.ts';
 import { canCharge, makeGame, others, rovers, stateToSave, type Game } from '../src/game.ts';
 import { putIn, spotOf } from '../src/hands.ts';
 import { bays, making, startJob, whyNot } from '../src/jobs.ts';
@@ -12,8 +12,8 @@ import { joinAll, levelOf, newBuilding, newState, readSave, stock, trayOf, type 
 /** A finished base in a row, wired together, and a backpack with plenty of everything. */
 function base(...kinds: BuildingKind[]): Game {
   const s = newState('helix');
-  Object.assign(s, { savedAt: 1, power: 60, pack: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
-  s.buildings = kinds.map((kind, i) => ({ ...newBuilding(s.nextId++, kind, 24 + i * 16, 4, 0, 1), charge: kind === 'battery' ? 100 : 0 }));
+  Object.assign(s, { savedAt: 1, power: 40, pack: stock(Object.fromEntries(ITEMS.map(k => [k, 500]))) });
+  s.buildings = kinds.map((kind, i) => ({ ...newBuilding(s.nextId++, kind, 24 + i * 16, 4, 0, 1), charge: kind === 'battery' ? 60 : 0 }));
   s.cables = joinAll(s.buildings);
   const g = makeGame(s);
   begin(g);
@@ -22,8 +22,8 @@ function base(...kinds: BuildingKind[]): Game {
 const of = (g: Game, kind: BuildingKind) => g.s.buildings.find(b => b.kind === kind)!;
 /** Short waits are played, long ones pass with the game closed. */
 const run = (g: Game, seconds: number) => {
-  if (seconds > 60) for (let left = seconds; left > 0; left -= 30) { g.s.power = 60; for (const b of g.s.buildings) if (b.kind === 'battery') b.charge = 100; catchUp(g, Math.min(30, Math.max(5.1, left))); }
-  else for (let i = 0; i < seconds * 60; i++) { g.s.oxygen = 1; g.s.power = 60; tick(g); }
+  if (seconds > 60) for (let left = seconds; left > 0; left -= 30) { g.s.power = 40; for (const b of g.s.buildings) if (b.kind === 'battery') b.charge = 60; catchUp(g, Math.min(30, Math.max(5.1, left))); }
+  else for (let i = 0; i < seconds * 60; i++) { g.s.oxygen = 1; g.s.power = 40; tick(g); }
 };
 const raise = (g: Game, b: Building) => { const u = upgradeOf(g, b)!; assert.ok(feedAll(g, b) > 0, `${b.kind}: ${u.problem}`); run(g, u.time + 1); };
 
@@ -103,7 +103,7 @@ test('a nuclear station needs a better command center, and runs by night', () =>
   of(g, 'command').level = 2;
   assert.equal(buildProblem(g, 'reactor'), '');
   const h = base('reactor', 'solar', 'foundry');
-  h.s.time = 0.75 * 420;
+  h.s.time = 0.75 * DAY;
   tick(h);
   assert.ok(gridOf(h, 0).net > BLD.reactor.power - 1);
   const list = powerList(h, 0, 0);

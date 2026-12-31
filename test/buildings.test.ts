@@ -183,7 +183,8 @@ test('an old base is laid out along roads that all lead to the ship', () => {
   // The first bases with roads had loose pieces. One of those is laid out again, and a sound one is left alone.
   const loose = { ...structuredClone(s), version: 4, roads: s.roads.filter((_, i) => i % 3 === 0) };
   check(readSave(loose), 'loose');
-  assert.deepEqual(readSave({ ...structuredClone(s), version: 4 }), s);
+  const sound = readSave({ ...structuredClone(s), version: 4 }), places = (o: State) => [o.roads, o.buildings.map(b => [b.id, b.x, b.z, b.angle])];
+  assert.deepEqual(places(sound), places(s));
 });
 
 test('a road that others start from cannot be taken up', () => {

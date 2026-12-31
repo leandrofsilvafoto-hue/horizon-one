@@ -1,51 +1,62 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
-import { BLD, BUILDINGS, DAY, GAIN, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
-import { airHere, countOnline, rovers, sunHeight, type Game } from './game.ts';
+import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
+import { airHere, countOnline, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
 import { openStorage } from './storage.ts';
 import { clock, span } from './hud.ts';
 import { bays, cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
 import { openCenter } from './center.ts';
 import { topLevel } from './levels.ts';
-import { clamp, distance } from './maths.ts';
-import { bankSize, buildingById, cablesOf, gridOf, makes, powerList, uses, whyOff, type Grid } from './power.ts';
-import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, tool, wire } from './sheets.ts';
+import { distance } from './maths.ts';
+import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
+import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { mealsKept, refill, startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
-import { binShare, binSize, isMachine, leftIn, rigBusy, rigProblem, rigTime, seamOf } from './underground.ts';
+import { binShare, binSize, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
 import { SHIP, isSite, levelOf, type Building, type MakeId } from './state.ts';
 import { thumbs } from './thumbs.ts';
 
 const { round, abs, ceil, max } = Math;
-const signed = (n: number) => (n < 0 ? '−' : '+') + abs(n).toFixed(1);
-const sunShare = (time: number) => clamp(sunHeight({ time } as Game['s']) * 2.2, 0, 1);
+/** A number with one digit after the point, only when it needs one. */
+const short = (n: number) => String(+n.toFixed(1));
+const signed = (n: number) => (n < 0 ? '−' : '+') + short(abs(n)) + ' kW';
+/** The hour it will be some hours from now, on Veyra. */
+const hourIn = (g: Game, hours: number) => { const h = (6 + g.s.time / HOUR + hours) % 24; return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; };
 const pair = (...two: [string, string][]) => `<div class="sum">${two.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
 /** Seconds until the batteries on a line are full or empty at the present rate. */
-const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / (abs(l.net) * TUNE.powerRate); };
+const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / abs(l.net) * HOUR; };
 const fitted = (g: Game, at: 'workshop' | 'depot') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
 const stored = (g: Game, ...items: ItemKind[]) => { const all = atBase(g); return facts(...items.map((k): [string, string] => [RES[k].name + ' at the base', String(all[k])])); };
 
 /** How much sun there is through one day, with a line at this moment. */
 function sunCurve(g: Game): string {
-  const at = (i: number) => `${i * 2} ${(90 - sunShare(i / 100 * DAY) * 78).toFixed(1)}`, line = Array.from({ length: 101 }, (_, i) => at(i)).join('L'), now = (g.s.time / DAY % 1 * 200).toFixed(2);
+  const at = (i: number) => `${i * 2} ${(90 - sunShare({ time: i / 100 * DAY }) * 78).toFixed(1)}`, line = Array.from({ length: 101 }, (_, i) => at(i)).join('L'), now = (g.s.time / DAY % 1 * 200).toFixed(2);
   return `<svg class="curve" viewBox="0 0 200 92" preserveAspectRatio="none" role="img" aria-label="Sunlight through one day"><path class="under" d="M${line}L200 92H0Z"/><path d="M${line}"/><path class="now" d="M${now} 0V92"/></svg><div class="times"><span>Sunrise</span><span>Sunset</span><span>Sunrise</span></div>`;
+}
+
+/** How full the batteries will be through the next 24 hours, with the reserve as a line. */
+function outlook(g: Game, l: Grid): string {
+  if (!l.size) return '';
+  const f = forecast(g, l), y = (share: number) => (90 - share * 78).toFixed(1), line = f.points.map((p, i) => `${(i / 96 * 200).toFixed(1)} ${y(p)}`).join('L');
+  const text = f.dark !== null ? f.dark ? `At this rate something goes dark at ${hourIn(g, f.dark)}.` : 'Something is dark right now.' : f.saving !== null ? f.saving ? `Machines will have to wait from ${hourIn(g, f.saving)}. Air and lights last.` : 'Machines are waiting. Air and lights last.' : 'Enough for the next 24 hours at this rate.';
+  return `<h4>Batteries, next 24 hours</h4><svg class="curve" viewBox="0 0 200 92" preserveAspectRatio="none" role="img" aria-label="Batteries through the next 24 hours"><path class="under" d="M${line}L200 92H0Z"/>${g.s.reserve ? `<path class="kept" d="M0 ${y(g.s.reserve)}H200"/>` : ''}<path d="M${line}"/></svg><div class="times"><span>Now</span><span>${hourIn(g, 12)}</span><span>${hourIn(g, 24)}</span></div><p class="${f.dark !== null ? 'stop' : 'hint'}">${text}</p>`;
 }
 
 const sum = (list: Building[], of: (b: Building) => number) => list.reduce((n, b) => n + of(b), 0);
 const best = (list: Building[], values: readonly number[]) => max(...list.map(b => values[levelOf(b) - 1]));
 /** Where the power on a line comes from and where it goes: one bar each, measured against the largest. */
 function flow(g: Game, l: Grid): string {
-  const all = powerList(g, l.ids[0] ?? SHIP, sunShare(g.s.time)), most = max(1, ...all.map(u => abs(u.amount)));
-  const part = (title: string, list: typeof all, none: string) => `<div><h4>${title}</h4>` + (list.map(u => meter(u.count > 1 ? `${u.name}, ${u.count} of them` : u.name, abs(u.amount).toFixed(1), abs(u.amount) / most)).join('') || `<p class="hint">${none}</p>`) + '</div>';
+  const all = powerList(g, l.ids[0] ?? SHIP, sunShare(g.s)), most = max(1, ...all.map(u => abs(u.amount)));
+  const part = (title: string, list: typeof all, none: string) => `<div><h4>${title}</h4>` + (list.map(u => meter(u.count > 1 ? `${u.name}, ${u.count} of them` : u.name, short(abs(u.amount)) + ' kW', abs(u.amount) / most)).join('') || `<p class="hint">${none}</p>`) + '</div>';
   return `<div class="flow">${part('Makes power', all.filter(u => u.amount > 0), 'Nothing on this line makes power now.')}${part('Uses power', all.filter(u => u.amount < 0), 'Nothing on this line uses power now.')}</div>`;
 }
 
 /** What each building has to say, for some finished ones of a kind that share a power line. A new kind of building needs an entry here. */
 const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => string> = {
-  solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s.time); return meter('Making now', `${(full * sun).toFixed(1)} of ${full}`, sun) + sunCurve(g) + flow(g, l); },
-  battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size}`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', String(sum(mine, bankSize))]) + flow(g, l),
+  solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s); return meter('Making now', `${short(full * sun)} of ${full} kW`, sun) + sunCurve(g) + flow(g, l); },
+  battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size} kWh`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', `${sum(mine, bankSize)} kWh`]) + outlook(g, l) + flow(g, l),
   oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
   habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew living here', String(g.s.crew)], ['Meals for the crew', String(mealsKept(g))], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
@@ -54,7 +65,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   depot: g => { const all = rovers(g.s); return facts(['Rovers', `${all.length} of ${bays(g)}`]) + all.map((r, i) => meter(all.length > 1 ? `Rover ${i + 1} charge` : 'Rover charge', round(r.charge * 100) + '%', r.charge)).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
-  reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))}, day and night`, 1) + flow(g, l),
+  reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))} kW, day and night`, 1) + flow(g, l),
   collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]); }).join('') + `<p class="hint">Walk or drive up and take out what you need. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
   well: (g, mine, l) => PAGES.collector(g, mine, l),
   rig: (g, mine) => mine.map((b, i) => {
@@ -70,12 +81,12 @@ const timeLeft = (l: Grid): [string, string] => { const time = batteryTime(l); r
 function power(g: Game): string {
   const lines = [...new Map([SHIP, ...g.s.buildings.filter(b => b.built >= 1).map(b => b.id)].map(id => gridOf(g, id)).filter(l => l.ids.length).map(l => [l.ids.join(), l])).values()];
   return '<h3>Power</h3>' + lines.map((l, i) => {
-    const short = l.net < 0 ? l.size ? 'Uses more than it makes. The batteries are running down.' : 'Uses more than it makes, with no battery.' : '';
+    const running = l.net < 0 ? l.size ? 'Uses more than it makes. The batteries are running down.' : 'Uses more than it makes, with no battery.' : '';
     return `<section><h4>${l.ids.includes(SHIP) ? 'Ship line' : `Separate line ${i}`}</h4><div class="lines"><div>`
-      + (l.size ? meter('Stored', `${round(l.stored)}/${l.size}`, l.stored / l.size) : '') + facts(['Balance now', signed(l.net)], ...(l.size ? [timeLeft(l)] : []))
-      + (l.level ? `<p class="stop">${l.level === 2 ? 'Out of power. Everything on this line has stopped.' : 'Low on power. Machines have stopped to keep the air on.'}</p>` : short ? `<p class="stop">${short}</p>` : '')
-      + `</div>${flow(g, l)}</div></section>`;
-  }).join('') + `<section><h4>Sunlight</h4>${sunCurve(g)}</section>`;
+      + (l.size ? meter('Stored', `${round(l.stored)}/${l.size} kWh`, l.stored / l.size) : '') + facts(['Made now', `${short(l.made)} kW`], ['Used now', `${short(l.used)} kW`], ['Balance', signed(l.net)], ...(l.size ? [timeLeft(l)] : []))
+      + (l.level ? `<p class="stop">${l.level === 2 ? 'Not enough power. Air comes first, and other buildings have gone dark.' : l.saving && l.size && g.s.reserve ? 'The batteries are down to the reserve. Machines wait until it is full again.' : 'Too little power for every machine at once. Some are waiting.'}</p>` : running ? `<p class="stop">${running}</p>` : '')
+      + `</div><div>${flow(g, l)}${outlook(g, l)}</div></div></section>`;
+  }).join('') + `<section><h4>Keep back for air and lights</h4><div class="pick three">${TUNE.reserves.map((r, i) => `<button data-id="keep:${i}" aria-pressed="${r === g.s.reserve}">${r ? `${r * 100}%` : 'Nothing'}</button>`).join('')}</div><p class="hint">Machines stop when the batteries are down to this much, so the rest lasts longer.</p></section>` + `<section><h4>Sunlight</h4>${sunCurve(g)}</section>`;
 }
 
 /** What one building is busy with, in one line. */
@@ -90,22 +101,26 @@ type Page = BuildingKind | 'stores' | 'power';
 /** The Base tab. seen: a kind of building, the stores, or the power lines. */
 export function openBase(g: Game, seen?: Page, again = false): void {
   const all = BUILDINGS.filter(k => g.s.buildings.some(b => b.kind === k)), now = seen ?? all[0] ?? 'stores', ship = gridOf(g, SHIP);
-  const list = pair(['Power stored', `${round(ship.stored)}/${ship.size}`], ['Power balance', signed(ship.net)])
+  const list = pair(['Stored', `${round(ship.stored)}/${ship.size} kWh`], ['Balance', signed(ship.net)])
     + item('stores', gem('ironBar'), 'Stores', `${ITEMS.reduce((n, k) => n + atBase(g)[k], 0)} units`, now === 'stores', false)
     + item('power', '<i class="gem" data-is="Power"></i>', 'Power', ship.level ? 'Too little power' : ship.net < 0 ? 'Running on batteries' : 'Enough for everything', now === 'power', false)
     + all.map(k => {
-      const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), stopped = mine.filter(b => b.built >= 1 && whyOff(g, b)).length;
-      return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
+      const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), off = mine.filter(b => b.off).length, stopped = mine.filter(b => b.built >= 1 && !b.off && whyOff(g, b)).length;
+      return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', off ? `${off} switched off` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
     }).join('');
   const flat = now === 'stores' ? stores(g) : now === 'power' ? power(g) : '';
   if (!again && now !== 'stores' && now !== 'power') setStage(now);
   openSheet('Base', now === 'stores' || now === 'power' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${flat}</div></div>` : deck(list, kindPage(g, now)),
-    id => openBase(g, id.slice(4) as Page), undefined, 'base', () => openBase(g, now, true));
+    id => {
+      const [what, which] = id.split(':');
+      if (what === 'keep') { g.s.reserve = TUNE.reserves[+which]; g.events.push({ type: 'save' }); return openBase(g, now, true); }
+      openBase(g, which as Page);
+    }, undefined, 'base', () => openBase(g, now, true));
 }
 
 function kindPage(g: Game, kind: BuildingKind): string {
   const b = BLD[kind], mine = g.s.buildings.filter(o => o.kind === kind).sort((p, q) => distance(p, g.s) - distance(q, g.s)), crafts = makesAt(kind).length > 0, done = mine.filter(o => o.built >= 1);
-  const now: [string, string][] = (b.power < 0 || b.work) && done.length ? [['Power used', sum(done, o => uses(o, o.jobs.some(j => j.paid) || rigBusy(g, o))).toFixed(1)]] : [];
+  const now: [string, string][] = (b.power < 0 || b.work) && done.length ? [['Uses now', short(sum(done, o => usesNow(g, o))) + ' kW']] : [];
   return `<h3>${b.name}</h3><p>${b.text}</p>` + facts(...now, ['Nearest', `${round(distance(mine[0], g.s))} m away`])
     + (done.length ? PAGES[kind](g, done, gridOf(g, done[0].id)) : '')
     + mine.filter(o => crafts || o.built < 1 || whyOff(g, o)).map((o, i) => workLine(g, o, (mine.length > 1 ? `${b.name} ${i + 1}` : 'Now') + (levelOf(o) > 1 ? `, level ${levelOf(o)}` : ''))).join('')
@@ -139,8 +154,9 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     return at >= 0 ? 'On the list' : whyNot(g, b, m) || 'Ready to make';
   };
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
-  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], ['Power on this line', `${round(line.stored)}/${line.size}`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
-    + (work.problem ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
+  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
+    + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
+    + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
@@ -150,6 +166,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (what === 'open') return openStorage(g, { at: 'building', id });
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
+    if (what === 'flip') { flip(g, b); return show(now, true); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);
     if (what === 'drop') cancelJob(g, id, +which);

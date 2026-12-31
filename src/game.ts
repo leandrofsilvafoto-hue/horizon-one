@@ -1,13 +1,13 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
 import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, PACE, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
-import { distance, type Point } from './maths.ts';
+import { clamp, distance, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
 import { roomAt } from './plans.ts';
 import type { Joint, Road } from './roads.ts';
 import { isPowered, type Grid } from './power.ts';
-import { levelOf, type Building, type RoverState, type State } from './state.ts';
+import { SHIP, levelOf, type Building, type RoverState, type State } from './state.ts';
 
 export type Deposit = DepositSpot & { amount: number };
 
@@ -104,7 +104,9 @@ export const bagSize = (g: Game) => g.s.inRover ? roverSize(g) : packSize(g);
 export const bagFull = (g: Game) => total(bag(g)) >= bagSize(g);
 export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * CORPS[g.s.corp].air;
 export const roverRange = (g: Game) => TUNE.roverRange[g.s.upgrades.cell ? 1 : 0];
-export const sunHeight = (s: State) => Math.sin(s.time / DAY * 2 * Math.PI);
+export const sunHeight = (s: { time: number }) => Math.sin(s.time / DAY * 2 * Math.PI);
+/** How much of a solar array's full power there is light for, 0 to 1. Anything that dims the sun, such as dust, belongs in here. */
+export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1);
 
 /** Is all of this in one pile? */
 export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEMS.every(k => (from?.[k] ?? 0) >= (cost[k] ?? 0));
@@ -153,6 +155,8 @@ export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.am
 export const rovers = (s: State): RoverState[] => s.rover ? [s.rover, ...others(s)] : [];
 export const others = (s: State): RoverState[] => s.others ?? [];
 export const canCharge = (g: Game, r: RoverState | null = g.s.rover) => {
-  return !!r && (distance(r, LANDER) < 26 || g.s.buildings.some(b => b.kind === 'depot' && isPowered(g, b) && distance(b, r) < 15));
+  return !!r && chargerFor(g, r) !== null;
 };
+/** Where a rover standing here charges: the ship, a depot by id, or null. */
+export const chargerFor = (g: Game, r: Point): number | null => distance(r, LANDER) < 26 ? SHIP : g.s.buildings.find(b => b.kind === 'depot' && isPowered(g, b) && distance(b, r) < 15)?.id ?? null;
 export const radiusOf = (b: Building) => BLD[b.kind].radius;
