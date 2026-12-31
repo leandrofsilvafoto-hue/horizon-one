@@ -152,7 +152,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
     const home = standAt(g, o.to, i).at;
     if (!m.dig || !hasOre(m.dig) || m.dig.kind !== o.item) m.dig = depositNear(g, o.item, home);
     const d = m.dig;
-    if (!d) return load ? put(o.to) : wait('none', o.to, `No ${low(RES[o.item].name)} on the map within ${CREW.reach} m`);
+    if (!d) return load ? put(o.to) : wait('none', o.to, `No ${low(RES[o.item].name)} on the map within ${CREW.reach} m. Scan further out`);
     const at = near(d, home), a = atan2(at.x - d.x, at.z - d.z) + (i - 1.5) * 0.7;
     return { key: 'dig' + d.id, at: { x: d.x + sin(a) * 2.1, z: d.z + cos(a) * 2.1 }, face: d, tool: true, text: `Digging ${low(RES[o.item].name)}, ${load} of ${CREW.pack}`, seconds: CREW.dig[g.s.upgrades.drill ? 1 : 0] / skill(p, 'dig'), done: () => { if (!hasOre(d)) return; d.amount--; p.load[o.item] = (p.load[o.item] ?? 0) + 1; } };
   }
