@@ -1,6 +1,6 @@
 // What the commander hears while you play: steps, vehicles, drills, work in the buildings, and the planet itself. Runs every frame, and never changes the game.
 import { vents as cracks } from './air.ts';
-import type { BuildingKind, DepositKind } from './data.ts';
+import type { BuildingKind, DepositKind, WeaponId } from './data.ts';
 import { CREW_FILM, descent } from './flight.ts';
 import { landingSite, me, sunHeight, type Game } from './game.ts';
 import { activeJob } from './jobs.ts';
@@ -62,6 +62,7 @@ type Work = { idle?: [string, number, number?][]; work?: [string, number, number
 const WORK: Partial<Record<BuildingKind, Work>> = {
   foundry: { idle: [['furnace', 0.12, 0.7]], work: [['furnace', 0.9], ['deep', 0.35]], tools: [[...HAMMER, 'scrape', 'clatter'], 0.5, 0.85], every: [1.6, 5] },
   workshop: { idle: [['hum', 0.1]], work: [['bench', 0.42]], tools: [['ratchet', 'screw', 'weld', 'hammer1', 'hammer3', 'drop'], 0.6], every: [0.9, 3.2] },
+  armory: { idle: [['hum', 0.12, 0.65]], work: [['bench', 0.3, 0.9], ['grind', 0.08, 1.2]], tools: [['ratchet', 'screw', 'clank', 'hammer1', 'gunRack'], 0.5, 0.95], every: [1.4, 4.6] },
   depot: { idle: [['hum', 0.08, 0.8]], work: [['bench', 0.22, 0.75]], tools: [['ratchet', 'weld', 'winch', 'hammer0', 'hammer2', 'clank'], 0.5, 0.85], every: [1, 3.6] },
   oxygen: { idle: [['pump', 0.1, 0.6]], work: [['pump', 0.32, 0.8], ['water', 0.14]] },
   hydro: { idle: [['water', 0.13]], work: [['water', 0.3], ['pump', 0.08, 0.7]] },
@@ -129,6 +130,22 @@ export function minedSound(kind: DepositKind, inRover: boolean): void {
   const wet = isBelow(ears) ? 0.4 : 0.12, rate = inRover ? 0.75 : 1;
   if (kind === 'ice') anyOf(ICE, { gain: 0.5, rate, wet });
   else { anyOf(ROCK, { gain: inRover ? 0.7 : 0.55, rate, wet }); if (kind !== 'silica' && kind !== 'stone' && kind !== 'sand') anyOf(ORE, { gain: 0.16, rate: rate * 1.25, wet }); }
+}
+
+/* ---------- Weapons ---------- */
+
+/** Each weapon has its own voice, in layers: the crack, the body, and the air that carries it away. In a mine it rings for longer. */
+export function gunSound(id: WeaponId): void {
+  const wet = isBelow(ears) ? 0.9 : 0.3, r = 0.96 + random() * 0.08;
+  if (id === 'pistol') { shot('gunSmall', { gain: 0.6, rate: 1.05 * r, wet }); return; }
+  if (id === 'rifle') { anyOf(['gunFast0', 'gunFast1'], { gain: 0.5, rate: r, wet: wet * 0.7 }); return; }
+  if (id === 'shotgun') { shot('gunBig', { gain: 0.85, rate: 0.95 * r, wet }); shot('gunPump', { gain: 0.45, wait: 0.38, rate: r }); return; }
+  shot('gunPlasma', { gain: 0.8, rate: 0.9 * r, wet }); shot('boom', { gain: 0.35, rate: 1.5, wet });
+}
+export function burstSound(p: Point): void { once(['gunBurst'], p, 130, 1, { wet: 0.5 }); once(['boom'], p, 130, 0.8, { rate: 0.9 }); }
+export function struckSound(p: Point, down: boolean): void {
+  once(down ? ['clatter'] : ['ore0', 'ore1'], p, 90, down ? 0.7 : 0.35, { rate: down ? 0.8 : 1.4 });
+  if (down) once(['boom'], p, 90, 0.5, { rate: 1.7 });
 }
 
 /* ---------- Moving ---------- */

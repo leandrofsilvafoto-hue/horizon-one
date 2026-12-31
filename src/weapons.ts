@@ -32,11 +32,14 @@ export type ArmsNow = {
   bolts: Bolt[];
   bout: { at: number; x: number; z: number; t: number } | null; // target practice. at: building id
   marked: number; // the last mark's id
+  due: boolean; // asked to fire, but the weapon is still coming up
 };
-export const newArms = (): ArmsNow => ({ out: null, rest: 0, reload: 0, aim: null, look: 0, facing: null, hot: 99, dry: false, bolts: [], bout: null, marked: 0 });
+export const newArms = (): ArmsNow => ({ out: null, rest: 0, reload: 0, aim: null, look: 0, facing: null, hot: 99, dry: false, bolts: [], bout: null, marked: 0, due: false });
 
 /** Metres from the ground to where the commander shoots from. */
 export const SHOULDER = 1.35;
+/** Seconds it takes to bring a lowered weapon up. */
+const RAISE = 0.16;
 
 /* ---------- What the commander carries ---------- */
 
@@ -77,7 +80,7 @@ export function drawWeapon(g: Game): void {
 }
 export function putAway(g: Game): void {
   if (g.arms.out) g.events.push({ type: 'sound', name: 'stow' });
-  Object.assign(g.arms, { out: null, aim: null, facing: null, reload: 0 });
+  Object.assign(g.arms, { out: null, aim: null, facing: null, reload: 0, due: false });
 }
 /** Returns why not, or ''. The magazine is only used up once it is in. */
 export function reload(g: Game): string {
@@ -87,7 +90,7 @@ export function reload(g: Game): string {
   if (loadedIn(g, id) >= w.holds) return 'Fully loaded';
   if (!atHand(g, w.takes)) return `No ${RES[w.takes].name.toLowerCase()} left. ${w.takes === 'ammo' ? 'An armory makes more' : 'A workshop makes more'}`;
   a.reload = w.reload;
-  g.events.push({ type: 'sound', name: 'reload' });
+  g.events.push({ type: 'sound', name: id === 'shotgun' ? 'shells' : id === 'plasma' ? 'cell' : 'reload' });
   return '';
 }
 
@@ -230,18 +233,23 @@ export function runArms(g: Game, d: number, trigger: boolean): void {
   const w = WEAPONS[id];
   if ((a.look -= d) <= 0 || !aimedAt(g)) { a.look = 0.15; a.aim = g.marks.length ? findMark(g, w.range) : null; }
   const m = aimedAt(g), p = m && near(g.s, m);
-  a.facing = trigger || a.hot < 0.6 ? p ? atan2(p.x - g.s.x, p.z - g.s.z) : g.s.heading : null;
+  // A short tap still counts: the weapon comes up first, then fires.
+  if (trigger && a.facing === null) { a.rest = max(a.rest, RAISE); a.due = true; }
+  const wants = trigger || a.due;
+  a.facing = wants || a.hot < 0.6 ? p ? atan2(p.x - g.s.x, p.z - g.s.z) : g.s.heading : null;
   a.rest = max(0, a.rest - d);
   if (!trigger) a.dry = false;
   if (a.reload) {
+    a.due = false;
     if ((a.reload -= d) > 0) return;
     a.reload = 0;
     a.dry = false;
     if (useUp(g, w.takes, 1)) armsOf(g).loaded[id] = w.holds;
     return;
   }
-  if (!trigger || a.rest > 0) return;
+  if (!wants || a.rest > 0) return;
   if (loadedIn(g, id) < 1) {
+    a.due = false;
     if (a.dry) return;
     a.dry = true;
     const no = reload(g);
@@ -250,6 +258,7 @@ export function runArms(g: Game, d: number, trigger: boolean): void {
   }
   // Only once the commander has turned to it.
   if (a.facing !== null && abs(angleBetween(g.s.heading, a.facing)) > 0.35) return;
+  a.due = false;
   fire(g, id);
 }
 
@@ -263,7 +272,7 @@ export function startPractice(g: Game, b: Building): string {
   if (!isPowered(g, b)) return 'The armory needs power';
   g.arms.bout = { at: b.id, x: b.x, z: b.z, t: 0 };
   for (let i = 0; i < PRACTICE.drones; i++) {
-    const m: Mark = { id: ++g.arms.marked, kind: 'drone', x: b.x, z: b.z, up: 6, r: 0.6, health: PRACTICE.health, whole: PRACTICE.health };
+    const m: Mark = { id: ++g.arms.marked, kind: 'drone', x: b.x, z: b.z, up: 6, r: 0.8, health: PRACTICE.health, whole: PRACTICE.health };
     flying.set(m, { angle: (i + random() * 0.6) / PRACTICE.drones * 2 * PI, speed: (0.1 + random() * 0.12) * (i % 2 ? 1 : -1), far: PRACTICE.near + random() * (PRACTICE.far - PRACTICE.near), sway: random() * 6 });
     g.marks.push(m);
   }

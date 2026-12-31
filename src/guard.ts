@@ -57,7 +57,7 @@ function muzzle(b: Building, o: Gun, barrel: number): T.Vector3 {
   stand.position.set(b.x, groundAt(b.x, b.z) + GUN.up, b.z); stand.rotation.set(o.pitch, o.yaw, 0, 'YXZ'); stand.updateMatrix();
   return new T.Vector3(x, y, MUZZLE).applyMatrix4(stand.matrix);
 }
-export function showShot(g: Game, e: { gun: number; barrel: number; to: Point & { up: number } }): void {
+export function turretShot(g: Game, e: { gun: number; barrel: number; to: Point & { up: number } }): void {
   const b = g.s.buildings.find(o => o.id === e.gun), o = g.guns.get(e.gun);
   if (b && o) shots.push({ from: muzzle(b, o, e.barrel), to: new T.Vector3(e.to.x, groundAt(e.to.x, e.to.z) + e.to.up, e.to.z), t: 0 });
 }

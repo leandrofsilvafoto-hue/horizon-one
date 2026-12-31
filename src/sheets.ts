@@ -106,7 +106,7 @@ export const tool = (id: string, icon: string, name: string, note: string) => `<
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
 export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
-const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'medical', 'depot', 'spaceport', 'comms', 'quarry'];
+const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'medical', 'depot', 'spaceport', 'comms', 'armory', 'quarry'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = atHand(g, 'cable');
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
@@ -122,11 +122,12 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
 
 const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
-  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
-  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
+  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear. X takes out your weapon, R reloads, Q puts it away.'],
+  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear. The right bumper takes out your weapon.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
   ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],
   ['Defenses', 'Fence and walls is in the Build menu. Raise a fence to stone and then to armour by walking up to it. Turrets and searchlights need a cable. Your crew can hold them or walk along the walls, under Crew. Base lights need no power, only a building with power close by.'],
+  ['Weapons', 'An armory makes weapons and ammunition. Tap the weapon button to take one out, tap it again to change to the other. Hold Fire, and you turn to the nearest target by yourself. Reloading uses one box from your backpack.'],
   ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
   ['Body', 'Health comes back when you rest indoors. Uranium gives off radiation, also in your backpack, and needs the radiation suit. In the red for three minutes, you get radiation sickness, and only the medical center cures it.'],
   ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],

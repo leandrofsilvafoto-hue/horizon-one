@@ -64,7 +64,13 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Tuck"] { --icon: url("./icons/chevron-up.svg"); }
 [data-is="Untuck"] { --icon: url("./icons/chevron-down.svg"); }
 [data-is="air"] { --icon: url("./icons/cylinder.svg"); }
-[data-is="primary"], [data-is="sidearm"] { --icon: url("./icons/lock.svg"); }
+[data-is="primary"], [data-is="shotgun"] { --icon: url("./icons/hx-shotgun.svg"); }
+[data-is="sidearm"], [data-is="pistol"] { --icon: url("./icons/hx-pistol.svg"); }
+[data-is="rifle"] { --icon: url("./icons/hx-rifle.svg"); }
+[data-is="plasma"] { --icon: url("./icons/hx-plasma.svg"); }
+[data-is="Fire"], [data-is="Practice"] { --icon: url("./icons/target.svg"); }
+[data-is="Put away"] { --icon: url("./icons/holster.svg"); }
+[data-is="Reload"] { --icon: url("./icons/reload.svg"); }
 [data-is="Control"] { --icon: url("./icons/broadcast.svg"); }
 
 /* Title */

@@ -108,6 +108,10 @@
 #actions button { position: relative; width: 82px; height: 82px; padding: 0 0 2px; border-radius: 50%; font: 500 13px/1.2 var(--body); background: color-mix(in srgb, var(--panel) 72%, transparent); border: 1px solid color-mix(in srgb, var(--text) 38%, transparent); touch-action: none; }
 #actions button::before { display: block; width: 27px; height: 27px; margin: 0 auto 4px; }
 #actions button::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px dashed var(--hair); pointer-events: none; }
+#actions #arms::before { width: 44px; height: 36px; margin-bottom: -2px; }
+/* In use, it sits above the large button, so that the row stays clear of the panels. */
+#actions #arms.out { border-color: var(--action); position: absolute; right: 21px; bottom: 138px; }
+#actions #arms.low { color: var(--action); }
 #actions button:active { background: var(--line); }
 #actions #scan:disabled { opacity: .45; }
 #actions #action { width: 124px; height: 124px; font: 400 14px/1.2 var(--display); border: 0; color: var(--action-text); background: radial-gradient(circle closest-side, var(--action) 78%, transparent 79%); }
@@ -181,7 +185,7 @@
   #topRight { grid-template-columns: auto; } #topRight > * { grid-column: 1; justify-self: end; } #menu { grid-row: auto; } #dial { width: 126px; height: 126px; } #bearing { justify-self: center; }
   #place { left: 0; right: 0; transform: none; justify-content: center; } #place div:nth-child(4) { display: none; }
   #vitals { flex-direction: column; align-items: flex-start; gap: 8px; left: calc(var(--left) + 4px); } #suit { width: 120px; } #arcs { width: 120px; height: 120px; } #body { width: 132px; margin: 0 -6px 2px; } #body b { font-size: 16px; } #hud #body small { font-size: 10px; } #body small::before { display: none; } #air { margin: 14px; } #bodyNote { bottom: calc(var(--bottom) + 330px); font-size: 12px; } #air { width: 92px; height: 92px; } #air b { font-size: 21px; } #hud #air small, #air span { font-size: 10px; } #lines { width: 174px; gap: 7px; } .line, .line b { font-size: 12px; }
-  #actions { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 250px; gap: 8px; right: calc(var(--right) + 4px); } #actions #action { width: 100px; height: 100px; } #actions button { width: 64px; height: 64px; font-size: 12px; } #actions button::before { width: 22px; height: 22px; margin-bottom: 2px; }
+  #actions { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 250px; gap: 8px; right: calc(var(--right) + 4px); } #actions #action { width: 100px; height: 100px; } #actions #arms.out { right: 18px; bottom: 108px; } #actions button { width: 64px; height: 64px; font-size: 12px; } #actions button::before { width: 22px; height: 22px; margin-bottom: 2px; }
   #radio { bottom: 412px; } #toast { bottom: 342px; }
 }
 @media (max-height: 480px) {
@@ -191,7 +195,7 @@
   #place { display: none; }
   #stores #tuck { width: 30px; }
   #vitals, #actions { bottom: calc(var(--bottom) + 4px); } #suit { width: 116px; } #arcs { width: 116px; height: 116px; } #body { width: 128px; margin: 0 -6px 0; } #body b { font-size: 16px; } #hud #body small { font-size: 10px; } #body small::before { display: none; } #air { margin: 14px; } #bodyNote { bottom: calc(var(--bottom) + 164px); font-size: 12px; } #air { width: 88px; height: 88px; } #air b { font-size: 20px; } #hud #air small, #air span { font-size: 10px; } #vitals { gap: 12px; } #lines { width: 174px; gap: 6px; } .line, .line b { font-size: 12px; }
-  #actions #action { width: 96px; height: 96px; } #actions button { width: 68px; height: 68px; }
+  #actions #action { width: 96px; height: 96px; } #actions #arms.out { right: 14px; bottom: 108px; } #actions button { width: 68px; height: 68px; }
   #radio { top: 62px; bottom: auto; left: calc(50% + 34px); width: min(320px, calc(100vw - 470px)); font-size: 13px; } #toast { bottom: 22px; max-width: 300px; }
 }
 
