@@ -4,7 +4,7 @@ import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type Ite
 import { canAfford, pay, rovers, type Game } from './game.ts';
 import { buildingById, gridOf, whyOff } from './power.ts';
 import { rigProblem } from './underground.ts';
-import { levelOf, type Building, type Job, type MakeId } from './state.ts';
+import { levelOf, trayOf, type Building, type Job, type MakeId } from './state.ts';
 
 /** One thing that can be made, whether it is a batch of goods or a piece of equipment. */
 export type Making = { at: BuildingKind; name: string; text: string; takes: Cost; gives: Cost; time: number; once: boolean; needs?: UpgradeId; level?: Level };
@@ -40,16 +40,16 @@ export function whyNot(g: Game, b: Building, id: MakeId): string {
   if (m.level && levelOf(b) < m.level) return `Needs a level ${m.level} depot`;
   if (id === 'spare' && rovers(g.s).length >= bays(g)) return 'Every bay is taken. Improve a depot';
   if (b.jobs.length >= TUNE.queue) return 'The list is full';
-  if (!canAfford(g, m.takes)) return 'Not enough materials';
+  if (!canAfford(b.tray, m.takes)) return 'Bring the materials first';
   return '';
 }
 
-/** Take the materials and put it on the building's list. again: keep repeating. Returns whyNot. */
+/** Take the materials from beside the machines and put it on the building's list. again: keep repeating. Returns whyNot. */
 export function startJob(g: Game, buildingId: number, id: MakeId, again = false): string {
   const b = buildingById(g.s, buildingId), problem = b ? whyNot(g, b, id) : 'Not made here';
   if (problem || !b) return problem;
   const m = making(id, levelOf(b));
-  pay(g, m.takes);
+  pay(trayOf(b), m.takes);
   b.jobs.push({ make: id, left: m.time, paid: true, again: again && !m.once });
   g.events.push({ type: 'sound', name: 'craft' }, { type: 'save' });
   return '';
@@ -59,7 +59,7 @@ export function startJob(g: Game, buildingId: number, id: MakeId, again = false)
 export function cancelJob(g: Game, buildingId: number, index: number): void {
   const b = buildingById(g.s, buildingId), [job] = b?.jobs.splice(index, 1) ?? [];
   if (!job) return;
-  if (job.paid) { const { takes } = making(job.make); for (const k of ITEMS) g.s.stores[k] += takes[k] ?? 0; }
+  if (job.paid) { const { takes } = making(job.make); const tray = trayOf(b!); for (const k of ITEMS) tray[k] += takes[k] ?? 0; }
   g.events.push({ type: 'save' });
 }
 export function repeatJob(g: Game, buildingId: number, index: number, again: boolean): void {
@@ -76,22 +76,28 @@ export function workOf(g: Game, b: Building): { job: Job | null; making: Making 
 }
 
 /** Pay for repeating jobs as soon as the materials are there. */
-export function readyJobs(g: Game): void {
-  for (const b of g.s.buildings) if (b.jobs.length && !activeJob(b)) {
-    const job = b.jobs.find(j => canAfford(g, making(j.make).takes));
-    if (job) { pay(g, making(job.make).takes); job.paid = true; }
-  }
+export function readyJobs(b: Building): void {
+  if (!b.jobs.length || activeJob(b)) return;
+  const job = b.jobs.find(j => canAfford(b.tray, making(j.make).takes));
+  if (job) { pay(trayOf(b), making(job.make).takes); job.paid = true; }
 }
 
-/** Work for one step. done is called for each finished job, after its goods are in the stores. */
+/** Work for one step, which can be long enough for several jobs. done is called for each finished job, once its goods lie beside the machines. */
 export function runJobs(g: Game, d: number, done: (b: Building, id: MakeId) => void): void {
   for (const b of g.s.buildings) {
-    const job = activeJob(b);
-    if (!job || gridOf(g, b.id).level > 0 || (job.left -= d) > 0) continue;
-    const m = making(job.make, levelOf(b));
-    b.jobs.splice(b.jobs.indexOf(job), 1);
-    for (const k of ITEMS) { const n = m.gives[k] ?? 0; g.s.stores[k] += n; g.s.made[k] += n; }
-    if (job.again) b.jobs.push({ make: job.make, left: m.time, paid: false, again: true });
-    done(b, job.make);
+    if (!b.jobs.length || gridOf(g, b.id).level > 0) continue;
+    for (let time = d; time > 0;) {
+      const job = activeJob(b);
+      if (!job) break;
+      const spent = Math.min(time, job.left);
+      time -= spent;
+      if ((job.left -= spent) > 1e-9) break;
+      const m = making(job.make, levelOf(b)), tray = trayOf(b);
+      b.jobs.splice(b.jobs.indexOf(job), 1);
+      for (const k of ITEMS) { const n = m.gives[k] ?? 0; tray[k] += n; g.s.made[k] += n; }
+      if (job.again) b.jobs.push({ make: job.make, left: m.time, paid: false, again: true });
+      done(b, job.make);
+      readyJobs(b);
+    }
   }
 }

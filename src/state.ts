@@ -4,21 +4,26 @@ import { mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
-import { BLD, CORPS, DAY, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type RecipeId, type Stock, type UpgradeId } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
 export type Job = { make: MakeId; left: number; paid: boolean; again: boolean };
-/** built: 0 to 1. fed: materials given towards the next level. improving: seconds until it is reached. charge: power stored, for battery banks. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
-export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number; seam?: number; ore?: number };
+/** built: 0 to 1. fed: materials given towards the next level, or, on a site where work has not begun, towards the building itself. tray: what lies beside its machines, to be used or taken away. improving: seconds until it is reached. charge: power stored, for battery banks. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
+export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; tray?: Stock; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number; seam?: number; ore?: number };
 /** A building that was never improved is level 1. */
 export const levelOf = (b: { level?: number }): 1 | 2 | 3 => (b.level ?? 1) as 1 | 2 | 3;
+/** Only marked out: it waits for materials to be carried in. */
+export const isSite = (b: Building): boolean => b.built < 1 && !!b.fed;
+/** How many of one item a site still waits for. */
+export const siteNeeds = (b: Building, k: ItemKind): number => Math.max(0, (BLD[b.kind].cost[k] ?? 0) - (b.fed?.[k] ?? 0));
+export const trayOf = (b: Building): Stock => b.tray ??= stock();
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
 export type State = {
@@ -28,7 +33,7 @@ export type State = {
   played: number; // seconds the player has spent
   savedAt: number; // clock time of the last save, 0 before the first landing
   x: number; z: number; heading: number; oxygen: number; inRover: boolean;
-  stores: Stock; pack: Stock;
+  stores: Stock; pack: Stock; // the ship's hold, and the backpack
   mined: Stock; made: Stock; // totals since landing
   power: number; // stored in the ship itself; battery banks keep their own
   nextId: number; // for the next building or road
@@ -104,6 +109,14 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
     for (const b of s.buildings) { more(b.fed); Object.values(b.chests ?? {}).forEach(more); }
     return s;
   },
+  // Version 7: things lie where they were put. All there was is in the ship, and the meals are in the galley. Deposits hold more, and frozen springs have their own machine.
+  6: old => {
+    const s = { ...old, version: 7 }, galley = s.buildings.find((b: any) => b.kind === 'habitat' && b.built >= 1);
+    if (galley && s.stores.meals) { galley.tray = stock({ meals: s.stores.meals }); s.stores.meals = 0; }
+    for (const b of s.buildings) if (b.kind === 'collector' && spotsFor('well').some(o => o.id === b.seam)) b.kind = 'well';
+    for (const id of Object.keys(s.deposits)) s.deposits[id] *= PACE.fuller;
+    return s;
+  },
 };
 
 /** The shortest set of cables that reaches every building from the ship. */
@@ -155,6 +168,7 @@ function check(s: State): void {
     if (b.ore !== undefined) number(b.ore);
     need(!isMachine(b.kind) || spotsFor(b.kind).some(o => o.id === b.seam));
     if (b.fed) items(b.fed);
+    if (b.tray) items(b.tray);
     if (b.chests) Object.values(b.chests).forEach(items);
   }
   need(Array.isArray(s.roads) && s.roads.length <= 5000 && (s.others ?? []).length <= 50);

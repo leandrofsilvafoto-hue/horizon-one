@@ -128,7 +128,7 @@ export function roadProblem(g: Game, r: Road): string {
   if (spots.some(p => nearMouth(p, 0))) return 'Too close to a mine';
   if (spots.some(p => toLava(p) < ROAD.half + 0.5)) return 'Lava is in the way';
   if (spots.some((p, i) => i > 1 && abs(groundAt(p.x, p.z) - groundAt(spots[i - 2].x, spots[i - 2].z)) > ROAD.steepest * distance(p, spots[i - 2]))) return 'Too steep here';
-  if (!canAfford(g, roadCost(r))) return 'Not enough materials';
+  if (!canAfford(g.s.stores, roadCost(r))) return 'Not enough materials';
   return '';
 }
 
@@ -136,7 +136,7 @@ export function roadProblem(g: Game, r: Road): string {
 export function layRoad(g: Game, r: Road): string {
   const problem = roadProblem(g, r);
   if (problem) return problem;
-  pay(g, roadCost(r));
+  pay(g.s.stores, roadCost(r));
   g.s.roads.push({ id: g.s.nextId++, a: { x: r.a.x, z: r.a.z }, b: { x: r.b.x, z: r.b.z }, c: { x: r.c.x, z: r.c.z } });
   g.events.push({ type: 'sound', name: 'place' }, { type: 'save' });
   return '';

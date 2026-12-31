@@ -1,33 +1,99 @@
-// The menu of a chest or locker: what you carry or what the base has on one side, what is put away on the other.
-import { BLD, ITEMS, RES, TUNE, type ItemKind, type Stock } from './data.ts';
-import { chestOf, moveItem, type Other } from './chests.ts';
-import { bag, bagSize, canUnload, total, type Game } from './game.ts';
-import { planOf } from './plans.ts';
+// Moving things by hand: what you carry on one side, the ship, a building, a chest or a machine on the other. Tap what you want, set how many, and move it all at once.
+// A building site has the same page, but only takes what it still needs.
+import { BLD, DIG, ITEMS, RECIPES, RES, UPG, type ItemKind } from './data.ts';
+import { carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs, type PlaceId, type Spot } from './hands.ts';
+import { airHere, total, type Game } from './game.ts';
+import { recipeFor } from './jobs.ts';
+import { LOOK } from './look.ts';
+import { el } from './page.ts';
 import { buildingById } from './power.ts';
-import { closeSheet, deck, gem, openSheet } from './sheets.ts';
+import { act, closeSheet, deck, gem, openSheet, tool } from './sheets.ts';
+import { clearSite, refill, startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
+import { clock } from './story.ts';
+import { SHIP, isSite, levelOf, siteNeeds, type Building } from './state.ts';
+import { symbol } from './symbols.ts';
+import { rigProblem } from './underground.ts';
 
-/** One side: a name, how full it is, and a line for each thing in it. way: what the buttons do. */
-function side(name: string, things: Readonly<Stock>, size: number | null, way: 'in' | 'out', empty: string): string {
-  const all = ITEMS.filter(k => things[k] > 0), n = total(things as Stock), word = way === 'in' ? 'Store' : 'Take';
-  const line = (k: ItemKind) => `<div>${gem(k)}<span><b>${RES[k].name}</b><small>${things[k]}</small></span><button data-id="${way}:${k}:1" aria-label="${word} one ${RES[k].name}">1</button><button data-id="${way}:${k}:all" aria-label="${word} all ${RES[k].name}">All</button></div>`;
-  return `<div class="hold"><header><b>${name}</b><span>${size ? `${n}/${size}` : n}</span></header></div>` + (size ? `<div class="meter" style="--share:${Math.min(1, n / size)}"><i></i></div>` : '')
-    + (all.length ? `<div class="shelf">${all.map(line).join('')}</div>` : `<p class="hint">${empty}</p>`);
+type Side = 'mine' | 'theirs';
+/** What is picked, and how many of it. Kept until it is moved or the page is left. */
+let picks: { side: Side; count: Map<ItemKind, number> } = { side: 'mine', count: new Map() };
+let holder = 0; // which of the things you can carry with: the backpack or the rover
+const words = { mine: ['Put in', 'Tap what you want to put in.'], theirs: ['Take', 'Tap what you want to take.'] } as const;
+
+/** One side of the page: a name, how full it is, a line for each thing in it, and the button that moves what is picked. */
+function side(which: Side, from: Spot, to: Spot, empty: string): string {
+  const things = from.things(), n = total(things), list = ITEMS.filter(k => things[k] > 0), on = picks.side === which ? picks.count : new Map<ItemKind, number>(), sum = [...on.values()].reduce((a, b) => a + b, 0);
+  const line = (k: ItemKind) => {
+    const picked = on.get(k), can = to.room(k) > 0;
+    return `<div class="${picked ? 'on' : ''}"><button data-id="pick:${which}:${k}" aria-pressed="${!!picked}" ${can ? '' : 'disabled'}>${gem(k)}<span><b>${RES[k].name}</b><small>${can ? things[k] : `${things[k]}, ${to.size !== null && total(to.things()) >= to.size ? 'no room' : 'not used here'}`}</small></span><em>${picked ?? ''}</em></button>`
+      + (picked ? `<input type="range" min="1" max="${things[k]}" value="${picked}" data-item="${k}" aria-label="How many ${RES[k].name}">` : '') + '</div>';
+  };
+  const every = list.filter(k => to.room(k) > 0);
+  return `<div class="hold"><header><b>${from.name}</b><span>${from.size !== null ? `${n}/${from.size}` : `${n} units`}</span></header></div>` + (from.size !== null ? `<div class="meter" style="--share:${Math.min(1, n / from.size)}"><i></i></div>` : '')
+    + (list.length ? `<div class="shelf">${list.map(line).join('')}</div>` + `<div class="moves">${act('go:' + which, sum > 0, sum ? `${words[which][0]} ${sum}` : words[which][1])}<button data-id="all:${which}" ${every.length ? '' : 'disabled'}>Select all</button></div>` : `<p class="hint">${empty}</p>`);
 }
 
-export function openStorage(g: Game, id: number, station: string, from?: Other, again = false): void {
-  const b = buildingById(g.s, id);
-  if (!b) return closeSheet();
-  const name = planOf(b)!.stations.find(s => s.id === station)!.name, chest = chestOf(b, station), mine: Other = from ?? (total(bag(g)) ? 'bag' : 'stores'), carried = bag(g);
+/** Open a place to move things in and out. */
+export function openStorage(g: Game, place: PlaceId, again = false): void {
+  const theirs = spotOf(g, place), mine = carriers(g), b = place.at === 'building' ? buildingById(g.s, place.id) : null;
+  if (!theirs || (place.at === 'building' && !b)) return closeSheet();
+  if (b && isSite(b)) return openSite(g, b, again);
+  if (!again) {
+    picks = { side: 'mine', count: new Map() };
+    holder = 0;
+    setStage(b ? b.kind : 'rover', b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
+  }
+  // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
+  const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);
+  // Things move on by themselves while the page is open, so never hold on to more than there is.
+  for (const [k, n] of picks.count) { const most = (picks.side === 'mine' ? me : theirs).things()[k]; if (!most) picks.count.delete(k); else if (n > most) picks.count.set(k, most); }
+  const tabs = own.length > 1 ? `<div class="pick">${own.map((o, i) => `<button data-id="with:${i}" aria-pressed="${o.name === me.name}">${o.name}</button>`).join('')}</div>` : '';
+  const chest = place.at === 'building' && !!place.station, note = place.at === 'ship' ? 'The hold has room for everything. Buildings can’t reach it, so carry them what they need.'
+    : chest ? 'Things put away here are kept aside.' : b && hasTray(b.kind) ? `Uses ${ITEMS.filter(k => usedAt(b.kind, k)).map(k => RES[k].name.toLowerCase()).join(', ')}.` : b ? rigProblem(g, b) : 'Load it here, or straight from any building it is parked beside.';
+  const air = place.at === 'ship' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '';
+  openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? 'Rover' : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
+    deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '')), tap => {
+      const [what, which, item] = tap.split(':') as [string, Side, ItemKind];
+      if (what === 'air') { refill(g); return closeSheet(); }
+      if (what === 'with') { holder = +which; picks.count.clear(); return show(); }
+      const [from, to] = which === 'mine' ? [me, theirs] : [theirs, me];
+      if (picks.side !== which) picks = { side: which, count: new Map() };
+      if (what === 'pick') { if (picks.count.has(item)) picks.count.delete(item); else picks.count.set(item, Math.min(from.things()[item], Math.max(1, to.room(item)))); }
+      if (what === 'all') { const every = ITEMS.filter(k => from.things()[k] > 0 && to.room(k) > 0), off = every.every(k => picks.count.get(k) === from.things()[k]); picks.count = new Map(off ? [] : every.map(k => [k, from.things()[k]])); }
+      if (what === 'go') { moveThings(g, from, to, Object.fromEntries(picks.count)); picks.count.clear(); }
+      show();
+    }, undefined, undefined, show);
+  el('sheetBody').oninput = e => { const t = e.target as HTMLInputElement; if (t.dataset.item) { picks.count.set(t.dataset.item as ItemKind, +t.value); show(); } };
+}
+
+/** A place that is only marked out: what it needs, what is there, and where to find the rest. */
+function openSite(g: Game, b: Building, again: boolean): void {
   if (!again) setStage(b.kind);
-  const pick = (to: Other, text: string) => `<button data-id="${to}" aria-pressed="${mine === to}">${text}</button>`;
-  const left = `<div class="pick">${pick('bag', 'Carrying')}${pick('stores', 'Base stores')}</div>`
-    + (mine === 'bag' ? side('Carrying', carried, bagSize(g), 'in', 'You carry nothing.') + (canUnload(g) ? '<p class="hint">What you carry goes to the base stores by itself here.</p>' : '') : side('Base stores', g.s.stores, null, 'in', 'The base has nothing yet.'));
-  const right = side(name, chest, TUNE.chestSize, 'out', 'Empty.') + '<p class="hint">Things put away here are kept aside. Buildings and the crew leave them alone.</p>';
-  openSheet(`${BLD[b.kind].name}, ${name.toLowerCase()}`, deck(left, right), tap => {
-    if (tap === 'bag' || tap === 'stores') return openStorage(g, id, station, tap, true);
-    const [way, item, count] = tap.split(':');
-    moveItem(g, b, station, item as ItemKind, count === 'all' ? Infinity : 1, way === 'in' ? 'chest' : 'bag', mine);
-    openStorage(g, id, station, mine, true);
-  }, undefined, undefined, () => openStorage(g, id, station, mine, true));
+  const info = BLD[b.kind], spot = spotOf(g, { at: 'building', id: b.id })!, show = () => openStorage(g, { at: 'building', id: b.id }, true), cost = info.cost, own = carriers(g);
+  const hand = (k: ItemKind) => own.reduce((n, c) => n + c.things()[k], 0), can = ITEMS.some(k => siteNeeds(b, k) && hand(k)), inside = total(b.fed!);
+  const rows = ITEMS.filter(k => cost[k]).map(k => {
+    const fed = b.fed![k], left = siteNeeds(b, k);
+    return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost[k]!}">${symbol(k)}<span><b>${RES[k].name}</b><small>${left ? sourceOf(g, k, b.id) : 'All here'}</small></span><em>${fed}<small>/${cost[k]}</small></em><button data-id="put:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${left && hand(k) ? '' : 'disabled'}><i data-is="${left ? 'Add' : 'Confirm'}"></i></button><i></i></div>`;
+  }).join('');
+  const left = own.map(o => { const all = ITEMS.filter(k => o.things()[k] > 0); return `<div class="hold"><header><b>${o.name}</b><span>${total(o.things())}/${o.size}</span></header></div>` + (all.length ? `<div class="shelf still">${all.map(k => `<div><button disabled>${gem(k)}<span><b>${RES[k].name}</b><small>${o.things()[k]}${cost[k] ? '' : ', not needed here'}</small></span></button></div>`).join('')}</div>` : '<p class="hint">Empty.</p>'); }).join('');
+  openSheet(`${info.name}, marked out`, deck(left + tool('cable', 'Connect', 'Connect a cable', 'You can wire it up already'), `<h3>Bring the materials</h3><p>Work starts by itself once everything is here, and takes ${clock(info.time)}. It goes on while the game is closed.</p>${rows}`
+    + act('all', can, can ? 'Put in all it needs' : 'You carry nothing it needs') + (inside ? `<button class="big again" data-id="back">Take everything out again</button>` : `<button class="big again" data-id="clear">Remove this site</button>`)), tap => {
+    const [what, item] = tap.split(':');
+    if (what === 'cable') { closeSheet(); return startCable(g, b.id); }
+    if (what === 'clear') { clearSite(g, b.id); return closeSheet(); }
+    if (what === 'back') for (const c of own) moveThings(g, spot, c, b.fed!);
+    if (what === 'put') putIn(g, spot, { [item]: Infinity });
+    if (what === 'all') { putIn(g, spot); if (!ITEMS.some(k => siteNeeds(b, k))) return closeSheet(); }
+    show();
+  }, undefined, undefined, () => isSite(b) ? show() : closeSheet());
+}
+
+/** Where to get one item, in a few words. */
+export function sourceOf(g: Game, k: ItemKind, not = -1): string {
+  const lies = whereIs(g, k).filter(o => o.id !== not), id = recipeFor(k);
+  if (lies.length) return lies.slice(0, 2).map(o => `${o.count} in the ${o.id === SHIP ? 'ship' : o.name.toLowerCase()}`).join(', ');
+  if (id) return `Made in the ${BLD[RECIPES[id].at].name.toLowerCase()}`;
+  const tool = DIG[k as keyof typeof DIG].hand;
+  return tool && !g.s.upgrades[tool] ? `Mined with the ${UPG[tool].name.toLowerCase()}` : 'Mined from rocks';
 }

@@ -1,22 +1,24 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
-import { BLD, DIG, ITEMS, MINERALS, RECIPES, TUNE, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
+import { BLD, DIG, ITEMS, LEVELS, RECIPES, TUNE, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
-import { bag, bagSize, canAfford, findBuilding, isOnline, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
-import { begin, blocked, finishLog, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
+import { atShip, bag, bagSize, findBuilding, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
+import { atHand, putIn, roomLeft, spotOf, takeOut, whereIs } from '../src/hands.ts';
+import { begin, blocked, catchUp, finishLog, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
-import { cableLength, gridOf, isPowered, placeOf } from '../src/power.ts';
-import { levelOf, readSave, type MakeId } from '../src/state.ts';
+import { cableLength, cablePieces, gridOf, isPowered, placeOf } from '../src/power.ts';
+import { SHIP, isSite, levelOf, readSave, type MakeId } from '../src/state.ts';
 import { fromPlan, planOf } from '../src/plans.ts';
 import { roadSpots, siteAt } from '../src/roads.ts';
 import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
-import { nearestSeam, seams, seamsKnown } from '../src/underground.ts';
+import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 export class Bot {
   g: Game;
   ticks = 0;
   blackouts = 0;
+  away = 0; // seconds the game was closed
   radio: string[] = [];
   constructor(g: Game) { this.g = g; begin(g); }
 
@@ -25,7 +27,7 @@ export class Bot {
     tick(this.g);
     if (this.g.cutscene?.kind === 'blackout' && !was) this.blackouts++;
     for (const e of this.g.events.splice(0)) if (e.type === 'radio') this.radio.push(e.text);
-    if (++this.ticks > 60 * 60 * 240) throw new Error(`Stuck on step ${this.g.s.step} after four hours: ${JSON.stringify(this.g.s)}`);
+    if (++this.ticks > 60 * 60 * 600) throw new Error(`Stuck on step ${this.g.s.step} after ten hours: ${JSON.stringify(this.g.s)}`);
   }
   wait(seconds: number): void { this.stop(); for (let i = 0; i < seconds * 60; i++) this.step(); }
   stop(): void { this.g.input = { x: 0, z: 0, mine: false }; }
@@ -88,8 +90,15 @@ export class Bot {
     return [];
   }
 
-  goHome(): void { this.goTo({ x: 0, z: 0 }, () => distanceTo(me(this.g), { x: 0, z: 0 }) < 9); this.wait(1); }
-  breathe(): void { while (this.g.s.oxygen < 0.98) this.wait(1); }
+  goHome(): void { this.goTo({ x: 0, z: 0 }, () => atShip(this.g, this.g.s.inRover ? 5 : 3)); this.wait(0.1); }
+  /** Fill the suit at the ship. */
+  breathe(): void {
+    if (this.g.s.oxygen > 0.9 || this.g.s.inRover) return;
+    this.goHome();
+    const problem = refill(this.g);
+    if (problem) throw new Error(`No air: ${problem}`);
+    while (this.g.refilling) this.step();
+  }
 
   /** Can we get to a point and back on the air we have? */
   airFor(to: Point): boolean {
@@ -97,48 +106,71 @@ export class Bot {
     const metres = distanceTo(me(this.g), to) + distanceTo(to, { x: 0, z: 0 });
     return this.g.s.oxygen * suitAir(this.g) > metres / 5 + 15;
   }
+  /** Close the game for a while. */
+  sleep(seconds: number): void { const before = this.g.s.time; catchUp(this.g, seconds); this.away += this.g.s.time - before; this.step(); }
 
-  /** Get everything on a list into the stores, making what cannot be mined. */
-  gather(cost: Cost): void {
+  /** Walk to where things lie. */
+  goWhere(id: number): void {
     const g = this.g;
-    for (let i = 0; !canAfford(g, cost); i++) {
-      if (i > 40) throw new Error('Going round in circles for ' + JSON.stringify(cost));
-      for (const k of ITEMS) {
-        const id = recipeFor(k), short = (cost[k] ?? 0) - g.s.stores[k];
-        if (id && short > 0) this.produce(id, Math.ceil(short / RECIPES[id].gives[k]!));
-      }
-      this.mineAll(Object.fromEntries(MINERALS.filter(k => cost[k]).map(k => [k, cost[k]])));
-    }
-  }
-  produce(id: RecipeId, batches: number): void {
-    const each = Math.min(batches, 4);
-    this.gather(Object.fromEntries(Object.entries(RECIPES[id].takes).map(([k, n]) => [k as ItemKind, n * each])));
-    this.work(id, each);
-  }
-  /** Walk up, put it on the list, and wait at home until it is done. */
-  work(id: MakeId, times = 1): void {
-    const g = this.g, at = making(id).at;
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
-    this.goHome();
-    this.breathe();
-    if (!this.goToWork(findBuilding(g, at)!)) throw new Error('Could not reach ' + at);
-    const building = (g.use as { building: number }).building;
-    for (let i = 0; i < times; i++) { const problem = startJob(g, building, id); if (problem) throw new Error(`${id}: ${problem}`); }
-    this.goHome();
-    const b = g.s.buildings.find(b => b.id === building)!;
-    for (let i = 0; b.jobs.length; i++) { this.wait(1); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
+    if (g.s.oxygen < 0.5) this.breathe();
+    if (id === SHIP) return this.goHome();
+    const b = g.s.buildings.find(b => b.id === id)!;
+    if (isSite(b) || isMachine(b.kind) ? !this.goTo(b, () => g.use?.building === id) : !this.goToWork(b)) throw new Error('Could not reach ' + b.kind);
   }
-  mineAll(cost: Cost): void {
+  stash(): void { this.goHome(); putIn(this.g, spotOf(this.g, { at: 'ship' })!); }
+
+  /** Carry everything on a list to one place by hand, digging and making what is not there. Without a place it stays in the backpack. */
+  bring(cost: Cost, to: { id: number; have: () => Readonly<Cost>; put: () => void } | null): void {
     const g = this.g;
-    while (!canAfford(g, cost)) {
-      const want = MINERALS.find(k => g.s.stores[k] + bag(g)[k] < (cost[k] ?? 0));
-      const tool = want && !g.s.inRover && DIG[want].hand;
-      if (tool === 'drill' && !g.s.upgrades.drill) { this.make('drill'); continue; }
-      const d = want && nearestDeposit(g, want);
-      if (want && !d && total(bag(g)) < bagSize(g)) { this.search(want); continue; }
-      if (!d || total(bag(g)) >= bagSize(g) || !this.airFor(d)) { this.goHome(); this.breathe(); if (want && !this.airFor(d!)) throw new Error('No reachable ' + want); continue; }
-      if (this.goTo(d, () => g.target === d || (g.target?.kind === want))) this.mineHere(() => g.s.stores[want] + bag(g)[want] < cost[want]!);
+    for (let i = 0; ; i++) {
+      if (i > 400) throw new Error('Going round in circles for ' + JSON.stringify([cost, to?.have(), g.s.pack]));
+      const need = (k: ItemKind) => (cost[k] ?? 0) - (to?.have()[k] ?? 0), short = ITEMS.filter(k => need(k) > 0), enough = short.every(k => atHand(g, k) >= need(k));
+      if (!short.length || (!to && enough)) return;
+      if (to && short.some(k => atHand(g, k)) && (enough || !roomLeft(g))) { this.goWhere(to.id); to.put(); continue; }
+      const k = short.find(k => atHand(g, k) < need(k))!, lies = whereIs(g, k).find(o => o.id !== to?.id), id = recipeFor(k);
+      if (!roomLeft(g)) { this.stash(); continue; }
+      if (lies) { this.goWhere(lies.id); takeOut(g, spotOf(g, lies.id === SHIP ? { at: 'ship' } : { at: 'building', id: lies.id })!, { [k]: need(k) - atHand(g, k) }); continue; }
+      if (id) { if (total(g.s.pack)) this.stash(); this.produce(id, Math.ceil(need(k) / RECIPES[id].gives[k]!)); continue; }
+      this.mine(k as DepositKind, need(k) - atHand(g, k));
     }
+  }
+  /** Get everything on a list into the ship. */
+  gather(cost: Cost): void { this.bring(cost, { id: SHIP, have: () => this.g.s.stores, put: () => putIn(this.g, spotOf(this.g, { at: 'ship' })!) }); }
+  into(b: Building, cost: Cost): void { this.bring(cost, { id: b.id, have: () => (isSite(b) ? b.fed : b.tray) ?? (b.built < 1 ? cost : {}), put: () => putIn(this.g, spotOf(this.g, { at: 'building', id: b.id })!, cost) }); }
+
+  produce(id: RecipeId, batches: number): void { this.work(id, Math.min(batches, TUNE.queue)); }
+  /** Bring the materials, put it on the list, and stay away until it is done. */
+  work(id: MakeId, times = 1): void {
+    const g = this.g, m = making(id), b = findBuilding(g, m.at)!;
+    if (!b) throw new Error(`${id} needs a ${m.at}`);
+    this.into(b, Object.fromEntries(Object.entries(m.takes).map(([k, n]) => [k, n * times])));
+    this.goWhere(b.id);
+    for (let i = 0; i < times; i++) { const problem = startJob(g, b.id, id); if (problem) throw new Error(`${id}: ${problem}`); }
+    this.goHome();
+    for (let i = 0; b.jobs.length; i++) { this.sleep(120); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
+  }
+  /** Dig some of one mineral, until there is enough or no more fits. */
+  mine(want: DepositKind, count: number): void {
+    const g = this.g, tool = DIG[want].hand;
+    if (tool === 'drill' && !g.s.upgrades.drill) { if (total(g.s.pack)) this.stash(); this.make('drill'); return; }
+    if (tool === 'core' && !g.s.upgrades.core) {
+      if (total(g.s.pack)) this.stash();
+      if (!g.s.inRover) this.board();
+      const goal = g.s.rover!.cargo[want] + Math.min(count, roomLeft(g));
+      while (g.s.rover!.cargo[want] < goal) this.dig(want, () => g.s.rover!.cargo[want] < goal);
+      this.stash();
+      pressSecond(g); this.step();
+      return;
+    }
+    const goal = g.s.pack[want] + Math.min(count, roomLeft(g));
+    while (g.s.pack[want] < goal) this.dig(want, () => g.s.pack[want] < goal);
+  }
+  dig(want: DepositKind, more: () => boolean): void {
+    const g = this.g, d = nearestDeposit(g, want);
+    if (!d) return this.search(want);
+    if (!this.airFor(d)) { this.breathe(); if (!this.airFor(d)) throw new Error('No reachable ' + want); return; }
+    if (this.goTo(d, () => g.target === d || g.target?.kind === want)) this.mineHere(more);
   }
   /** Scan, and follow the traces until this mineral turns up. */
   search(kind: DepositKind): void {
@@ -164,9 +196,8 @@ export class Bot {
   build(kind: BuildingKind): void {
     const g = this.g;
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
-    this.gather(BLD[kind].cost);
-    this.goHome();
-    const seam = kind === 'rig' ? nearestSeam(g, g.s)! : null, spot = seam ? { site: { ...seam, angle: 0 }, from: { x: seam.x * (1 - 7 / Math.hypot(seam.x, seam.z)), z: seam.z * (1 - 7 / Math.hypot(seam.x, seam.z)) } } : this.findSite(kind);
+    this.breathe();
+    const seam = isMachine(kind) ? nearestSeam(g, g.s, Infinity, kind)! : null, k = seam ? 1 - 7 / Math.hypot(seam.x, seam.z) : 0, spot = seam ? { site: { ...seam, angle: 0 }, from: { x: seam.x * k, z: seam.z * k } } : this.findSite(kind);
     if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error('Could not walk to the place for ' + kind);
     startPlacing(g, kind);
     for (let i = 0; g.placing; i++) {
@@ -177,26 +208,21 @@ export class Bot {
     }
     if (g.placing) throw new Error('Could not place ' + kind);
     const b = g.s.buildings.at(-1)!;
-    if (g.cabling) {
-      // Try, and go and make more cable if there is too little.
-      for (let i = 0; i < 4 && g.cabling; i++) {
-        const near = gridOf(g, 0).ids.filter(id => id !== b.id).sort((p, q) => cableLength(g.s, b.id, p) - cableLength(g.s, b.id, q))[0], there = placeOf(g.s, near)!;
-        this.goHome();
-        this.goTo(there, () => g.cabling?.to === near, 60);
-        const { to, problem, pieces } = g.cabling;
-        if (to === near && !problem) { pressAction(g); break; }
-        pressSecond(g);
-        this.gather({ cable: pieces + 3 });
-        this.goHome();
-        startCable(g, b.id);
-        this.step();
-      }
-      if (!g.s.cables.some(c => c.a === b.id || c.b === b.id)) throw new Error(`Could not connect ${kind}: ${JSON.stringify(g.cabling)}`);
-    }
+    this.into(b, BLD[kind].cost);
+    if (BLD[kind].power || kind === 'battery' || isMachine(kind)) this.connect(b);
     this.goHome();
-    this.wait(BLD[kind].time + 1);
-    if (!isOnline(g, kind)) throw new Error(kind + ' did not come online');
+    for (let i = 0; b.built < 1; i++) { this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
     for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 400) throw new Error(kind + ' never got power'); }
+  }
+  /** Fetch enough cable and run it to the nearest thing on the ship's line. */
+  connect(b: Building): void {
+    const g = this.g, near = gridOf(g, SHIP).ids.filter(id => id !== b.id).sort((p, q) => cableLength(g.s, b.id, p) - cableLength(g.s, b.id, q))[0];
+    if (total(g.s.pack)) this.stash();
+    this.bring({ cable: cablePieces(cableLength(g.s, b.id, near)) }, null);
+    startCable(g, b.id);
+    this.goTo(placeOf(g.s, near)!, () => g.cabling?.to === near, 60);
+    if (g.cabling?.to !== near || g.cabling.problem) throw new Error(`Could not connect ${b.kind}: ${JSON.stringify(g.cabling)}`);
+    pressAction(g);
   }
 
   /** Scan until something turns up under the ground, always from full air. */
@@ -245,15 +271,12 @@ export class Bot {
   /** Feed a building at the command center until it reaches its next level. */
   improve(kind: BuildingKind): void {
     const g = this.g, b = findBuilding(g, kind)!, was = levelOf(b);
-    this.gather(upgradeOf(g, b)!.cost);
+    this.bring(upgradeOf(g, b)!.cost, { id: findBuilding(g, 'command')!.id, have: () => b.fed ?? (b.improving === undefined ? {} : LEVELS[kind]![was - 1].cost), put: () => { if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`); this.step(); } });
     this.goHome();
-    this.goTo(findBuilding(g, 'command')!, () => g.use?.kind === 'command');
-    if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`);
-    this.goHome();
-    for (let i = 0; levelOf(b) === was; i++) { this.wait(1); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
+    for (let i = 0; levelOf(b) === was; i++) { this.sleep(120); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
   }
 
-  make(id: UpgradeId): void { this.gather(UPG[id].cost); this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }
+  make(id: UpgradeId): void { this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }
 
   board(): void { const g = this.g; if (!this.goTo(g.s.rover!, () => g.canBoard)) throw new Error('No rover'); pressSecond(g); this.step(); }
 

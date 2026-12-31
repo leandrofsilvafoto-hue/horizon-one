@@ -19,7 +19,7 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.build('oxygen');
     bot.reload();
     bot.build('foundry');
-    bot.gather({ ironBar: 10 });
+    bot.gather({ ironBar: 20 });
     bot.build('habitat');
     bot.build('workshop');
     bot.make('pack');
@@ -33,6 +33,8 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.step();
     assert.equal(at(), 'rig');
     bot.build('rig');
+    assert.equal(at(), 'well');
+    bot.build('well');
     assert.equal(at(), 'hydro');
     bot.build('hydro');
     bot.produce('organics', 1);
@@ -47,8 +49,7 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.make('rover');
     bot.make('arm');
     assert.equal(at(), 'titan');
-    bot.board();
-    bot.gather({ titan: 21 });
+    bot.gather({ titan: 40 });
     bot.build('spaceport');
     assert.equal(at(), 'comms');
     bot.build('comms');
@@ -61,6 +62,6 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.visitZero();
     assert.equal(at(), 'home');
     assert.equal(bot.blackouts, 0);
-    console.log(`  ${CORPS[corp].name}: ${Math.round(bot.g.s.played / 60)} minutes of play`);
+    console.log(`  ${CORPS[corp].name}: ${Math.round(bot.g.s.played / 60)} minutes of play and ${Math.round(bot.away / 3600)} hours of waiting`);
   });
 }

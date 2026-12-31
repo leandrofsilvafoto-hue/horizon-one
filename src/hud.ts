@@ -1,9 +1,12 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
-import { BLD, CORPS, DAY, DIG, ITEMS, MINERALS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canBreathe, canMine, digProblem, inside, me, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
+import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunHeight, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
+import { COUNTED, atBase, isRare } from './hands.ts';
+import { offersAir } from './simulation.ts';
+import { isSite } from './state.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
@@ -17,17 +20,16 @@ import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
+import { STEPS, clock, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
 const { hypot, round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
-/** A length of time in minutes and seconds. */
-export const clock = (seconds: number) => `${floor(seconds / 60)}:${pad(floor(seconds % 60))}`;
+export { clock };
 
-el('stores').innerHTML = MINERALS.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
+el('stores').innerHTML = COUNTED.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
 el('face').innerHTML = helixEmblem('badge');
 el('vitals').innerHTML = `<div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div>`
   + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
@@ -70,8 +72,8 @@ export function onScreen(at: Point, up: number): { x: number; y: number; ahead: 
 let dig = { at: -1, from: 0 }; // the deposit being mined, and how many units there were to dig when it began
 /** What to say about a deposit: how long it will take, or a bar with the time left while digging. */
 function digging(g: Game, t: Deposit): { text: string; progress?: number } {
-  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'Your cargo is full' : digProblem(g, t.kind) }; }
-  const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'your cargo is full', time = clock(Math.ceil(left));
+  if (!canMine(g)) { dig.at = -1; return { text: bagFull(g) ? 'You can’t carry more' : digProblem(g, t.kind) }; }
+  const units = unitsToGo(g), left = units * unitTime(g) - g.mineTimer, end = floor(t.amount) <= units ? 'empty' : 'you can’t carry more', time = clock(Math.ceil(left));
   if (!g.mining) { dig.at = -1; return { text: `${units} units, takes ${time}` }; }
   if (dig.at !== t.id || units > dig.from) dig = { at: t.id, from: units };
   return { text: `${time} until ${end}`, progress: 1 - left / (dig.from * unitTime(g)) };
@@ -89,17 +91,20 @@ function noteworthy(g: Game): Note | null {
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
-  if (g.use) {
+  if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Air for your suit` };
+  if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: 'Rover', text: `${total(s.rover!.cargo)} units on board` };
+  if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
+    if (isSite(b)) return { ...spot, up: 3, text: 'Marked out. Bring the materials here', progress: total(b.fed!) / Object.values(BLD[b.kind].cost).reduce((n, c) => n + c, 0) };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
     return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${b.ore ?? 0} of ${binSize(b)} in the ${b.kind === 'rig' ? 'bin' : 'tank'}` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
   }
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const seam = nearestSeam(g, p, 9);
   if (seam) return { at: seam, up: 3.4, name: `${RES[seam.kind].name}, deep down`, text: `${leftIn(s, seam)} units. ${rigLevelFor(seam.kind) > 1 ? `Needs a level ${rigLevelFor(seam.kind)} mining rig` : 'Build a mining rig here'}`, item: seam.kind };
-  const vent = nearestSeam(g, p, 5, 'collector');
-  if (vent) return { at: vent, up: 1.5, name: vent.kind === 'ice' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'ice' ? 'Ice keeps forming here. A collector can draw it' : 'Something lives here. A collector can gather it', item: vent.kind };
+  const vent = nearestSeam(g, p, 5, 'collector') ?? nearestSeam(g, p, 5, 'well');
+  if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 60).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
@@ -135,10 +140,11 @@ export function showHud(g: Game, d: number): void {
   const room = inside(g), below = mineAt(me(g));
   if (el('hud').classList.toggle('indoors', !!room) !== wasInside) { wasInside = !!room; goalKey = ''; }
   const s = g.s, p = me(g), load = total(bag(g)), size = bagSize(g), text = el('goal').children;
-  MINERALS.forEach((k, i) => {
+  const all = atBase(g);
+  COUNTED.forEach((k, i) => {
     const e = el('stores').children[i];
-    write(e.children[1], String(s.stores[k]));
-    if (DIG[k].tier === 4) show(e, s.mined[k] + s.stores[k] > 0); // the rare ones take up room only once you have some
+    write(e.children[1], String(all[k]));
+    if (isRare(k)) show(e, s.mined[k] + all[k] > 0); // the rare ones take up room only once you have some
   });
 
   // The goal, with one thin bar for each thing it still needs.
@@ -165,15 +171,15 @@ export function showHud(g: Game, d: number): void {
   }
 
   // Vitals.
-  const breathing = s.inRover || canBreathe(g), low = s.oxygen < 0.3, air = el('air').children;
+  const breathing = g.refilling || sheltered(g), low = s.oxygen < 0.3, air = el('air').children;
   (air[0].children[2] as SVGElement).style.strokeDashoffset = String(100 - s.oxygen * 100);
   write(air[1], String(round(s.oxygen * 100)));
-  write(air[3], breathing ? s.oxygen < 0.995 ? 'Refilling' : 'Air supply' : `${clock(s.oxygen * suitAir(g))} left`);
+  write(air[3], g.refilling ? 'Filling' : breathing ? 'Suit resting' : `${clock(s.oxygen * suitAir(g))} left`);
   el('air').classList.toggle('low', low);
   el('hud').classList.toggle('danger', low && !breathing);
   const grid = gridOf(g, 0);
   line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)}/${grid.size}  ${grid.net >= 0 ? '+' : '−'}${abs(grid.net).toFixed(1)}`, grid.stored < 8);
-  line(1, MINERALS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
+  line(1, ITEMS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
   show(el('lines').children[2], !!s.rover);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
 
@@ -202,7 +208,7 @@ export function showHud(g: Game, d: number): void {
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
-    label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : g.canBoard ? 'Drive' : '');
+    label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below ? '' : 'Build');
   }
   el('action').style.setProperty('--share', String(note?.share ?? 1));
