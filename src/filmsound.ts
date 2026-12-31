@@ -12,8 +12,11 @@ const at = (t: number, when: number, wide: number) => exp(-(((t - when) / wide) 
 
 /** Sounds that happen once: when, which, how. Marks the film does not have are left out. */
 const ONCE: [when: number | undefined, name: string, how: How][] = [
-  // The hangar: clamps let go, vapour, and the lander lifts off.
-  [M.hangar + 0.5, 'servo', { gain: 0.3, rate: 0.7, wet: 0.6 }], [M.hangar + 1.5, 'clank', { gain: 0.6, rate: 0.7, wet: 0.8 }], [M.hangar + 1.62, 'gush0', { gain: 0.4, pan: -0.4, wet: 0.5 }], [M.hangar + 1.8, 'gush1', { gain: 0.35, pan: 0.45, wet: 0.5 }], [M.hangar + 2.3, 'thud', { gain: 0.5, rate: 0.6, wet: 0.7 }],
+  // The hangar: clamps let go and vapour bursts out as our lander lifts. The second does the same 1.7 seconds later, further away.
+  [M.hangar + 0.05, 'servo', { gain: 0.3, rate: 0.7, wet: 0.6 }], [M.hangar + 0.4, 'clank', { gain: 0.6, rate: 0.7, wet: 0.8 }], [M.hangar + 0.5, 'gush0', { gain: 0.4, pan: -0.3, wet: 0.5 }], [M.hangar + 0.7, 'gush1', { gain: 0.35, pan: 0.3, wet: 0.5 }],
+  [M.hangar + 2.1, 'clank', { gain: 0.25, rate: 0.65, wet: 0.9 }], [M.hangar + 2.2, 'gush1', { gain: 0.15, rate: 0.9, wet: 0.8 }],
+  // Each nose breaks the force field.
+  [M.hangar + 3.6, 'weld', { gain: 0.3, rate: 0.55, wet: 0.7 }], [M.hangar + 5.3, 'weld', { gain: 0.16, rate: 0.5, wet: 0.8 }],
   // Over our shoulder.
   [FILM.leave + 1.9, 'boom', { gain: 0.5, rate: 1.2 }],
   [FILM.entry + 1, 'boom', { gain: 0.5, rate: 0.7 }],
@@ -41,11 +44,17 @@ export function filmSound(t: number, held: boolean): void {
   const { leave, alongside, entry } = FILM;
   if (t < leave) {
     // Space is nearly silent: only what the hull carries.
-    const burn = Number.isFinite(M.crossing) ? during(t, M.crossing, M.patience, 1.2) : 0, launch = smooth(M.hangar + 1.8, M.hangar + 4, t) * smooth(leave + 0.3, leave - 1.5, t);
+    const burn = Number.isFinite(M.crossing) ? during(t, M.crossing, M.patience, 1.2) : 0, launch = smooth(M.hangar + 0.4, M.hangar + 2.4, t) * smooth(leave + 0.3, leave - 1.5, t);
     hum('hull', 0.22 * smooth(0, 2, t), { rate: 0.9, bus: 'near' });
     hum('deep', 0.2 * smooth(0, 3, t) + 0.5 * burn, { rate: 0.85 + 0.25 * burn, bus: 'near' });
     hum('rocket', 0.55 * burn + 0.3 * launch, { rate: 0.75, cut: 500 + 500 * launch, bus: 'near' });
     hum('jet', 0.22 * launch, { rate: 0.7, cut: 2500, wet: 0.3, bus: 'near' });
+    if (t > M.hangar && t < M.depart) {
+      // The force field hums, and shimmers while a ship is in it.
+      const seen = during(t, M.hangar, M.depart, 0.4), touched = during(t, M.hangar + 3.5, M.hangar + 6.2, 0.5) + 0.5 * during(t, M.hangar + 5.2, M.depart, 0.5);
+      hum('hum', (0.3 + 0.25 * touched) * seen, { rate: 1.25 + 0.1 * Math.sin(t * 2.6) * touched, wet: 0.4, bus: 'near' });
+      hum('pulse', 0.16 * touched * seen, { rate: 0.5, cut: 2600, wet: 0.6, bus: 'near' });
+    }
   } else if (t < entry) {
     // It passes close over the camera, then we ride alongside.
     const pass = at(t, leave + 2.4, 0.75), away = 0.3 * smooth(leave, leave + 1, t) * (t < alongside ? 1 : 0.75);

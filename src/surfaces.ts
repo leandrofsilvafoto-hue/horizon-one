@@ -66,6 +66,8 @@ export function image(address: string, grey = 128): T.Texture {
   loading.push(loader.loadAsync(address).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
   return texture;
 }
+/** Something else that arrives with the pictures. */
+export function also(what: Promise<unknown>): void { loading.push(what.then(() => { arrived++; })); }
 /** One flat grey point, used until the real picture is here. */
 function plain(grey: number): HTMLCanvasElement {
   const sheet = document.createElement('canvas'), c = sheet.getContext('2d')!;
@@ -78,7 +80,7 @@ export const rock = { value: rockPattern() }, plates = { value: image(hullSheet)
 /** The wide ground scan, for other shaders. */
 export const groundScan = groundWide;
 /** Resolves when every image is in memory, or could not be fetched. They are megabytes, so nothing may wait long for this: until then the ground is plain. */
-export const surfacesReady = Promise.allSettled(loading);
+export const surfacesReady = Promise.resolve().then(() => Promise.allSettled(loading)); // a moment later, so that other files can add theirs first
 export const surfacesLeft = () => loading.length - arrived;
 
 /* ---------- Materials ---------- */

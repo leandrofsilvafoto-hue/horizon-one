@@ -7,8 +7,8 @@ import { groundAt } from './planet.ts';
 import { FOOT, planOf } from './plans.ts';
 import { ROAD, nearestRoad, roadBefore, roadLength, roadPoint, roadSpots, toFoot, type Road } from './roads.ts';
 import type { Building } from './state.ts';
-import { kitMaterial } from './surfaces.ts';
-import { scene } from './world.ts';
+import { kitMaterial, rock } from './surfaces.ts';
+import { scene, showLamplight } from './world.ts';
 
 const { sin, cos, max, min, round, floor, hypot, abs, random } = Math;
 const C = LOOK.road, PLATE = 4; // metres of road one picture covers
@@ -26,8 +26,18 @@ function plates(): T.CanvasTexture {
   t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
   return t;
 }
-const flat = (o: T.MeshStandardMaterialParameters, lift: number) => new T.MeshStandardMaterial({ depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift, ...o });
-const bed = new T.Mesh(new T.BufferGeometry(), flat({ map: plates(), roughness: 0.62, metalness: 0.25 }, 2)), marks = new T.Mesh(new T.BufferGeometry(), flat({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }, 4));
+/** The fourth number of a corner's colour is how much of the road is left there. Where it runs low, dust lies over the plates in patches. */
+function flat(o: T.MeshStandardMaterialParameters, lift: number): T.MeshStandardMaterial {
+  const m = new T.MeshStandardMaterial({ depthWrite: false, transparent: true, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift, ...o });
+  m.onBeforeCompile = s => {
+    s.uniforms.rockMap = rock;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying vec2 vOn;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (vColor.a < .999) { float dust = texture2D(rockMap, vOn * .035, 1.).b * .6 + texture2D(rockMap, vOn.yx * .16).b * .4; diffuseColor.a = smoothstep(0., 1., vColor.a * 2.1 - 1.1 * smoothstep(.3, .75, dust)); }`);
+  };
+  return m;
+}
+const bed = new T.Mesh(new T.BufferGeometry(), flat({ map: plates(), roughness: 0.62, metalness: 0.25 }, 2)), marks = new T.Mesh(new T.BufferGeometry(), flat({ roughness: 0.7, side: T.DoubleSide }, 4));
 bed.renderOrder = -2; marks.renderOrder = -1;
 for (const m of [bed, marks]) { m.receiveShadow = true; m.frustumCulled = false; }
 scene.add(bed, marks);
@@ -96,9 +106,12 @@ const CORNER = 3.4; // how wide junctions are rounded; half of it at a way in
 /** Triangles on the ground. */
 class Sheet {
   at: number[] = []; uv: number[] = []; paint: number[] = []; index: number[] = [];
+  left: (x: number, z: number) => number;
+  /** left: how much of the road is there at a place, 0 to 1. */
+  constructor(left: (x: number, z: number) => number) { this.left = left; }
   spot(x: number, z: number, high: number, u = 0, v = 0, colour?: T.Color): number {
     this.at.push(x, groundAt(x, z) + high, z); this.uv.push(u, v);
-    if (colour) this.paint.push(colour.r, colour.g, colour.b);
+    this.paint.push(colour?.r ?? 1, colour?.g ?? 1, colour?.b ?? 1, this.left(x, z));
     return this.at.length / 3 - 1;
   }
   /** A thin line between two places. */
@@ -113,7 +126,7 @@ class Sheet {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.at, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
-    if (this.paint.length) g.setAttribute('color', new T.Float32BufferAttribute(this.paint, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(this.paint, 4));
     g.setIndex(this.index);
     g.computeVertexNormals();
     return g;
@@ -153,14 +166,32 @@ function wayIn(roads: Road[], b: Building): Lane | null {
   const s = sin(b.angle), c = cos(b.angle), back = FOOT[b.kind].front - (door ? door.z - 0.1 : FOOT[b.kind].front - 1), from = { x: way.from.x - s * back, z: way.from.z - c * back }, n = max(2, round(distance(from, way.to) / 1.2));
   return lane(Array.from({ length: n + 1 }, (_, i) => ({ x: from.x + (way.to.x - from.x) * i / n, z: from.z + (way.to.z - from.z) * i / n, dir: b.angle })), planOf(b)?.bays ? planOf(b)!.door!.wide / 2 - 0.3 : 1.2, true, null);
 }
-/** The ends where no other road goes on: that is where the next one joins. */
-const openEnds = (roads: Road[]): Point[] => roads.flatMap(r => [r.a, r.b].filter(p => abs(hypot(p.x, p.z) - ROAD.ship) > 0.6 && !nearestRoad(roads.filter(o => o !== r), p, 0.6)));
+/** The ends where no other road goes on. dir points out of the road; long is how many metres it takes to run out into the dirt. */
+type End = { road: Road; x: number; z: number; dir: number; long: number };
+const openEnds = (roads: Road[]): End[] => roads.flatMap(r => [r.a, r.b].flatMap((p, last) => {
+  if (nearestRoad(roads.filter(o => o !== r), p, 0.6)) return [];
+  const s = roadSpots(r), [from, to] = last ? s.slice(-2) : [s[1], s[0]];
+  return [{ road: r, x: p.x, z: p.z, dir: Math.atan2(to.x - from.x, to.z - from.z), long: min(abs(hypot(p.x, p.z) - ROAD.ship) < 0.6 ? 5 : 13, roadLength(r) * 0.6) }]; // shorter at the ship
+}));
+/** How much of the road is left at a place, 0 to 1. Another road that passes there stays whole. */
+const fading = (roads: Road[]) => {
+  const ends = openEnds(roads);
+  return (x: number, z: number): number => {
+    let left = 1;
+    for (const e of ends) {
+      const dx = x - e.x, dz = z - e.z, out = dx * sin(e.dir) + dz * cos(e.dir), across = abs(dx * cos(e.dir) - dz * sin(e.dir));
+      if (out < -e.long || out > H + 1 || across > H + 1.5 || nearestRoad(roads.filter(o => o !== e.road), { x, z }, H)) continue;
+      left = min(left, max(0, min(1, (H * 0.8 - out) / (e.long + H * 0.8))));
+    }
+    return left;
+  };
+};
 
 export function showRoads(roads: Road[], buildings: Building[]): void {
   const key = roads.length + ':' + buildings.map(b => b.built >= 1 ? b.level ?? 1 : 0).join('') + (roads.at(-1)?.id ?? '');
   if (shown === roads && drawn === key) return;
   shown = roads; drawn = key;
-  const slabs = new Sheet(), paint = new Sheet(), white = new T.Color(C.line), orange = new T.Color(C.dash), posts: Point[] = [];
+  const left = fading(roads), slabs = new Sheet(left), paint = new Sheet(left), white = new T.Color(C.line), orange = new T.Color(C.dash), posts: Point[] = [];
   const own = roads.map(r => lane(roadSpots(r), H, false, r)), lanes = [...own, ...buildings.map(b => wayIn(roads, b)).filter(w => !!w)], field = new Field(lanes);
   cells(lanes, field, 1, 0, c => {
     const { inside } = clip(c);
@@ -186,10 +217,9 @@ export function showRoads(roads: Road[], buildings: Building[]): void {
       if (field.at(p.x, p.z) > 0.3 && buildings.every(b => abs(b.x - p.x) > 20 || toFoot(b, p) > 0.2)) posts.push(p);
     }
   }
-  // An orange ring where the next road can join on.
-  for (const p of openEnds(roads)) for (let i = 0; i < 20; i++) { const at = (k: number) => ({ x: p.x + sin(k * Math.PI / 10) * 1.05, z: p.z + cos(k * Math.PI / 10) * 1.05 }); paint.stroke(at(i), at(i + 1), 0.09, orange); }
   for (const [m, r] of [[bed, slabs], [marks, paint]] as const) { m.geometry.dispose(); m.geometry = r.shape(); m.visible = r.index.length > 0; }
   if (lamps) { scene.remove(lamps); lamps.dispose(); lamps = null; }
+  showLamplight('roads', posts.map(p => ({ ...p, radius: 5, colour: LOOK.light.verge })));
   if (!posts.length) return;
   lamps = new T.InstancedMesh(post, kitMaterial, posts.length);
   lamps.frustumCulled = false;

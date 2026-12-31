@@ -194,57 +194,6 @@ export function wreckModel(): Model {
   ], [decal('00', 3, 1.5, [0, 1.75, 4.62], -0.02)], 2);
 }
 
-/* ---------- Rover ---------- */
-
-export type RoverMesh = { group: T.Group; body: T.Group; wheels: T.Mesh[]; arm: T.Group; rack: T.Group };
-export function makeRover(accent: string): RoverMesh {
-  const group = new T.Group(), body = new T.Group();
-  group.add(body);
-  // Folded metal: a cab with a raked nose and cut corners, black glass set into it, and a boxed load bay full of machinery.
-  const slab = (points: [number, number][], wide: number, cutBack: number, ...r: Rest) => part(new T.ExtrudeGeometry(new T.Shape(points.map(([z, y]) => new T.Vector2(-z, y))), { depth: wide - cutBack * 2, bevelSize: cutBack, bevelThickness: cutBack, bevelOffset: -cutBack, bevelSegments: 1 }).translate(0, 0, cutBack - wide / 2).rotateY(PI / 2), r);
-  const GLASS: Finish = [0.9, 0.07, 0, 0], rake = Math.atan2(0.78, 0.98);
-  body.add(meshes(model([
-    box(1.9, 0.5, 5.7, C.dark, 0, 1.16, 0), box(2.3, 0.14, 5.3, C.frame, 0, 1.4, 0),
-    slab([[0.1, 1.46], [2.86, 1.46], [3.16, 1.74], [3.16, 2.14], [2.38, 3.12], [2.1, 3.2], [0.5, 3.2], [0.1, 2.86]], 2.46, 0.2, C.hull),
-    as(GLASS, box(1.86, 1.02, 0.07, C.solarCell, 0, 2.63, 2.775, -rake)), box(0.07, 1.04, 0.1, C.hull, 0.42, 2.63, 2.785, -rake), box(2, 0.07, 0.12, C.frame, 0, 2.17, 3.12), box(1.98, 0.06, 0.12, C.frame, 0, 3.08, 2.4),
-    as(GLASS, slab([[1.42, 2.24], [2.72, 2.24], [2.16, 2.94], [1.42, 2.94]], 2.5, 0.01, C.solarCell)), as(GLASS, slab([[0.48, 2.36], [1.28, 2.36], [1.28, 2.94], [0.62, 2.94], [0.48, 2.8]], 2.5, 0.01, C.solarCell)),
-    // Door lines, hinges, handles and vents.
-    ...[-1, 1].flatMap(s => [box(0.02, 1.3, 0.03, C.dark, s * 1.232, 2.1, 1.35), box(0.02, 1.3, 0.03, C.dark, s * 1.232, 2.1, 0.4), box(0.02, 0.03, 0.95, C.dark, s * 1.232, 1.5, 0.87), box(0.06, 0.05, 0.22, C.metal, s * 1.245, 2.08, 1.1), ...[1.7, 2.7].map(y => box(0.05, 0.14, 0.06, C.frame, s * 1.24, y, 0.38)), ...[0, 1, 2, 3].map(i => box(0.04, 0.03, 0.42, C.dark, s * 1.235, 1.62 + i * 0.08, 1.95))]),
-    housing(2.6, 0.34, 0.42, 0.07, C.dark, 0, 1.44, 3.12), box(2.1, 0.1, 0.1, C.metal, 0, 1.36, 3.36), box(1.3, 0.2, 0.06, C.frame, 0, 1.94, 3.16), ...[0, 1, 2].map(i => box(1.2, 0.03, 0.05, C.dark, 0, 1.88 + i * 0.06, 3.19)),
-    housing(1.7, 0.16, 1.3, 0.05, C.frame, 0, 3.26, 1.25), housing(0.7, 0.18, 0.5, 0.04, C.hull, 0.4, 3.4, 0.95), tube(0.13, 0.16, 0.22, 18, C.hull, -0.45, 3.44, 1.1), tube(0.15, 0.13, 0.07, 18, C.dark, -0.45, 3.58, 1.1),
-    // Load bay: side walls with ribs, a flat bed, gear along the flanks.
-    housing(2.36, 0.5, 3, 0.06, C.frame, 0, 1.72, -1.45), box(2.1, 0.08, 2.7, C.dark, 0, 2.02, -1.45), ...[-1, 1].flatMap(s => [slab([[-2.95, 1.62], [-0.05, 1.62], [-0.05, 2.62], [-0.45, 2.62], [-0.8, 2.3], [-2.95, 2.3]], 0.12, 0.03, C.hull, s * 1.2, 0, 0), ...[-2.6, -1.85, -1.1].map(z => box(0.07, 0.6, 0.09, C.band, s * 1.27, 1.96, z)), pipe(0.035, C.metal, [s * 1.24, 1.55, 0.1], [s * 1.27, 1.52, -1.4], [s * 1.24, 1.55, -2.8])]),
-    box(2.3, 0.62, 0.1, C.hull, 0, 1.96, -2.93), box(1.2, 0.4, 0.06, C.dark, 0, 1.94, -2.99), ...[0, 1, 2, 3].map(i => box(1.1, 0.03, 0.05, C.frame, 0, 1.82 + i * 0.08, -3.02)), box(0.3, 0.1, 0.05, accent, 0, 2.2, -2.99), housing(2.3, 0.24, 0.34, 0.05, C.dark, 0, 1.42, -2.95),
-    tube(0.03, 0.04, 0.9, 6, C.dark, 0.95, 3.65, 0.6), lit(ball(0.05, C.signal, 0.95, 4.12, 0.6), 5),
-    // Mudguards and suspension arms.
-    ...[-1, 1].flatMap(s => [-2, 0, 2].flatMap(z => [arch(1.02, 1.06, 0.1, 0.74, [C.hull, s * 1.5, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.02), arch(1.05, 1.09, 0.05, 0.1, [C.band, s * 1.86, 0.74, z, 0, PI / 2, 0], 0.2, 0.8, 0.01), pipe(0.08, C.metal, [s * 0.8, 1.25, z - 0.3], [s * 1.1, 1.1, z - 0.15], [s * 1.35, 0.9, z])])),
-    ...[-0.92, 0.92].flatMap(x => [box(0.36, 0.26, 0.1, C.dark, x * 0.98, 1.93, 3.16), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 - 0.08, 1.95, 3.22), 6), lit(box(0.13, 0.12, 0.05, C.lamp, x * 0.98 + 0.08, 1.95, 3.22), 6), lit(box(0.26, 0.07, 0.05, C.lamp, x * 0.75, 1.5, 3.345), 4), lit(box(0.3, 0.07, 0.1, C.lamp, x * 0.7, 3.27, 1.93), 4), lit(box(0.3, 0.1, 0.06, C.signal, x * 0.95, 1.98, -3), 3)]),
-  ], [...[-1, 1].map(s => decal('@HELIX', 0.66, 0.17, [s * 1.272, 2.13, -1.47], 0, s * PI / 2, C.dark)), decal('HELIX', 0.9, 0.24, [-0.25, 3.35, 1.65], -PI / 2, 0, C.dark)], 1.2, true)));
-  // Fat tyres with deep lugs and a dished hub.
-  const wheel = merge([
-    turned([[0.42, -0.36], [0.66, -0.38], [0.78, -0.28], [0.81, 0], [0.78, 0.28], [0.66, 0.38], [0.42, 0.36]], 32, C.tyre, 0, 0, 0, 0, 0, PI / 2),
-    turned([[0, -0.3], [0.2, -0.3], [0.36, -0.2], [0.44, -0.34], [0.47, -0.3], [0.47, 0.3], [0.44, 0.34], [0.36, 0.2], [0.2, 0.3], [0, 0.3]], 24, C.metal, 0, 0, 0, 0, 0, PI / 2), tube(0.14, 0.14, 0.72, 12, C.dark, 0, 0, 0, 0, 0, PI / 2),
-    ...around(18, (a, x, z, i) => [box(0.36, 0.09, 0.13, C.tyre, i % 2 ? 0.17 : -0.17, x * 0.81, z * 0.81, PI / 2 - a, 0, 0)])]);
-  const wheels: T.Mesh[] = [];
-  for (const x of [-1.45, 1.45]) for (const z of [-2, 0, 2]) {
-    const w = new T.Mesh(wheel, kitMaterial);
-    w.castShadow = w.receiveShadow = true;
-    w.position.set(x, 0.74, z);
-    w.rotation.order = 'YXZ'; // steer, then roll
-    group.add(w);
-    wheels.push(w);
-  }
-  const arm = meshes(model([
-    box(0.5, 0.4, 0.5, C.frame, 0, 2, 2.9), box(0.32, 0.32, 1.6, C.metal, 0, 2.25, 3.5, 0.35), pipe(0.05, C.dark, [0.2, 2.2, 2.9], [0.3, 2.6, 3.5], [0.2, 2.1, 4.2]), tube(0.4, 0.4, 0.5, 20, C.dark, 0, 1.95, 4.3, 0.5),
-    ...[0, 1, 2, 3].map(i => tube(0.36 - i * 0.09, 0.27 - i * 0.09 + 0.02, 0.3, 14, C.drill, 0, 1.6 - i * 0.26, 4.5 + i * 0.14, -0.5))]));
-  const rack = meshes(model([
-    ...[-1, 1].flatMap(s => [box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -0.4), box(0.08, 1.1, 0.08, C.frame, s * 1.25, 2.65, -2.7), box(0.08, 0.08, 2.4, C.frame, s * 1.25, 3.15, -1.55)]),
-    housing(1.12, 0.85, 1.08, 0.084, C.hull, -0.6, 2.75, -0.95), housing(1.12, 0.85, 1.08, 0.084, C.band, 0.6, 2.75, -2.1), box(0.3, 0.1, 0.02, accent, 0.6, 2.9, -2.65), ...[-0.27, 0.27].flatMap(k => [limbShape(0.25, 0.55, C.metal, 0.6 + k, 2.62, -0.95, PI / 2), limbShape(0.25, 0.55, C.hull, -0.6 + k, 2.62, -2.1, PI / 2)])]));
-  body.add(arm, rack);
-  group.rotation.order = 'YXZ';
-  return { group, body, wheels, arm, rack };
-}
-
 /** Free a one-off group's shapes. Materials are shared and stay. */
 export function discard(group: T.Object3D): void {
   group.removeFromParent();

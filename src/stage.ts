@@ -4,7 +4,8 @@ import { BLD, type BuildingKind, type SlotId } from './data.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
-import { buildingModel, discard, makeRover, meshes } from './models.ts';
+import { buildingModel, discard, meshes } from './models.ts';
+import { makeRover } from './rover.ts';
 import { el } from './page.ts';
 import { camera } from './view.ts';
 import { scene as world } from './world.ts';
@@ -92,7 +93,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     level = fit.level ?? 1;
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
-    else { const group = thing = to === 'rover' ? makeRover(LOOK.accent).group : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
+    else { const group = thing = to === 'rover' ? makeRover().group : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
