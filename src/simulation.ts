@@ -152,12 +152,12 @@ export function refill(g: Game): string {
   return '';
 }
 
-/** Is there something solid here? For finding a way round things. */
+/** Is there something solid here? For finding a way round things. The ramp counts, so nobody ends up in the ship by accident. */
 export function blocked(g: Game, p: Point, radius: number, onFoot: boolean): boolean {
   const q = { x: p.x, z: p.z };
   keepClear(g, q, radius);
   for (const r of onFoot ? rovers(g.s) : others(g.s)) keepOffRover(r, q);
-  return distance(p, q) > 1e-6;
+  return distance(p, q) > 1e-6 || (onFoot && blocksRamp(g.ship.heading, p, radius));
 }
 
 function walk(g: Game, d: number): void {
