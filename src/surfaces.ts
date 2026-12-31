@@ -1,6 +1,8 @@
 // What things are made of: rock, painted hull, glass, light.
 import * as T from 'three';
 import { LOOK } from './look.ts';
+import { ROUND } from './maths.ts';
+import { FALL } from './round.ts';
 import cragSheet from './scans/crag.jpg';
 import closeSheet from './scans/ground-close.jpg';
 import slabSheet from './scans/ground-slabs.jpg';
@@ -8,10 +10,19 @@ import wideSheet from './scans/ground-wide.jpg';
 import hullSheet from './scans/hull.jpg';
 
 /* ---------- Mist that lies in the hollows ---------- */
+// Everything on the planet falls away with distance, so the horizon is round. Shadows are worked out on the flat map: their pass has no fog.
+// A scene with FogExp2, such as space, has neither fog nor bend.
+const ON_PLANET = '#if defined(USE_FOG) && !defined(FOG_EXP2)';
+T.ShaderChunk.project_vertex = T.ShaderChunk.project_vertex.replace('gl_Position =', `float fallen = 0.;
+${ON_PLANET}
+  vec3 skyward = viewMatrix[1].xyz, level = mvPosition.xyz - skyward * dot(mvPosition.xyz, skyward);
+  fallen = dot(level, level) * ${FALL.toFixed(9)}; mvPosition.xyz -= skyward * fallen;
+#endif
+gl_Position =`);
 T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying float vFogHigh;\n#endif';
-T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogHigh = dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y;\n#endif';
+T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogHigh = dot(viewMatrix[1].xyz, mvPosition.xyz) + cameraPosition.y + fallen;\n#endif';
 T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying float vFogHigh; uniform float fogNear; uniform float fogFar;\n#endif';
-T.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+T.ShaderChunk.fog_fragment = `${ON_PLANET}
   float far = 1. - exp(-pow(max(vFogDepth - fogNear, 0.) / (fogFar - fogNear), 1.15) * 1.5) * (.88 - .22 * smoothstep(8., 80., vFogHigh)); // hills fade back one behind the other
   float mist = exp(-max(vFogHigh + 7., 0.) * .13) * (1. - exp(-max(vFogDepth - 14., 0.) * .012)) * .6;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, max(far, mist));
@@ -90,13 +101,13 @@ rockMaterial.onBeforeCompile = s => {
   Object.assign(s.uniforms, { rockMap: rock, groundWide, groundClose, groundSlabs, cutRoom: cut.room, cutEdge: cut.edge });
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vUp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = normal; vPlace = (modelMatrix * vec4(position, 1.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D rockMap, groundWide, groundClose, groundSlabs; varying vec3 vPlace, vUp;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define LAP(n) (n / ${ROUND}.)\nuniform sampler2D rockMap, groundWide, groundClose, groundSlabs; varying vec3 vPlace, vUp;
       #ifdef CUT
       uniform vec4 cutRoom, cutEdge;
       #endif
-      // Old craters, one to a square. Gives how the ground leans in xy, and how bright it is in z.
-      vec3 crater(vec2 p, float size, float deep, float chance) {
-        vec2 id = floor(p / size), spot = fract(p / size);
+      // Old craters, one to a square. Gives how the ground leans in xy, and how bright it is in z. After that many squares they come out the same again.
+      vec3 crater(vec2 p, float many, float size, float deep, float chance) {
+        vec2 id = floor(p / size), spot = fract(p / size); id -= many * floor((id + many * .5) / many);
         vec3 r = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
         float wide = .13 + .23 * r.z * r.z; vec2 off = spot - (wide * 1.35 + (1. - wide * 2.7) * r.xy); float d = length(off) / wide;
         if (r.x + r.y > chance * 2. || d > 1.9) return vec3(0.);
@@ -108,14 +119,15 @@ rockMaterial.onBeforeCompile = s => {
       vec2 off = vPlace.xz - cutRoom.xy, cq = vec2(off.x * cutRoom.w - off.y * cutRoom.z, off.x * cutRoom.z + off.y * cutRoom.w);
       if (cutEdge.y < 0. ? length(cq) < cutEdge.x : cq.x > cutEdge.x && cq.x < cutEdge.y && cq.y > cutEdge.z && cq.y < cutEdge.w) discard;
       #endif
-      vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * .013).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
-      vec3 pits = crater(ground2 + warp, 47., .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 19., .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 6.5, .6, .3) * .7;
+      // Every scale is a whole number of repeats in one lap of the planet (for turned, a multiple of 5), so that nothing jumps where the map joins up.
+      vec2 ground2 = vPlace.xz, warp = (texture2D(rockMap, ground2 * LAP(31.)).rg - .5) * 5.; float open2 = smoothstep(44., 62., length(ground2)) * smoothstep(22., 48., distance(ground2, vec2(62., 120.)));
+      vec3 pits = crater(ground2 + warp, 51., ${ROUND / 51}, .9, .6) * open2 + crater(ground2.yx * 1.03 + warp * .5 + 9., 130., ${ROUND * 1.03 / 130}, .95, .55) * smoothstep(30., 46., length(ground2)) * smoothstep(8., 26., distance(ground2, vec2(62., 120.))) + crater(ground2 + ground2.yx * vec2(.4, -.4) + warp * .25, 74., ${ROUND / 370}, .6, .3) * .7;
       vec2 flatOn = vPlace.xz, turned = vec2(flatOn.x * .8 - flatOn.y * .6, flatOn.x * .6 + flatOn.y * .8);
-      vec3 far3 = texture2D(groundWide, turned * .0137 + .3).rgb, mid3 = texture2D(groundWide, flatOn * .052).rgb, cliff3 = texture2D(groundWide, (abs(vUp.x) > abs(vUp.z) ? vPlace.zy : vPlace.xy) * .021).rgb, near3 = texture2D(groundClose, turned * .19).rgb;
-      float swell = smoothstep(.25, .8, texture2D(rockMap, flatOn.yx * .021 + .37).b);
+      vec3 far3 = texture2D(groundWide, turned * LAP(35.) + .3).rgb, mid3 = texture2D(groundWide, flatOn * LAP(125.)).rgb, cliff3 = texture2D(groundWide, (abs(vUp.x) > abs(vUp.z) ? vPlace.zy : vPlace.xy) * LAP(50.)).rgb, near3 = texture2D(groundClose, turned * LAP(455.)).rgb;
+      float swell = smoothstep(.25, .8, texture2D(rockMap, flatOn.yx * LAP(50.) + .37).b);
       float sheer = smoothstep(.12, .45, 1. - vUp.y); mid3 = mix(mid3, cliff3, sheer);
       // Here and there the dust has blown off a bed of cracked slabs.
-      vec3 slab3 = texture2D(groundSlabs, turned * .118).rgb; float bare = smoothstep(.0, .16, texture2D(rockMap, ground2 * .0071 + .61).b - .6 + (slab3.b - .5) * .3) * (1. - sheer);
+      vec3 slab3 = texture2D(groundSlabs, turned * LAP(285.)).rgb; float bare = smoothstep(.0, .16, texture2D(rockMap, ground2 * LAP(17.) + .61).b - .6 + (slab3.b - .5) * .3) * (1. - sheer);
       mid3 = mix(mid3, vec3((slab3.rg - .5) * 1.5 + .5, slab3.b * 1.15 - .04), bare); pits *= 1. - bare * .8;
       float nearby = 1. - smoothstep(14., 60., vFogDepth);
       diffuseColor.rgb *= (.5 + far3.b) * (.45 + 1.1 * mid3.b) * (.65 + .7 * swell) * mix(1., .4 + 1.2 * near3.b, nearby) * (1. + pits.z * (1. - sheer));`)
@@ -160,7 +172,7 @@ function cragLike(ore: boolean): T.MeshStandardMaterial {
       .replace('#include <color_fragment>', `
         vec3 way = normalize(vUp), side = pow(abs(way), vec3(5.)); side /= side.x + side.y + side.z;
         vec3 fromX = texture2D(crag, vPlace.zy * .21).rgb, fromY = texture2D(crag, vPlace.xz * .21).rgb, fromZ = texture2D(crag, vPlace.xy * .21).rgb;
-        float grain = dot(side, vec3(fromX.b, fromY.b, fromZ.b)), big = texture2D(crag, (vPlace.xz + vPlace.y * vec2(.7, .4)) * .031).b;
+        float grain = dot(side, vec3(fromX.b, fromY.b, fromZ.b)), big = texture2D(crag, (vPlace.xz + vPlace.y * vec2(.7, .4)) * ${74 / ROUND}).b;
         vec3 lean = side.x * vec3(0., fromX.g - .5, fromX.r - .5) + side.y * vec3(fromY.r - .5, 0., fromY.g - .5) + side.z * vec3(fromZ.rg - .5, 0.);
         float dusty = smoothstep(.5, .92, way.y + (grain - .5) * .9) * .75;
         diffuseColor.rgb *= (.25 + 1.5 * grain) * (.55 + .9 * big);

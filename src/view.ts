@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { BLD } from './data.ts';
 import { inside, type Game } from './game.ts';
-import { clamp, lerp, smooth, turn, type Point } from './maths.ts';
+import { BUILD_REACH, clamp, lerp, smooth, turn, type Point } from './maths.ts';
+import { bending, FALL, fallAt } from './round.ts';
 import { el } from './page.ts';
 import { mineAt, type Mine } from './mines.ts';
 import { groundAt } from './planet.ts';
@@ -48,7 +49,7 @@ export function hangOver(p: Point): void { over?.set(p.x, groundAt(p.x, p.z), p.
 export function slideOver(dx: number, dy: number): void {
   if (!over) return;
   const metres = 2 * zoomNow * Math.tan(camera.fov * PI / 360) / innerHeight, x = -dx * metres, z = -dy * metres / sin(pitchNow), s = sin(look.yaw), c = cos(look.yaw);
-  over.x = clamp(over.x + x * c + z * s, -330, 330); over.z = clamp(over.z - x * s + z * c, -330, 330);
+  over.x = clamp(over.x + x * c + z * s, -BUILD_REACH, BUILD_REACH); over.z = clamp(over.z - x * s + z * c, -BUILD_REACH, BUILD_REACH);
   over.y = groundAt(over.x, over.z);
 }
 const ray = new T.Raycaster(), onGlass = new T.Vector2();
@@ -59,8 +60,10 @@ export function groundUnder(x: number, y: number): Point | null {
   if (d.y > -0.05) return null;
   // Step down to where the ray passes below the ground, then halve in on the spot.
   let from = 0, to = 0;
-  while (o.y + d.y * to > groundAt(o.x + d.x * to, o.z + d.z * to)) { from = to; if ((to += 2) > 900) return null; }
-  for (let i = 0; i < 8; i++) { const t = (from + to) / 2; if (o.y + d.y * t > groundAt(o.x + d.x * t, o.z + d.z * t)) from = t; else to = t; }
+  // What you see there is the ground after it has fallen away around the planet.
+  const seen = (t: number) => groundAt(o.x + d.x * t, o.z + d.z * t) - fallAt(d.x * t, d.z * t);
+  while (o.y + d.y * to > seen(to)) { from = to; if ((to += 2) > 900) return null; }
+  for (let i = 0; i < 8; i++) { const t = (from + to) / 2; if (o.y + d.y * t > seen(t)) from = t; else to = t; }
   return { x: o.x + d.x * to, z: o.z + d.z * to };
 }
 
@@ -73,6 +76,8 @@ let distanceNow = START.zoom, zoomNow = START.zoom, riseNow = 0, pitchNow = STAR
 const wantedPitch = () => look.pitch * lerp(0.42, 1, smooth(9, 38, look.zoom));
 /** In or out of a mine: turn along with the way ahead, and be there at once. */
 export function passThrough(turned: number): void { look.yaw += turned; jumped = true; }
+/** Over the line where the map joins up. Everything moves along together, so nothing of it shows. */
+export function shiftCamera(dx: number, dz: number): void { centre.x += dx; centre.z += dz; camera.position.x += dx; camera.position.z += dz; }
 let jumped = false, pitchAbove = START.pitch;
 /** Start a game with the camera already in place. */
 export function resetCamera(): void { over = null; below = null; Object.assign(look, START); roomNow = null; distanceNow = zoomNow = look.zoom; pitchNow = wantedPitch(); centre.copy(focus); }
@@ -146,7 +151,7 @@ export function aimGameCamera(g: Game, d: number): void {
   const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
   showDetail(far < 30, smooth(20, 34, far));
   showRubble(centre, g.cutscene ? 40 : far, g.s.buildings, g.s.roads);
-  showTracks(far);
+  showTracks(far, centre);
   showLevel(scene, g.cutscene ? 0 : levelFor(far));
   goBelow(below ? lampHere(focus) : null);
   if (below) seeThrough.value.set(camera.position.distanceTo(focus), focus.y - 1.2);
@@ -155,7 +160,7 @@ export function aimGameCamera(g: Game, d: number): void {
 }
 
 /** other: a scene to show in place of the planet's surface. */
-export const draw = (other: T.Scene | null = null) => drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact, other ? null : mist);
+export const draw = (other: T.Scene | null = null) => { bending.value = other ? 0 : FALL; drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact, other ? null : mist); bending.value = FALL; };
 
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.

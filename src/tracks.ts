@@ -1,6 +1,7 @@
 // Wheel tracks and footprints. The newest few hundred metres stay on the ground and are kept with the save.
 import * as T from 'three';
 import { LOOK } from './look.ts';
+import { near, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
 import { scene } from './world.ts';
 
@@ -39,6 +40,8 @@ const boot = dent(64, 128, (u, v) => {
 type Kind = 'wheel' | 'foot';
 type Mark = [x: number, z: number, heading: number];
 const helper = new T.Matrix4(), ahead = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3();
+/** Marks lie in their copy that is nearest to here. It only moves on when somebody goes over the line where the map joins up. */
+let laidFrom: Point = { x: 0, z: 0 };
 /** A ring of marks on the ground; the oldest makes room for the newest. */
 function strip(look: { map: T.Texture; normalMap: T.Texture }, wide: number, long: number, room: number, opacity: number) {
   const material = new T.MeshStandardMaterial({ ...look, color: new T.Color(LOOK.ground.mid).multiplyScalar(1.25), normalScale: new T.Vector2(1.6, 1.6), roughness: 0.96, metalness: 0, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
@@ -49,7 +52,8 @@ function strip(look: { map: T.Texture; normalMap: T.Texture }, wide: number, lon
   mesh.count = 0;
   scene.add(mesh);
   let next = 0;
-  const lay = (i: number, [x, z, a]: Mark) => {
+  const lay = (i: number, [mx, mz, a]: Mark) => {
+    const { x, z } = near(laidFrom, { x: mx, z: mz });
     const s = sin(a), c = cos(a), e = max(0.25, long / 2);
     ahead.set(s * 2 * e, groundAt(x + s * e, z + c * e) - groundAt(x - s * e, z - c * e), c * 2 * e).normalize();
     side.set(c * 2 * e, groundAt(x + c * e, z - s * e) - groundAt(x - c * e, z + s * e), -s * 2 * e).normalize();
@@ -67,6 +71,7 @@ function strip(look: { map: T.Texture; normalMap: T.Texture }, wide: number, lon
       next = (next + 1) % room;
       mesh.count = marks.length;
     },
+    again(): void { marks.forEach((m, i) => lay(i, m)); mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.needsUpdate = true; },
     all: (): Mark[] => [...marks.slice(next), ...marks.slice(0, next)],
     set(list: Mark[]): void {
       marks.length = 0;
@@ -102,7 +107,11 @@ export function leaveTracks(who: object, kind: Kind, x: number, z: number, headi
   w.x = x; w.z = z;
 }
 /** Footprints are too small to see from high up. */
-export const showTracks = (distance: number): void => { strips.foot.mesh.visible = distance < 60; };
+export function showTracks(distance: number, at: Point): void {
+  strips.foot.mesh.visible = distance < 60;
+  const moved = near(laidFrom, at);
+  if (Math.abs(at.x) < 4000 && (Math.abs(at.x - laidFrom.x) > 600 || Math.abs(at.z - laidFrom.z) > 600 || moved.x !== at.x || moved.z !== at.z)) { laidFrom = { x: at.x, z: at.z }; strips.wheel.again(); strips.foot.again(); }
+}
 
 export type Tracks = Record<Kind, number[]>;
 const pack = (m: Mark[]) => m.flatMap(([x, z, a]) => [floor(x * 100), floor(z * 100), floor(a * 100)]);

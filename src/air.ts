@@ -3,6 +3,7 @@ import * as T from 'three';
 import { crags } from './crags.ts';
 import { ZERO } from './data.ts';
 import { LOOK } from './look.ts';
+import { BENT, bending } from './round.ts';
 import { lerp, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
 import { depositSpots, groundAt, roughness } from './planet.ts';
@@ -26,8 +27,8 @@ flecks.setIndex([0, 1, 2, 0, 2, 3]);
 flecks.instanceCount = FLECKS;
 flecks.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: FLECKS * 4 }, (_, i) => chance(i, 1))), 4));
 const dust = new T.Mesh(flecks, new T.ShaderMaterial({
-  transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { time, middle, bright, fade },
-  vertexShader: `attribute vec4 spot; uniform float time; uniform vec3 middle; varying vec2 on; varying float strong;
+  transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { time, middle, bright, fade, bending },
+  vertexShader: `${BENT}attribute vec4 spot; uniform float time; uniform vec3 middle; varying vec2 on; varying float strong;
     void main() {
       vec3 box = vec3(${BOX.map(v => v.toFixed(1)).join()}), wind = vec3(3.4, -.12, 1.5) * (.6 + spot.w * .9);
       vec3 p = spot.xyz * box + wind * time;
@@ -40,7 +41,7 @@ const dust = new T.Mesh(flecks, new T.ShaderMaterial({
       float wide = max(.012 + spot.y * .012, -v.z * .00045);
       v.xy += way * position.x * wide * (2. + 6. * spot.x) + vec2(-way.y, way.x) * position.y * wide;
       on = position.xy;
-      gl_Position = projectionMatrix * v;
+      gl_Position = projectionMatrix * bent(v);
     }`,
   fragmentShader: `uniform vec3 bright; uniform float fade; varying vec2 on; varying float strong;
     void main() { gl_FragColor = vec4(bright, strong * fade * (1. - on.x * on.x) * (1. - on.y * on.y)); }`,
@@ -72,8 +73,8 @@ puffs.setAttribute('manner', manner);
 puffs.setAttribute('from', from);
 puffs.setAttribute('age', turnOf);
 const steam = new T.Mesh(puffs, new T.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { time, bright, fade },
-  vertexShader: `attribute vec4 from, manner; attribute float age; varying vec3 tint; uniform float time; varying vec2 on; varying float strong, twist;
+  transparent: true, depthWrite: false, uniforms: { time, bright, fade, bending },
+  vertexShader: `${BENT}attribute vec4 from, manner; attribute float age; varying vec3 tint; uniform float time; varying vec2 on; varying float strong, twist;
     void main() {
       float t = fract(time * .075 + age), s = from.w; twist = age * 40.; tint = manner.rgb; float low = 1. - manner.a;
       vec3 p = from.xyz + vec3(t * t * 7. + sin(t * 9. + age * 30.) * .5 * t, pow(t, .8) * 13. * manner.a + .3 * max(low, 0.), t * t * 3.4) * s;
@@ -82,7 +83,7 @@ const steam = new T.Mesh(puffs, new T.ShaderMaterial({
       v.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * wide;
       strong = smoothstep(0., .07, t) * pow(1. - t, 1.5) * smoothstep(5., 14., -v.z);
       on = position.xy;
-      gl_Position = projectionMatrix * v;
+      gl_Position = projectionMatrix * bent(v);
     }`,
   fragmentShader: `uniform vec3 bright; varying vec2 on; varying vec3 tint; varying float strong, twist;
     void main() {

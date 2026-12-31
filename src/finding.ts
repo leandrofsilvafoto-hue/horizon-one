@@ -1,7 +1,7 @@
 // Finding deposits. The map and the story only know what you have come close to, or picked up with a scan. No drawing here.
 import { MINERALS, RES, TUNE, type DepositKind } from './data.ts';
 import { hasOre, me, type Deposit, type Game } from './game.ts';
-import { distance, type Point } from './maths.ts';
+import { distance, near, type Point } from './maths.ts';
 import { mines, isBelow, type Mine } from './mines.ts';
 import { lookingFor } from './story.ts';
 import { seams } from './underground.ts';
@@ -41,7 +41,7 @@ export function lookOut(g: Game, d: number): void {
 }
 
 const WAYS = ['south', 'southeast', 'east', 'northeast', 'north', 'northwest', 'west', 'southwest'];
-export const wayTo = (from: Point, to: Point) => WAYS[((Math.round(Math.atan2(to.x - from.x, to.z - from.z) / (Math.PI / 4)) % 8) + 8) % 8];
+export const wayTo = (from: Point, at: Point) => { const to = near(from, at); return WAYS[((Math.round(Math.atan2(to.x - from.x, to.z - from.z) / (Math.PI / 4)) % 8) + 8) % 8]; };
 /** The nearest deposit nobody has found, of one kind or of any. */
 export function trace(g: Game, kind: DepositKind | null): Deposit | null {
   const p = me(g);

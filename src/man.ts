@@ -1,7 +1,7 @@
 // The people: one smooth body with a skeleton inside, and how it walks, runs, works and stands about.
 import * as T from 'three';
 import { LOOK } from './look.ts';
-import { clamp, lerp } from './maths.ts';
+import { clamp, distance, lerp } from './maths.ts';
 import { decal, decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
 import { brick, carve, cover, cut, egg, limb, melt, mirror, mirrored, type Skin, type Solid } from './solid.ts';
 import { kitMaterial } from './surfaces.ts';
@@ -262,8 +262,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   return {
     group,
     move(m, d, walkSpeed = 7) {
-      if (heading !== heading || hypot(m.x - lastX, m.z - lastZ) > 3) { heading = m.heading; lastX = m.x; lastZ = m.z; }
-      const moved = hypot(m.x - lastX, m.z - lastZ), speed = d > 0 ? moved / d : 0, ease = (rate: number) => 1 - exp(-rate * d);
+      if (heading !== heading || distance(m, { x: lastX, z: lastZ }) > 3) { heading = m.heading; lastX = m.x; lastZ = m.z; }
+      const moved = distance(m, { x: lastX, z: lastZ }), speed = d > 0 ? moved / d : 0, ease = (rate: number) => 1 - exp(-rate * d);
       let turned = m.heading - heading;
       turned -= Math.round(turned / (2 * PI)) * 2 * PI;
       const before = going * (1 + running);

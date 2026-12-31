@@ -3,7 +3,8 @@ import { BLD } from './data.ts';
 import { others, rovers, hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
-import { SIZE, groundAt } from './planet.ts';
+import { HALF, ROUND, near } from './maths.ts';
+import { groundAt } from './planet.ts';
 import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
 import { mineFound } from './finding.ts';
 import { goalOf } from './story.ts';
@@ -13,7 +14,7 @@ import { look } from './view.ts';
 
 const { hypot, PI, sin, cos } = Math;
 const R = LOOK.radar, c = el<HTMLCanvasElement>('radar').getContext('2d')!, MID = 220, INNER = 178, OUTER = 212;
-const RANGES = [75, 150, 300];
+const RANGES = [75, 150, 300, 1200]; // the last one shows the whole planet
 let range = 0, driving = false;
 /** How far the map reaches, in metres. */
 export const reach = () => RANGES[range];
@@ -23,33 +24,53 @@ el('dial').onclick = () => { range = (range + 1) % RANGES.length; };
 export const bearing = () => ((Math.round(-look.yaw * 180 / PI) % 360) + 360) % 360;
 export const wayName = (degrees: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
 
-const DOTS = 1.5, STEP = 1.6; // dots per metre, metres between height lines
-let lines: HTMLCanvasElement | null = null;
-/** The whole planet's height lines, drawn once from the real ground. */
-function heightLines(): HTMLCanvasElement {
-  const n = SIZE * DOTS, sheet = document.createElement('canvas'), p = sheet.getContext('2d')!, picture = new ImageData(n, n);
-  sheet.width = sheet.height = n;
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(R.contour.slice(i, i + 2), 16));
-  const row = (y: number) => Float32Array.from({ length: n + 1 }, (_, x) => groundAt(x / DOTS - SIZE / 2, y / DOTS - SIZE / 2) / STEP);
-  let above = row(0);
-  for (let y = 0; y < n; y++) {
-    const below = row(y + 1);
+/** Height lines, drawn from the real ground in sheets, each when it is first looked at. dots: per metre. step: metres between lines. wide: metres along a sheet. */
+type Lines = { dots: number; step: number; wide: number; sheets: Map<number, { sheet: HTMLCanvasElement; done: number }> };
+const CLOSE: Lines = { dots: 1.5, step: 1.6, wide: 240, sheets: new Map() }, WHOLE: Lines = { dots: 0.25, step: 4, wide: ROUND, sheets: new Map() };
+const [red, green, blue] = [1, 3, 5].map(i => parseInt(R.contour.slice(i, i + 2), 16));
+let rows = 0; // how many rows of dots may still be worked out in this picture
+function sheetAt(l: Lines, u: number, v: number): HTMLCanvasElement {
+  const many = ROUND / l.wide, i = ((u % many) + many) % many, j = ((v % many) + many) % many, k = j * many + i, n = l.wide * l.dots;
+  let s = l.sheets.get(k);
+  if (!s) { const sheet = document.createElement('canvas'); sheet.width = sheet.height = n; l.sheets.set(k, s = { sheet, done: 0 }); }
+  if (s.done === n || rows <= 0) return s.sheet;
+  const many2 = Math.min(rows, n - s.done), picture = new ImageData(n, many2), row = (y: number) => Float32Array.from({ length: n + 1 }, (_, x) => groundAt(x / l.dots - HALF + i * l.wide, y / l.dots - HALF + j * l.wide) / l.step);
+  let above = row(s.done);
+  for (let y = 0; y < many2; y++) {
+    const below = row(s.done + y + 1);
     for (let x = 0; x < n; x++) {
       const h = above[x], slope = hypot(above[x + 1] - h, below[x] - h), off = Math.abs(h - Math.round(h));
+      const q = (y * n + x) * 4;
+      if (l === WHOLE) { // too small for lines: high ground is lighter, and slopes that look north-west catch the light
+        const lit = h * 0.035 + 0.24 + (above[x + 1] - h + below[x] - h) * 0.35;
+        picture.data[q] = red; picture.data[q + 1] = green; picture.data[q + 2] = blue; picture.data[q + 3] = 255 * Math.max(0, Math.min(0.75, lit));
+        continue;
+      }
       if (slope < 0.004) continue;
-      const i = (y * n + x) * 4, strong = Math.round(h) % 5 ? 0.42 : 0.8;
-      picture.data[i] = r; picture.data[i + 1] = g; picture.data[i + 2] = b;
-      picture.data[i + 3] = 255 * strong * Math.max(0, Math.min(1, 1.15 - off / slope));
+      const strong = Math.round(h) % 5 ? 0.42 : 0.8;
+      picture.data[q] = red; picture.data[q + 1] = green; picture.data[q + 2] = blue;
+      picture.data[q + 3] = 255 * strong * Math.max(0, Math.min(1, 1.15 - off / slope));
     }
     above = below;
   }
-  p.putImageData(picture, 0, 0);
-  return sheet;
+  s.sheet.getContext('2d')!.putImageData(picture, 0, s.done);
+  s.done += many2;
+  rows -= many2;
+  return s.sheet;
+}
+/** Every sheet that shows, around where you are. */
+function drawLines(p: { x: number; z: number }, scale: number): void {
+  const l = range === 3 ? WHOLE : CLOSE, far = OUTER / scale, from = (v: number) => Math.floor((v - far + HALF) / l.wide), to = (v: number) => Math.floor((v + far + HALF) / l.wide);
+  rows = 48;
+  c.save();
+  c.scale(scale / l.dots, scale / l.dots);
+  for (let v = from(p.z); v <= to(p.z); v++) for (let u = from(p.x); u <= to(p.x); u++) c.drawImage(sheetAt(l, u, v), (u * l.wide - HALF - p.x) * l.dots, (v * l.wide - HALF - p.z) * l.dots);
+  c.restore();
 }
 
 /** The mouth of a mine: a small arch that stays upright. */
 function arch(m: Mine, p: { x: number; z: number }, scale: number, size: number): void {
-  const x = (m.x - p.x) * scale, y = (m.z - p.z) * scale;
+  const at = near(p, m), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale;
   if (hypot(x, y) > INNER + 12) return;
   c.save(); c.translate(x, y); c.rotate(-look.yaw);
   c.fillStyle = '#0b1014'; c.strokeStyle = R.building; c.lineWidth = 3;
@@ -70,7 +91,6 @@ function drawTunnels(m: Mine, p: { x: number; z: number }, scale: number): void 
 }
 
 export function drawRadar(g: Game): void {
-  lines ??= heightLines();
   // Driving shows more by itself.
   if (g.s.inRover !== driving) { driving = g.s.inRover; range = driving ? Math.max(range, 1) : 0; }
   const p = me(g), s = g.s, scale = INNER / reach();
@@ -100,22 +120,18 @@ export function drawRadar(g: Game): void {
   c.rotate(look.yaw);
   const below = mineAt(p);
   if (below) drawTunnels(below, p, scale);
-  else {
-  c.save();
-  c.scale(scale / DOTS, scale / DOTS);
-  c.drawImage(lines, -(p.x + SIZE / 2) * DOTS, -(p.z + SIZE / 2) * DOTS);
-  c.restore();
-  }
+  else drawLines(p, scale);
   for (const r of [INNER / 3, INNER * 2 / 3]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
-  const dot = (o: { x: number; z: number }, size: number, colour: string, square = false) => {
+  const dot = (at: { x: number; z: number }, size: number, colour: string, square = false) => {
+    const o = near(p, at);
     const x = (o.x - p.x) * scale, y = (o.z - p.z) * scale;
     if (hypot(x, y) > INNER + 12) return;
     c.fillStyle = colour;
     if (square) c.fillRect(x - size, y - size, size * 2, size * 2); else { c.beginPath(); c.arc(x, y, size, 0, 7); c.fill(); }
   };
-  const small = range === 2 ? 0.75 : 1;
+  const small = [1, 1, 0.75, 0.6][range];
   if (g.pulse && g.pulse.t < 1.6) { // the scan spreading out
-    const { t, x, z, reach } = g.pulse, k = t / 1.6;
+    const { t, reach } = g.pulse, { x, z } = near(p, g.pulse), k = t / 1.6;
     c.globalAlpha = 1 - k * k; c.lineWidth = 5; c.strokeStyle = LOOK.accent;
     c.beginPath(); c.arc((x - p.x) * scale, (z - p.z) * scale, reach * k * scale, 0, 7); c.stroke();
     c.globalAlpha = 1; c.lineWidth = 2; c.strokeStyle = R.ring;
@@ -124,13 +140,15 @@ export function drawRadar(g: Game): void {
   for (const f of fields) if (g.found.has(f.vents[0].id)) { // a broken ring around each field
     c.strokeStyle = LOOK.mineral[f.kind === 'ice' ? 'ice' : 'organics']; c.lineWidth = 3;
     c.setLineDash([7, 6]);
-    c.beginPath(); c.arc((f.x - p.x) * scale, (f.z - p.z) * scale, Math.max(8, f.radius * scale), 0, 7); c.stroke();
+    const at = near(p, f);
+    c.beginPath(); c.arc((at.x - p.x) * scale, (at.z - p.z) * scale, Math.max(8, f.radius * scale), 0, 7); c.stroke();
     c.setLineDash([]);
   }
   for (const o of seamsKnown(g)) if (isFree(g, o)) { // underground: a ring around a dot
     dot(o, 3 * small, LOOK.mineral[o.kind]);
     c.strokeStyle = LOOK.mineral[o.kind]; c.lineWidth = 3;
-    c.beginPath(); c.arc((o.x - p.x) * scale, (o.z - p.z) * scale, 9 * small, 0, 7); c.stroke();
+    const at = near(p, o);
+    c.beginPath(); c.arc((at.x - p.x) * scale, (at.z - p.z) * scale, 9 * small, 0, 7); c.stroke();
   }
   c.strokeStyle = R.ring; c.lineWidth = 2;
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
@@ -149,7 +167,7 @@ export function drawRadar(g: Game): void {
     c.fillText(letter, sin(a) * far, -cos(a) * far);
   });
 
-  const goal = g.cutscene ? null : goalOf(g);
+  const next = g.cutscene ? null : goalOf(g), goal = next && near(p, next);
   if (goal) {
     const x0 = (goal.x - p.x) * scale, y0 = (goal.z - p.z) * scale, x = x0 * cos(look.yaw) - y0 * sin(look.yaw), y = x0 * sin(look.yaw) + y0 * cos(look.yaw), l = hypot(x, y) || 1;
     c.strokeStyle = c.fillStyle = LOOK.accent;

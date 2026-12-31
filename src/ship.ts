@@ -4,6 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
+import { BENT, bending } from './round.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { around, as, ball, box, hoop, lit, meshes, model, part, tube, turned, type Finish, type Part, type Spot } from './models.ts';
 import { ARMOUR, armour, lifted, roundBody, sheet, through, wing, type Edge, type Rib } from './surface.ts';
@@ -262,9 +263,9 @@ const flameShape = new T.CylinderGeometry(1, 0.32, 1, 28, 12, true).translate(0,
 /** Soft blue-white exhaust. Brightest at the nozzle, with standing ripples like a real engine. */
 function flameMaterial(): T.ShaderMaterial {
   return new T.ShaderMaterial({
-    uniforms: { thrust: { value: 0 }, time: { value: 0 }, hot: { value: new T.Color(LOOK.ship.flame[0]) }, cool: { value: new T.Color(LOOK.ship.flame[1]) } },
+    uniforms: { bending, thrust: { value: 0 }, time: { value: 0 }, hot: { value: new T.Color(LOOK.ship.flame[0]) }, cool: { value: new T.Color(LOOK.ship.flame[1]) } },
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    vertexShader: 'varying float back; varying vec3 n, see; void main() { back = -position.z; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * vec3(position.xy, 0.); gl_Position = projectionMatrix * v; }',
+    vertexShader: BENT + 'varying float back; varying vec3 n, see; void main() { back = -position.z; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * vec3(position.xy, 0.); gl_Position = projectionMatrix * bent(v); }',
     fragmentShader: `uniform float thrust, time; uniform vec3 hot, cool; varying float back; varying vec3 n, see;
       void main() {
         float facing = abs(dot(normalize(n), normalize(see))), core = pow(facing, 2.5), fade = pow(1. - back, 1.7);

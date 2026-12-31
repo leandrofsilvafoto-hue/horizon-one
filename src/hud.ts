@@ -7,11 +7,12 @@ import { chestOf, isChest } from './chests.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
-import { clamp, distance, type Point } from './maths.ts';
+import { clamp, distance, near, type Point } from './maths.ts';
 import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
 import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
+import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
@@ -21,7 +22,7 @@ import { STEPS, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 
-const { hypot, round, floor, abs } = Math;
+const { round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
 /** A length of time in minutes and seconds. */
@@ -63,7 +64,8 @@ function label(id: string, text: string): void { show(el(id), !!text); if (text)
 const spot = new T.Vector3();
 /** Where something is on the screen. ahead is false when it is behind the camera. */
 export function onScreen(at: Point, up: number): { x: number; y: number; ahead: boolean } {
-  spot.set(at.x, groundAt(at.x, at.z) + up, at.z).project(camera);
+  const eye = camera.position, { x, z } = near(eye, at);
+  spot.set(x, groundAt(x, z) + up - fallAt(x - eye.x, z - eye.z), z).project(camera);
   return { x: spot.x, y: spot.y, ahead: spot.z <= 1 };
 }
 
@@ -179,7 +181,7 @@ export function showHud(g: Game, d: number): void {
 
   // Time and place.
   const part = s.time / DAY % 1, hours = (6 + part * 24) % 24, day = part < 0.5;
-  if (before && s.played > before.played) speed = hypot(p.x - before.x, p.z - before.z) / (s.played - before.played);
+  if (before && s.played > before.played) speed = distance(p, before) / (s.played - before.played);
   if (speed > 60) speed = 0; // carried home, not running
   before = { x: p.x, z: p.z, played: s.played };
   const values = [`${pad(floor(hours))}:${pad(floor(hours % 1 * 60))}`, clock((day ? 0.5 - part : 1 - part) * DAY), round(clamp(sunHeight(s) * 2.2, 0, 1) * 100) + '%',

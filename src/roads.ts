@@ -1,7 +1,7 @@
 // Roads: the pieces the player lays, what they may touch, and how buildings stand beside them. No drawing here.
 import { toLava } from './vents.ts';
 import { ITEMS, type BuildingKind, type Cost } from './data.ts';
-import { clamp, distance, type Point } from './maths.ts';
+import { BUILD_REACH, clamp, distance, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { FOOT, planOf, toPlan } from './plans.ts';
@@ -122,7 +122,7 @@ export function roadProblem(g: Game, r: Road): string {
   if (tightest(r) < ROAD.tightest) return 'Too sharp a bend';
   const spots = roadSpots(r);
   if (spots.some(p => hypot(p.x, p.z) < ROAD.ship - 0.5)) return 'The ship is in the way';
-  if (spots.some(p => hypot(p.x, p.z) > 330)) return 'Too far out';
+  if (spots.some(p => hypot(p.x, p.z) > BUILD_REACH)) return 'Too far out';
   if (g.s.buildings.some(b => distance(b, r.c) < ROAD.longest + 20 && spots.some(p => toFoot(b, p) < ROAD.half + 0.2))) return 'A building is in the way';
   if (g.deposits.some(d => hasOre(d) && spots.some(p => distance(p, d) < ROAD.half + 1))) return 'A mineral deposit is in the way';
   if (spots.some(p => nearMouth(p, 0))) return 'Too close to a mine';

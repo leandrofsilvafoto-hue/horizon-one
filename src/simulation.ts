@@ -4,7 +4,7 @@ import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './job
 import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
-import { angleBetween, clamp, distance, lerp, turn, type Point } from './maths.ts';
+import { angleBetween, clamp, distance, lerp, near as seenFrom, turn, wrap, type Point } from './maths.ts';
 import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearMouth } from './mines.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
@@ -43,6 +43,7 @@ export function tick(g: Game): void {
   g.s.time += TICK;
   if (g.s.inRover) drive(g, TICK); else walk(g, TICK);
   if (g.cutscene) return; // blacked out
+  goRound(g);
   park(g, TICK);
   movePort(g, TICK);
   for (const r of rovers(g.s)) if (r.charge < 1 && canCharge(g, r)) r.charge = min(1, r.charge + TICK * 0.07);
@@ -79,6 +80,16 @@ function story(g: Game): void {
 }
 
 /* ---------- Moving ---------- */
+
+/** Over the line where the map joins up: the same place, with its number from the other side. */
+function goRound(g: Game): void {
+  if (isBelow(g.s)) return;
+  const p = me(g), dx = wrap(p.x) - p.x, dz = wrap(p.z) - p.z;
+  if (!dx && !dz) return;
+  p.x += dx; p.z += dz;
+  g.s.x = p.x; g.s.z = p.z;
+  g.events.push({ type: 'round', dx, dz });
+}
 
 function drive(g: Game, d: number): void {
   const r = g.s.rover!, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
@@ -172,7 +183,8 @@ function park(g: Game, d: number): void {
 
 function pushOut(p: Point, from: Point, radius: number): void {
   const m = distance(p, from) || 0.01;
-  if (m < radius) { p.x = from.x + (p.x - from.x) / m * radius; p.z = from.z + (p.z - from.z) / m * radius; }
+  if (m < radius) {
+    from = seenFrom(p, from); p.x = from.x + (p.x - from.x) / m * radius; p.z = from.z + (p.z - from.z) / m * radius; }
 }
 
 function keepClear(g: Game, p: Point, radius: number): void {
@@ -192,8 +204,6 @@ function keepClear(g: Game, p: Point, radius: number): void {
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
   for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (distance(c, p) < c.reach + 6) for (const w of c.walls) pushOut(p, w, w.r + radius);
   if (fieldAt(p)) for (const l of lava) pushOut(p, l, l.r + radius);
-  const far = hypot(p.x, p.z);
-  if (far > 345) { p.x *= 345 / far; p.z *= 345 / far; }
 }
 
 /* ---------- Mining and hauling ---------- */
@@ -227,7 +237,7 @@ function mine(g: Game, d: number): void {
   const s = g.s, t = g.target;
   g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
-  if (!s.inRover) s.heading = turn(s.heading, atan2(t.x - s.x, t.z - s.z), min(1, d * 9));
+  if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
   g.mineTimer += d;
   if (g.mineTimer < unitTime(g)) return;
   g.mineTimer = 0;

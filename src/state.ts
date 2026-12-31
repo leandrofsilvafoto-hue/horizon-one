@@ -1,6 +1,6 @@
 // What a saved game contains, and how older saves are brought up to date.
 import { isMachine, spotsFor } from './underground.ts';
-import { mouthSpots } from './mines.ts';
+import { MINES_MOVED, mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
@@ -47,6 +47,7 @@ export type State = {
   hungry: boolean;
   crew: number;
   foundZero: boolean;
+  world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
 export const stock = (some: Partial<Stock> = {}): Stock => ({ ...Object.fromEntries(ITEMS.map(k => [k, 0])) as Stock, ...some });
@@ -56,7 +57,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false,
+  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, world: 2,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -131,6 +132,8 @@ export function readSave(raw: any): State {
     let s = structuredClone(raw);
     for (; version < SAVE_VERSION; version++) s = MIGRATIONS[version](s);
     check(s);
+    // Not a step in the list above, so that it works whatever number a save has.
+    if (s.world !== 2) { if (s.x > 700) s.x += MINES_MOVED; s.world = 2; }
     return s;
   } catch { throw bad(); }
 }
