@@ -1,6 +1,6 @@
 // Smelting, crafting, growing and cooking: every building works through its own list, one job at a time.
 import type { Level } from './levels.ts';
-import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
+import { BLD, GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import { canAfford, pace, pay, rovers, type Game } from './game.ts';
 import { kindOf } from './vehicles.ts';
 import { buildingById, canWork, whyOff } from './power.ts';
@@ -40,7 +40,7 @@ export function whyNot(g: Game, b: Building, id: MakeId): string {
   if (has(g, id)) return isUpgrade(id) ? 'You have this' : 'Already done';
   if (m.once && queued(g, id)) return 'Already on the list';
   if (m.needs && !g.s.upgrades[m.needs]) return `Needs the ${UPG[m.needs].name.toLowerCase()}`;
-  if (m.level && levelOf(b) < m.level) return `Needs a level ${m.level} depot`;
+  if (m.level && levelOf(b) < m.level) return `Needs a level ${m.level} ${BLD[m.at].name.toLowerCase().replace('vehicle ', '')}`;
   if ((id === 'spare' || id === 'digger') && housed(g) >= bays(g)) return 'Every bay is taken. Improve a depot';
   if (b.jobs.length >= TUNE.queue) return 'The list is full';
   if (!canAfford(b.tray, m.takes)) return 'Bring the materials first';

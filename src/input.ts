@@ -11,6 +11,7 @@ export type Controls = {
   third: () => void; // build, rotate
   menu: () => void; // open or close the menu
   scan: () => void; // look for deposits
+  arms: () => void; // take a weapon out, or change to the other
   gear: () => void; // open the commander menu
   drawing: () => boolean; // one finger draws on the ground, two move the picture
   draw: (stage: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => void;
@@ -112,7 +113,7 @@ export function listen(c: Controls): void {
   // Buttons come and go under a finger. When one hides, its neighbour slides over, so a tap only counts for the button it began on.
   let began: Element | null = null;
   addEventListener('pointerdown', e => { began = (e.target as Element).closest('button'); }, true);
-  for (const id of ['second', 'third', 'scan'] as const) el(id).onclick = e => { if (!e.detail || began === el(id)) c[id](); };
+  for (const id of ['second', 'third', 'scan', 'arms'] as const) el(id).onclick = e => { if (!e.detail || began === el(id)) c[id](); };
   el('menu').onclick = c.menu;
   el('commander').onclick = c.gear;
 
@@ -125,6 +126,7 @@ export function listen(c: Controls): void {
     if (e.code === 'KeyE') { held = true; c.action(); }
     if (e.code === 'KeyF') c.second();
     if (e.code === 'KeyQ') c.scan();
+    if (e.code === 'KeyX') c.arms();
     if (e.code === 'KeyC') c.gear();
     if (e.code === 'KeyB' || e.code === 'KeyR') c.third();
   });
@@ -150,6 +152,7 @@ export function readController(c: Controls, d: number): void {
     if (pressed(1) || pressed(2)) c.second();
     if (pressed(3)) c.third();
     if (pressed(12)) c.scan();
+    if (pressed(5)) c.arms();
     if (pressed(8)) c.gear();
     if (pressed(9)) c.menu();
   } else {

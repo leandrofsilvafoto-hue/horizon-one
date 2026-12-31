@@ -1,12 +1,14 @@
 // The dark room behind the menus: shows the commander, a building or the rover on a measuring floor. It is drawn in place of the planet while a menu needs it.
 import * as T from 'three';
-import { BLD, type BuildingKind, type SlotId } from './data.ts';
+import { BLD, WEAPONS, type BuildingKind, type SlotId, type WeaponId } from './data.ts';
+import { GUNS, gunModel } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
 import { LANDED, makeShip } from './ship.ts';
 import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
+import { stillPost } from './guard.ts';
 import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
 import type { VehicleKind } from './vehicles.ts';
 import { el } from './page.ts';
@@ -16,8 +18,8 @@ import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
-export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind;
-type Fit = { worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
+export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId;
+type Fit = { primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
 const L = LOOK.stage, FOV = 24;
@@ -77,14 +79,15 @@ const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
   pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.3] },
   air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.2, 1.46, -0.2] },
   suit: { yaw: 0.3, pitch: 0.08, y: 1.3, size: 1.5, at: [0.1, 1.5, 0.14] },
-  primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [-0.2, 1.62, -0.12] },
-  sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.17, 0.98, 0.02] },
+  primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [0.12, 1.62, -0.36] },
+  sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.23, 0.9, 0.03] },
 };
 /** Seen from the front, the things on the back are pointed at where they stick out. */
 const FRONT: Partial<Record<SlotId, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
 const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
 const SIZE: Record<string, number> = { light: 2, heavy: 3.7, digger: 4.4 };
+const isGun = (to: string): to is WeaponId => to in WEAPONS;
 const drives = (to: string): to is VehicleKind => to in SIZE;
 let vehicle: VehicleMesh | null = null;
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
@@ -107,12 +110,19 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
     else if (to === 'ship') { const s = makeShip(LOOK.accent); s.pose(LANDED); thing = s.group; clear = () => s.discard(); }
-    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); dress = vehicle?.wear ?? wearAlone(group); }
+    else if (isGun(to)) {
+      // On two thin pins over the floor, in the middle of its own length.
+      const group = thing = new T.Group(), gun = meshes(gunModel(to)), long = GUNS[to].muzzle[2];
+      gun.position.set(0, 0.42, -(long - (to === 'pistol' ? 0.07 : 0.3)) / 2);
+      group.add(gun);
+      clear = () => discard(group);
+    }
+    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); dress = vehicle?.wear ?? wearAlone(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
-    const r = to === 'commander' ? 1.05 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
+    const r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : BLD[to].radius;
+    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.48 : 1.3 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;
@@ -124,6 +134,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     key.shadow.camera.updateProjectionMatrix();
     left.position.set(-5, 3.4, -5); right.position.set(6, 2, -4);
   }
+  man?.wear(fit.primary ?? null, fit.sidearm ?? null, null);
   if (vehicle) fitOut(vehicle, !!fit.arm, !!fit.rack);
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */

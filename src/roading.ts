@@ -55,8 +55,8 @@ export function pressRoad(g: Game): void {
 /** Every frame. way: where the keys or the controller's stick point, across and down the screen. */
 export function moveRoading(g: Game | null, way: { x: number; y: number }, d: number): void {
   const v = g?.paving ?? null, was = !el('roadTools').classList.contains('hide');
-  lookOver(v ? me(g!) : null);
-  if (!!v !== was) { show(el('roadTools'), !!v); el('hud').classList.toggle('laying', !!v); finger = doomed = null; byKeys = false; choose('curve'); }
+  if (v) lookOver(me(g!));
+  if (!!v !== was) { if (!v) { lookOver(null); show(el('cross'), false); } show(el('roadTools'), !!v); el('hud').classList.toggle('laying', !!v); finger = doomed = null; byKeys = false; choose('curve'); }
   if (!g || !v) return;
   if (way.x || way.y) { byKeys = true; slideOver(-way.x * d * 420, -way.y * d * 420); }
   show(el('cross'), byKeys);

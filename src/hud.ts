@@ -1,7 +1,7 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, PRACTICE, RES, TUNE, WEAPONS, isPost, type ItemKind } from './data.ts';
 import { offShip, shipStation } from './aboard.ts';
 import { sleepProblem } from './sleep.ts';
 import { BODY, inTreatment, sickbed } from './body.ts';
@@ -9,7 +9,7 @@ import { LANDER, isAboard, bag, buildLeft, bagFull, bagSize, canMine, digProblem
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
-import { isSite, type RoverState } from './state.ts';
+import { isSite, levelOf, type RoverState } from './state.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { clearOf, measure } from './layout.ts';
 import { helixEmblem } from './helix.ts';
@@ -22,8 +22,12 @@ import { groundAt, holeAt } from './planet.ts';
 import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { crewOf, doingOf, nameOf, shortOf, tradeOf, trouble } from './people.ts';
+import { aimedAt, dronesLeft, loadedIn, primaryOf, sidearmOf } from './weapons.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
+import { wallNote } from './walling.ts';
+import { postText } from './defenses.ts';
+import { onWall, wallById, wallHigh, wallLeft, wallName, wallShare, wallWants } from './walls.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
 import { STEPS, clock, span, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
@@ -32,7 +36,7 @@ import { camera } from './view.ts';
 import type { Dig } from './digging.ts';
 import { pillarLeft, pillarUnits } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
-import { WEAR, about, broken, condition, cover, dustOf, harmOf, isBuilding, percent, type Thing } from './wear.ts';
+import { WEAR, about, broken, condition, cover, dustOf, harmOf, isBuilding, mendPace, percent, type Thing } from './wear.ts';
 
 const { round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
@@ -125,8 +129,12 @@ function noteworthy(g: Game): Note | null {
   const bed = sickbed(g), o = s.body!;
   if (bed) return { at: p, up: 3, name: o.sick ? 'Curing radiation sickness' : 'Treatment', text: canWork(g, bed) ? `${clock(Math.ceil(o.treat!))} left. Goes on while the game is closed` : 'Waiting for power', bad: !canWork(g, bed), progress: 1 - o.treat! / o.whole! };
   if (g.sweep) { const o = about(g.sweep); return { at: o.at, up: 3, name: o.name, text: 'Brushing off the sand. Stay close', progress: 1 - dustOf(g.sweep) }; }
+  const mark = aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
+  if (mark) return { at: mark, up: mark.up + 0.9, name: mark.kind === 'target' ? 'Target' : 'Practice drone', text: `${round(distance(p, mark))} m away. ${left}`, progress: mark.health / mark.whole };
+  if (bout && !g.use) return { at: p, up: 3, name: 'Target practice', text: g.arms.out ? left : `${left}. Take out your weapon` };
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
   if (g.paving) return roadNote(g);
+  if (g.walling) return wallNote(g);
   if (g.cabling) {
     const c = g.cabling, at = c.to === null ? null : placeOf(s, c.to);
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
@@ -139,12 +147,19 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'crew') { const who = g.use.who, one = crewOf(g).find(o => o.who === who); return one ? { at: one, up: 2.3, name: `${nameOf(one)}, ${tradeOf(one).trade.toLowerCase()}`, text: doingOf(g, one)?.task.text ?? '', bad: !!trouble(g, one) } : null; }
   if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: vehicleOf(s.rover!).name, text: aboard(s.rover!) };
+  if (g.use?.kind === 'wall') {
+    const w = wallById(s, g.use.wall), wants = w && wallWants(w);
+    if (!w) return null;
+    const spot = { at: onWall(w, p), up: w.built < 1 ? 2 : wallHigh(w) + 0.3, name: wallName(w) }, left = clock(Math.ceil(wallLeft(g, w)));
+    return wants ? { ...spot, text: w.built < 1 ? 'Marked out. Bring the materials here' : `Bring the materials for a ${wallName(w, levelOf(w) + 1).toLowerCase()}`, progress: total(w.fed!) / Object.values(wants).reduce((n, c) => n + c, 0) }
+      : w.built < 1 ? { ...spot, text: `Building, ${left} left`, progress: w.built } : w.improving !== undefined ? { ...spot, text: `Raising it, ${left} left`, progress: wallShare(w) } : w.mending !== undefined ? { ...spot, text: `Being repaired, ${clock(Math.ceil(w.mending / mendPace(g, w)))} left`, progress: 1 - harmOf(w) } : { ...spot, text: wrong(w) || `Level ${levelOf(w)}`, bad: broken(w) };
+  }
   if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (isSite(b)) return { ...spot, up: 3, text: 'Marked out. Bring the materials here', progress: total(b.fed!) / Object.values(BLD[b.kind].cost).reduce((n, c) => n + c, 0) };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
-    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : b.kind === 'quarry' ? 'Cutting' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${inBin(b)} of ${binSize(b)} in the ${binName(b.kind)}` : wrong(b) || 'Online'), bad: !!work.problem || broken(b), progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : b.kind === 'quarry' ? 'Cutting' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${inBin(b)} of ${binSize(b)} in the ${binName(b.kind)}` : wrong(b) || (isPost(b.kind) && b.built >= 1 ? postText(g, b) : 'Online')), bad: !!work.problem || broken(b), progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
   }
   if (g.dig && (g.dig.crag || g.mining || g.speed < 1)) return digNote(g, g.dig);
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
@@ -172,7 +187,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = currentStep(g.s), goal = g.cutscene || g.paving ? null : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const step = currentStep(g.s), goal = g.cutscene || g.paving || g.walling ? null : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -265,22 +280,33 @@ export function showHud(g: Game, d: number): void {
   write(el('bearing').children[0], room === 'ship' ? 'The ship' : room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
-  const lying = inTreatment(g), free = !g.cutscene && !lying && !g.placing && !g.cabling && !g.paving && !room;
+  const lying = inTreatment(g), free = !g.cutscene && !lying && !g.placing && !g.cabling && !g.paving && !g.walling && !room;
+  const gun = g.arms.out, spare = primaryOf(g) ?? sidearmOf(g), shown = gun ?? spare;
   show(el('scan'), free);
-  (el('scan') as HTMLButtonElement).disabled = !!g.pulse && g.pulse.t < TUNE.scan.rest;
+  if (free) label('scan', gun ? 'Put away' : 'Scan');
+  show(el('arms'), free && !!shown && !s.inRover);
+  if (shown) {
+    const n = loadedIn(g, shown), arms = el('arms');
+    arms.dataset.is = shown;
+    write(arms, g.arms.reload ? 'Loading' : `${n}/${WEAPONS[shown].holds}`);
+    arms.classList.toggle('out', !!gun);
+    arms.classList.toggle('low', n <= WEAPONS[shown].holds * 0.2 && !g.arms.reload);
+  }
+  (el('scan') as HTMLButtonElement).disabled = !gun && !!g.pulse && g.pulse.t < TUNE.scan.rest;
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
-  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
+  else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) && !isPost(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
+  else if (gun) { label('action', 'Fire'); label('second', offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : ''); label('third', 'Reload'); }
   else if (lying) { label('action', ''); label('second', 'Get up'); label('third', ''); }
   else {
     label('action', g.sleep ? 'Wake up' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
     label('second', g.sleep ? '' : s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below || aboard ? '' : 'Build');
   }
-  el('action').style.setProperty('--share', String(note?.share ?? 1));
-  el('action').classList.toggle('off', !!note?.bad);
+  el('action').style.setProperty('--share', String(gun ? g.arms.reload ? 1 - g.arms.reload / WEAPONS[gun].reload : loadedIn(g, gun) / WEAPONS[gun].holds : note?.share ?? 1));
+  el('action').classList.toggle('off', gun ? !!g.arms.reload || !loadedIn(g, gun) : !!note?.bad);
   if (!room) drawRadar(g);
   measure();
 }

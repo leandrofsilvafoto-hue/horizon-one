@@ -402,6 +402,18 @@ export function showLamplight(what: string, lamps: Pool[]): void {
   sheet.geometry.dispose();
   sheet.geometry = drape(lamps, p => p.radius * (p.long ?? 1) > 6 ? 12 : 5, 0.09);
 }
+/** Spots of light that move every frame, so their sheet is kept and only pushed about. */
+const beams = new T.Mesh(new T.BufferGeometry(), lampMaterial);
+let beamCount = 0;
+beams.frustumCulled = false;
+export function showBeams(spots: Pool[]): void {
+  if (!spots.length) { beamCount = 0; beams.visible = false; return; }
+  if (beamCount !== spots.length) { beams.geometry.dispose(); beams.geometry = drape(spots, () => 12, 0.09); beamCount = spots.length; if (!beams.parent) { scene.add(beams); lampSheets.set('beams', beams); } beams.visible = true; return; }
+  const place = beams.geometry.attributes.position as T.BufferAttribute;
+  let n = 0;
+  for (const p of spots) { const s = sin(p.angle ?? 0), k = cos(p.angle ?? 0); for (let j = 0; j <= 12; j++) for (let i = 0; i <= 12; i++) { const across = (i / 6 - 1) * p.radius, along = (j / 6 - 1) * p.radius * (p.long ?? 1), x = p.x + across * k + along * s, z = p.z - across * s + along * k; place.setXYZ(n++, x, groundAt(x, z) + 0.09, z); } }
+  place.needsUpdate = true;
+}
 /** The dark at the foot of the pillars and arches, so they stand in the ground and not on it. */
 function shadeCrags(): void {
   const before = new Set(pillars.keys());
@@ -667,7 +679,7 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   mist.sun.copy(sunColour.value);
   poolMaterial.opacity = lerp(L.poolGlow, 0.01, day);
   lampPower.value = L.lampOnGround * (1 - day) * (1 - indoors);
-  for (const sheet of lampSheets.values()) sheet.visible = day < 0.97 && !below && coverYaw === null;
+  for (const sheet of lampSheets.values()) sheet.visible = (sheet !== beams || beamCount > 0) && day < 0.97 && !below && coverYaw === null;
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   if (coverYaw !== coverNow) hangGiant(coverYaw);
   if (coverYaw !== null) lightCover(centre);

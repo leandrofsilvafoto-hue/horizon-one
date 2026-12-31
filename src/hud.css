@@ -105,6 +105,9 @@
 #actions button { padding: 0 0 2px; border-radius: 50%; font: 500 13px/1.2 var(--body); background: color-mix(in srgb, var(--panel) 72%, transparent); border: 1px solid color-mix(in srgb, var(--text) 38%, transparent); touch-action: none; }
 #actions button::before { display: block; width: 26px; height: 26px; margin: 0 auto 3px; }
 #actions button::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1px dashed var(--hair); pointer-events: none; }
+#actions #arms::before { width: 44px; height: 36px; margin-bottom: -2px; }
+#actions #arms.out { border-color: var(--action); }
+#actions #arms.low { color: var(--action); }
 #actions button:active { background: var(--line); }
 #actions #scan:disabled { opacity: .45; }
 #actions #action { font: 400 14px/1.2 var(--display); border: 0; color: var(--action-text); background: radial-gradient(circle closest-side, var(--action) 78%, transparent 79%); }
@@ -118,12 +121,12 @@
 
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
 #hud.laying :is(#timers, #left, #actions, #marker, #place) { display: none; }
-#roadTools { position: absolute; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 96vw; }
-#roadTools p { margin: 0; font-size: 14px; text-shadow: var(--soft); text-align: center; }
-#roadTools div { display: flex; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 80%, transparent); }
-#roadTools button { position: relative; min-height: 60px; padding: 0 20px; background: none; border: 0; font: 500 15px/1.2 var(--body); } #roadTools button + button { border-left: 1px solid var(--hair); }
-#roadTools [aria-pressed=true] { background: color-mix(in srgb, var(--text) 14%, transparent); } #roadTools [aria-pressed=true]::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; width: auto; background: var(--action); }
-#roadTools button:disabled { opacity: .4; } #roadTools #doneRoad { background: var(--action); color: var(--action-text); font-weight: 600; }
+.tools { position: absolute; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 96vw; }
+.tools p { margin: 0; font-size: 14px; text-shadow: var(--soft); text-align: center; }
+.tools div { display: flex; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.tools button { position: relative; min-height: 60px; padding: 0 20px; background: none; border: 0; font: 500 15px/1.2 var(--body); } .tools button + button { border-left: 1px solid var(--hair); }
+.tools [aria-pressed=true] { background: color-mix(in srgb, var(--text) 14%, transparent); } .tools [aria-pressed=true]::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; width: auto; background: var(--action); }
+.tools button:disabled { opacity: .4; } .tools .done { background: var(--action); color: var(--action-text); font-weight: 600; }
 #cross { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; background: linear-gradient(var(--text), var(--text)) center / 100% 1.5px no-repeat, linear-gradient(var(--text), var(--text)) center / 1.5px 100% no-repeat; }
 
 /* Things pointed out in the world */

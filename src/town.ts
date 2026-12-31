@@ -2,7 +2,7 @@
 // Its buildings move to the nearest free place along it, as close as possible to where they stood.
 import { clamp, distance, type Point } from './maths.ts';
 import { SHIP_REACH } from './flight.ts';
-import { BLD, type BuildingKind } from './data.ts';
+import { isPost, BLD, type BuildingKind } from './data.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, blocksDoor } from './plans.ts';
 import { ROAD, connected, footsMeet, hasRoad, nearestRoad, roadPoint, roadSpots, siteAt, toFoot, type Road } from './roads.ts';
@@ -14,7 +14,7 @@ type House = Point & { kind: BuildingKind; angle: number };
 type Plan = { roads: Road[]; sites: Map<House, House>; loose: Map<House, House> };
 
 /** Would every road reach the ship, and every building a road? */
-export const isTown = (s: Pick<State, 'roads' | 'buildings'>): boolean => connected(s.roads).size === s.roads.length && s.buildings.every(b => hasRoad(s.roads, b));
+export const isTown = (s: Pick<State, 'roads' | 'buildings'>): boolean => connected(s.roads).size === s.roads.length && s.buildings.every(b => isPost(b.kind) || hasRoad(s.roads, b));
 
 /** Lay the base out again. Changes roads, buildings and whoever stood in the way. rocks: deposits that still hold something. */
 export function replan(s: Pick<State, 'roads' | 'buildings' | 'nextId' | 'rover' | 'others' | 'inRover' | 'x' | 'z'>, rocks: Point[]): void {
