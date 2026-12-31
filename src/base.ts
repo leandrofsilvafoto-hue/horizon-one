@@ -63,7 +63,7 @@ function flow(g: Game, l: Grid): string {
 
 /** What each building has to say, for some finished ones of a kind that share a power line. A new kind of building needs an entry here. */
 const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => string> = {
-  solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s); return meter('Making now', `${short(full * sun)} of ${full} kW`, sun) + sunCurve(g) + flow(g, l); },
+  solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s); return meter('Making now', `${short(full * sun)} of ${short(full)} kW`, sun) + sunCurve(g) + flow(g, l); },
   battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size} kWh`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', `${sum(mine, bankSize)} kWh`]) + outlook(g, l) + flow(g, l),
   oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`], ['Air for the crew', `${airFor(g)} people`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),

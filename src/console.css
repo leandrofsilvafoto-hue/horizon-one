@@ -114,6 +114,7 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .wire { margin-top: 14px; border-style: dashed !important; } .wire > i { width: 26px; height: 26px; flex: none; } .wire > i::before { width: 26px; height: 26px; margin: 0; }
 .stop { color: var(--warn-text); font-size: 14px; }
 .big.again { margin-top: 8px; min-height: 48px; font-size: 15px; }
+.side > .big + h3, .side > .big + h4 { margin-top: 24px; }
 .job { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .job .meter { flex: 1; margin: 0; } #sheet .job button { position: relative; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; } .job button i::before { margin: 0; }
 .deck.flat { grid-template-columns: 300px minmax(0, 1fr); column-gap: 40px; }
 .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; } .goods > div { display: flex; align-items: center; gap: 14px; padding: 7px 16px 7px 7px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 72%, transparent); }

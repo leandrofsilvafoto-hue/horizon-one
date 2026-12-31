@@ -126,6 +126,7 @@ const HOW_TO: [string, string][] = [
   ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],
   ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
   ['Body', 'Health comes back when you rest indoors. Uranium gives off radiation, also in your backpack, and needs the radiation suit. In the red for three minutes, you get radiation sickness, and only the medical center cures it.'],
+  ['Upkeep', 'Buildings and vehicles age, and crashes damage them. Bring the materials, tap Open and repair. Above 40% damage they work slower, and broken ones stop. Brush the sand off your solar arrays.'],
   ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;

@@ -7,7 +7,7 @@ import { act, closeSheet, costList, facts, meter } from './sheets.ts';
 import { WEAR, about, broken, condition, cover, dustOf, fitness, harmOf, isBuilding, mendPace, partsAt, percent, repairCost, repairProblem, repairTime, startRepair, startSweep, things, throughDust, type Thing } from './wear.ts';
 
 /** Bad enough to be told before anything else on the page. */
-export const urgent = (t: Thing): boolean => harmOf(t) >= WEAR.slow || t.mending !== undefined;
+export const urgent = (t: Thing): boolean => harmOf(t) >= WEAR.slow || t.mending !== undefined || dustOf(t) > WEAR.dustTop + 0.05;
 
 /** The part of a page about one thing. Its buttons are for upkeepTap. */
 export function upkeep(g: Game, t: Thing): string {
@@ -19,7 +19,7 @@ export function upkeep(g: Game, t: Thing): string {
     + (broken(t) ? `<p class="stop">${isBuilding(t) ? 'Broken. It does nothing until it is repaired.' : 'Wrecked. It only crawls until it is repaired.'}</p>` : '');
   const mend = t.mending !== undefined ? meter('Repair', `${clock(Math.ceil(t.mending / mendPace(g, t)))} left`, 1 - harm)
     : harm >= WEAR.least ? costList(g, repairCost(t), partsAt(g, t), isBuilding(t) ? t.id : -1) + act('mend', !no, no || `Repair, ${span(repairTime(t) / mendPace(g, t))}`) : '';
-  return state + mend + (dust >= WEAR.least && !g.s.inRover ? `<button class="big again" data-id="sweep">Brush off the sand</button>` : '');
+  return state + mend + (dust >= 0.1 && !g.s.inRover ? `<button class="big again" data-id="sweep">Brush off the sand</button>` : '');
 }
 /** Answers its buttons. Returns true when it was one of them. */
 export function upkeepTap(g: Game, t: Thing, id: string, again: () => void): boolean {
