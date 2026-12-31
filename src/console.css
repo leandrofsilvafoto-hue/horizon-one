@@ -149,3 +149,7 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .shelf input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -12.5px; border-radius: 0; background: var(--action); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .moves { position: sticky; bottom: 0; display: grid; gap: 8px; padding: 10px 0 4px; background: linear-gradient(transparent, var(--shade) 14px); }
 .side > .big + .hold header { margin-top: 20px; }
+
+/* The crew: places and things to choose from, and how somebody is doing. */
+.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } #sheet .choose button { position: relative; min-height: 46px; padding: 6px 12px; text-align: left; font-size: 14px; } .choose b { display: block; font-weight: 500; } .choose small { font-size: 12px; color: var(--muted); }
+.needs3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 14px; } .pick.jobs { grid-template-columns: repeat(4, 1fr); } #sheet .pick.jobs button { padding-inline: 4px; font-size: 13px; }

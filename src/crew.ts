@@ -1,61 +1,67 @@
-// The four crew, once they have landed: they stroll about the base and look after things. Only for show, never saved.
-import { BLD } from './data.ts';
+// Draws the crew. Where they are and what they do is decided in people.ts; here they walk through doors, work and leave tracks.
 import { rovers, type Game } from './game.ts';
 import { LOOK } from './look.ts';
-import { distance, turn } from './maths.ts';
+import { distance, lerp, near, turn, type Point } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
+import { crewOf, doingOf } from './people.ts';
 import { groundAt } from './planet.ts';
-import { floorUnder } from './plans.ts';
+import { floorUnder, fromPlan, planOf, roomAt } from './plans.ts';
 import { bareGround } from './roads.ts';
+import type { Building } from './state.ts';
 import { leaveTracks } from './tracks.ts';
 import { scene } from './world.ts';
 
-const { sin, cos, atan2, hypot, min, random, PI } = Math;
-type Member = { man: Man; x: number; z: number; heading: number; to: { x: number; z: number; look: number }; wait: number; working: boolean; stuck: number };
-let crew: Member[] = [];
-const WALK = 1.75; // metres a second
+const { atan2, min, max } = Math;
+/** deep: how far in they are, 0 outside the door, 1 at their place in the room. room: the building it is about. */
+type Shown = { man: Man; deep: number; room: Building | null; x: number; z: number; heading: number };
+const shown = new Map<number, Shown>();
+const ENTER = 2.6; // seconds from outside the door to a place in the room
 
-export function resetCrew(): void { for (const c of crew) c.man.discard(); crew = []; }
+export function resetCrew(): void { for (const c of shown.values()) c.man.discard(); shown.clear(); }
 
-/** Somewhere to be: beside a building, facing it. */
-function errand(g: Game): Member['to'] {
-  const homes = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad' && b.kind !== 'spaceport'), b = homes[Math.floor(random() * homes.length)];
-  if (!b) return { x: 8 + random() * 5, z: 8 + random() * 5, look: random() * 6 };
-  const a = random() * 2 * PI, r = BLD[b.kind].radius + 1;
-  return { x: b.x + sin(a) * r, z: b.z + cos(a) * r, look: a + PI };
+/** The door, and the place inside that belongs to this person. */
+function wayIn(b: Building, i: number): { door: Point; inside: Point; face: Point } {
+  const plan = planOf(b), door = plan?.door ?? { x: 0, z: 4.6 }, places = plan?.stations ?? [], s = places[(i + 1) % max(1, places.length)] ?? { x: door.x, z: door.z - 2.5 }, aside = i >= places.length ? 0.8 : 0, middle = { x: 0, z: 0 };
+  const inside = { x: s.x + aside, z: s.z }, face = plan?.round ? middle : { x: inside.x * 2, z: inside.z * 2 };
+  return { door: fromPlan(b, door), inside: fromPlan(b, inside), face: fromPlan(b, face) };
 }
-export function showCrew(g: Game, d: number, shown: boolean): void {
-  if (!g.s.crew || !shown) { if (crew.length) resetCrew(); return; }
-  while (crew.length < min(4, g.s.crew)) {
-    const to = errand(g), man = makeMan(LOOK.accent, crew.length * 1.7 + 0.4);
-    man.close(false);
-    scene.add(man.group);
-    crew.push({ man, x: to.x, z: to.z, heading: to.look, to, wait: random() * 8, working: false, stuck: 0 });
-  }
-  const walls = [{ x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }, ...rovers(g.s).map(r => ({ x: r.x, z: r.z, r: 3.2 })), ...g.ship.circles, ...g.s.buildings.filter(b => b.kind !== 'pad' && b.kind !== 'spaceport').map(b => ({ x: b.x, z: b.z, r: BLD[b.kind].radius + 0.4 }))];
-  for (const c of crew) {
-    const left = distance(c, c.to);
-    if (left < 0.7 || c.stuck > 6) {
-      c.heading = turn(c.heading, c.to.look, min(1, d * 4));
-      if ((c.wait -= d) < 0) { c.to = errand(g); c.wait = 4 + random() * 10; c.working = random() < 0.4; c.stuck = 0; }
-    } else {
-      // Head there, sliding around anything in the way.
-      let x = (c.to.x - c.x) / left, z = (c.to.z - c.z) / left;
-      for (const w of walls) {
-        const dx = c.x - w.x, dz = c.z - w.z, far = hypot(dx, dz), gap = far - w.r;
-        if (gap > 1.6 || x * dx + z * dz > 0) continue;
-        const side = x * -dz + z * dx > 0 ? 1 : -1, k = 1 - Math.max(0, gap) / 1.6;
-        x += (-dz / far * side * 1.6 + dx / far * 0.5) * k;
-        z += (dx / far * side * 1.6 + dz / far * 0.5) * k;
-      }
-      c.heading = turn(c.heading, atan2(x, z), min(1, d * 3.5));
-      c.x += sin(c.heading) * WALK * d;
-      c.z += cos(c.heading) * WALK * d;
-      for (const w of walls) { const far = hypot(c.x - w.x, c.z - w.z); if (far < w.r) { c.x = w.x + (c.x - w.x) / far * w.r; c.z = w.z + (c.z - w.z) / far * w.r; } }
-      if (distance(c, c.to) > left - WALK * d * 0.2) c.stuck += d;
+
+export function showCrew(g: Game, d: number, visible: boolean): void {
+  const all = crewOf(g);
+  if (!all.length || !visible) { if (shown.size) resetCrew(); return; }
+  const here = roomAt(g.s.buildings, g.s.inRover ? rovers(g.s)[0] : g.s);
+  all.forEach((p, i) => {
+    const m = doingOf(g, p);
+    if (!m) return;
+    let c = shown.get(p.who);
+    if (!c) {
+      const man = makeMan(LOOK.accent, i * 1.7 + 0.4);
+      man.close(false);
+      scene.add(man.group);
+      shown.set(p.who, c = { man, deep: m.there && m.task.inside ? 1 : 0, room: null, x: p.x, z: p.z, heading: m.heading });
     }
-    c.man.move({ x: c.x, z: c.z, heading: c.heading, working: c.working && left < 0.7 }, d);
-    leaveTracks(c.man, 'foot', c.x, c.z, c.heading, (x, z) => bareGround(g.s.buildings, g.s.roads, { x, z }));
+    const inside = m.there ? m.task.inside : undefined;
+    if (inside) c.room = inside;
+    c.deep = min(1, max(0, c.deep + (inside && inside === c.room ? d : -d) / ENTER));
+    let at: Point = near(g.s, p), heading = m.heading;
+    if (c.deep > 0 && c.room) {
+      const { door, inside: spot, face } = wayIn(c.room, i), k = c.deep * 2, going = c.deep < 1;
+      const a = k < 1 ? p : door, b = k < 1 ? door : spot, t = k < 1 ? k : k - 1;
+      at = { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
+      heading = going ? atan2(b.x - a.x, b.z - a.z) + (inside ? 0 : Math.PI) : atan2(face.x - spot.x, face.z - spot.z);
+      c.man.group.visible = c.deep < 0.5 || (here === c.room && !!planOf(c.room)?.room);
+    } else { c.room = null; c.man.group.visible = true; }
+    // The rules move sixty times a second at most, so glide a little on faster screens, and turn without jumps.
+    const jump = distance(c, at) > 4, ease = jump ? 1 : 1 - Math.exp(-d * 25);
+    c.x = lerp(c.x, at.x, ease); c.z = lerp(c.z, at.z, ease);
+    c.heading = jump ? heading : turn(c.heading, heading, min(1, d * 9));
+    if (jump) { c.x = at.x; c.z = at.z; }
+    c.man.move({ x: c.x, z: c.z, heading: c.heading, working: m.there && (m.task.tool || (c.deep === 1 && m.task.key.startsWith('work'))) || false }, d);
+    if (c.man.group.visible && c.deep === 0) leaveTracks(c.man, 'foot', c.x, c.z, c.heading, (x, z) => bareGround(g.s.buildings, g.s.roads, { x, z }));
     c.man.group.position.y = groundAt(c.x, c.z) + floorUnder(g.s.buildings, c);
-  }
+  });
+}
+/** Everybody on their way through a door, so that it opens for them. */
+export function atDoors(g: Game): (Point & { reach: number })[] {
+  return crewOf(g).flatMap(p => { const c = shown.get(p.who); return c && c.deep > 0 && c.deep < 1 ? [{ x: c.x, z: c.z, reach: 2.2 }] : []; });
 }

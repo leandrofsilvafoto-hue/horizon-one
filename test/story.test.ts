@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CORPS, type CorpId } from '../src/data.ts';
 import { makeGame } from '../src/game.ts';
+import { crewOf, giveOrder } from '../src/people.ts';
 import { newState } from '../src/state.ts';
 import { currentStep } from '../src/story.ts';
 import { Bot } from './bot.ts';
@@ -57,6 +58,10 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.work('signal');
     bot.wait(CREW_FILM.end + 2);
     assert.equal(bot.g.s.crew, 4);
+    assert.equal(at(), 'orders');
+    bot.step();
+    giveOrder(bot.g, crewOf(bot.g)[0], { job: 'mine', item: 'iron', to: 0 });
+    bot.step();
     assert.equal(at(), 'signal');
     bot.board();
     bot.visitZero();

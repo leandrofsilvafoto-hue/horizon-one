@@ -154,6 +154,7 @@ export function drawRadar(g: Game): void {
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
   for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
+  for (const o of s.people ?? []) dot(o, 4 * small, R.home);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
 

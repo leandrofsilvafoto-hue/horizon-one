@@ -2,7 +2,7 @@
 import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
 import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
-import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { LANDER, bag, buildLeft, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
@@ -17,6 +17,7 @@ import { buildingById, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
 import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
+import { crewOf, doingOf, nameOf, shortOf, tradeOf, trouble } from './people.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
 import { roadNote } from './roading.ts';
 import { play } from './sound.ts';
@@ -33,7 +34,7 @@ export { clock, span };
 el('stores').innerHTML = COUNTED.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
 el('face').innerHTML = helixEmblem('badge');
 el('vitals').innerHTML = `<div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div>`
-  + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
+  + `<div id="lines">${['Power', 'Cargo', 'Rover', 'Crew'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
 const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
 el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
 
@@ -94,6 +95,7 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Air for your suit` };
+  if (g.use?.kind === 'crew') { const who = g.use.who, one = crewOf(g).find(o => o.who === who); return one ? { at: one, up: 2.3, name: `${nameOf(one)}, ${tradeOf(one).trade.toLowerCase()}`, text: doingOf(g, one)?.task.text ?? '', bad: !!trouble(g, one) } : null; }
   if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: 'Rover', text: `${total(s.rover!.cargo)} units on board` };
   if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
@@ -108,7 +110,7 @@ function noteworthy(g: Game): Note | null {
   const vent = nearestSeam(g, p, 5, 'collector') ?? nearestSeam(g, p, 5, 'well');
   if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 14).sort((a, b) => distance(a, p) - distance(b, p))[0];
-  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
+  if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil(buildLeft(g, site)))} left`, progress: site.built };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
   return null;
 }
@@ -185,6 +187,10 @@ export function showHud(g: Game, d: number): void {
   show(el('lines').children[2], !!s.rover);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
 
+  const people = crewOf(g), short = shortOf(g), idle = people.filter(o => !o.order).length;
+  show(el('lines').children[3], people.length > 0);
+  if (people.length) line(3, [[Math.min(...people.flatMap(o => [o.food, o.water])), 'var(--text)']], short || (idle ? `${idle} without orders` : `${people.length} with orders`), !!short);
+
   // Time and place.
   const part = s.time / DAY % 1, hours = (6 + part * 24) % 24, day = part < 0.5;
   if (before && s.played > before.played) speed = distance(p, before) / (s.played - before.played);
@@ -209,7 +215,7 @@ export function showHud(g: Game, d: number): void {
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
-    label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
+    label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : 'Open') : g.target ? 'Mine' : '');
     label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below ? '' : 'Build');
   }

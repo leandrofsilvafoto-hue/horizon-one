@@ -4,7 +4,7 @@ import { MINES_MOVED, mouthSpots } from './mines.ts';
 import { depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
-import { BLD, CORPS, DAY, ITEMS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
+import { BLD, CORPS, DAY, ITEMS, MINERALS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
 export const SAVE_VERSION = 9;
 
@@ -23,9 +23,13 @@ export const trayOf = (b: Building): Stock => b.tray ??= stock();
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'orders', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
+/** What somebody was told to do. Places are building ids, or SHIP. item in carry: only this, or anything the place can use. Guarding and sheltering will be more of these. */
+export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number };
+/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. */
+export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null };
 export type State = {
   version: number;
   corp: CorpId;
@@ -49,9 +53,10 @@ export type State = {
   found?: number[]; // deposits and mines on the map. Older saves have none
   step: StepId;
   called: boolean; // the communications hub has reached the crew
-  mealTimer: number; // seconds until the crew eats
-  hungry: boolean;
+  mealTimer: number; // no longer used: everybody eats when they are hungry
+  hungry: boolean; // somebody has nothing to eat
   crew: number;
+  people?: Person[]; // the crew by name. Missing until they have landed, and in older saves
   foundZero: boolean;
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
@@ -63,7 +68,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, world: 2,
+  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: 0, hungry: false, crew: 0, foundZero: false, world: 2,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -195,5 +200,15 @@ function check(s: State): void {
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits), ...Object.values(s.seams ?? {}));
+  if (s.people) {
+    need(Array.isArray(s.people) && s.people.length <= 200 && new Set(s.people.map(p => p.who)).size === s.people.length);
+    for (const p of s.people) {
+      number(p.x, p.z, p.food, p.water, p.rest, ...Object.values(p.load));
+      need(Number.isInteger(p.who) && p.who >= 0 && Object.entries(p.load).every(([k, n]) => (ITEMS as string[]).includes(k) && n >= 0));
+      const o = p.order;
+      if (!o) { need(o === null); continue; }
+      if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else { need(o.job === 'work'); number(o.at); }
+    }
+  }
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

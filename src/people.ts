@@ -1,0 +1,332 @@
+// The crew: where each of them is, what they were told to do, and what they need to keep going. No drawing here, see crew.ts.
+// Steps can be a sixtieth of a second in play or fifteen seconds while the game was closed, so nothing here counts on short ones.
+import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, type BuildingKind, type DepositKind, type ItemKind } from './data.ts';
+import { cragsLeft } from './crags.ts';
+import { hasOre, radiusOf, rovers, type Deposit, type Game } from './game.ts';
+import { spotOf, usedAt, type Spot } from './hands.ts';
+import { makesAt } from './jobs.ts';
+import { angleBetween, clamp, distance, near, turn, type Point } from './maths.ts';
+import { isBelow } from './mines.ts';
+import { fromPlan, planOf } from './plans.ts';
+import { buildingById, isPowered } from './power.ts';
+import { crewAsleep } from './sleep.ts';
+import { SHIP, isSite, levelOf, siteNeeds, type Building, type Order, type Person } from './state.ts';
+import { RADIO, currentStep } from './story.ts';
+import { emptyBin, isMachine, seamOf } from './underground.ts';
+import { fieldAt, lava } from './vents.ts';
+
+const { sin, cos, min, max, hypot, atan2, random, PI } = Math;
+
+/** What somebody is doing now, for the pictures and the menus. Never saved. */
+export type Doing = {
+  task: Task; timer: number; heading: number; there: boolean;
+  dig: Deposit | null; stroll: { at: Point; face: Point; left: number } | null;
+  stuck: number; ghost: number; walls: { x: number; z: number; r: number }[]; wallTimer: number;
+};
+/** at: where to stand. face: what to look at. inside: behind the door of this building. seconds: how long until done() is called, or none for things that just go on. */
+type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
+
+export const crewOf = (g: Game): Person[] => g.s.people ?? [];
+export const nameOf = (p: Person): string => PEOPLE[p.who % PEOPLE.length].name;
+export const tradeOf = (p: Person) => PEOPLE[p.who % PEOPLE.length];
+export const loadOf = (p: Person): number => ITEMS.reduce((n, k) => n + (p.load[k] ?? 0), 0);
+export const doingOf = (g: Game, p: Person): Doing | null => g.crew.get(p.who) ?? null;
+export const placeName = (g: Game, id: number): string => {
+  const b = buildingById(g.s, id);
+  if (!b) return 'Ship';
+  const same = g.s.buildings.filter(o => o.kind === b.kind);
+  return BLD[b.kind].name + (isMachine(b.kind) ? `, ${RES[seamOf(b)!.kind].name.toLowerCase()}` : '') + (same.length > 1 ? ` ${same.indexOf(b) + 1}` : '');
+};
+const low = (text: string) => text[0].toLowerCase() + text.slice(1);
+const the = (g: Game, id: number) => 'the ' + low(placeName(g, id));
+
+/* ---------- What they live on ---------- */
+
+/** People the running oxygen plants make air for. */
+export const airFor = (g: Game): number => g.s.buildings.filter(b => b.kind === 'oxygen' && isPowered(g, b)).reduce((n, b) => n + CREW.air[levelOf(b) - 1], 0);
+/** One entry for each bed that has power: the building it is in. */
+export const beds = (g: Game): Building[] => g.s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).flatMap(b => Array<Building>(4 * levelOf(b)).fill(b));
+/** Where the crew find something to eat or drink: their quarters first, then the ship. */
+const larder = (g: Game, k: 'meals' | 'water') => [...g.s.buildings.filter(b => b.kind === 'habitat' && b.built >= 1 && b.tray).map(b => ({ id: b.id, things: b.tray! })), { id: SHIP, things: g.s.stores }].filter(o => o.things[k] >= 1);
+export const kept = (g: Game, k: 'meals' | 'water'): number => larder(g, k).reduce((n, o) => n + o.things[k], 0);
+/** Seconds that what is kept will last everybody. */
+export const lasts = (g: Game, k: 'meals' | 'water'): number => kept(g, k) * CREW[k === 'meals' ? 'food' : 'water'] * (1 - CREW.ask) / (crewOf(g).length || 1);
+/** Why somebody cannot work, in words for the player, or ''. */
+export function trouble(g: Game, p: Person): string {
+  if (crewOf(g).indexOf(p) >= airFor(g)) return 'No air to go out with. Run another oxygen plant';
+  if (p.water <= 0) return 'Too thirsty to work. Bring water to the living quarters';
+  return p.food <= 0 ? 'Too hungry to work. Bring meals to the living quarters' : '';
+}
+
+/* ---------- Orders ---------- */
+
+/** Minerals the crew can dig with the hand tools you have made. */
+export const crewCanDig = (g: Game, k: DepositKind): boolean => DIG[k].tier <= 2 && !DIG[k].skill && (!DIG[k].hand || !!g.s.upgrades[DIG[k].hand!]);
+/** Would another pair of hands help here? */
+export const canHelp = (b: Building): boolean => b.built < 1 || b.improving !== undefined || isMachine(b.kind) || makesAt(b.kind).length > 0;
+/** Can things be fetched from here? */
+export const canFetch = (b: Building): boolean => outputs(b).length > 0;
+/** What can be fetched from a building: what it gathers or makes and has no use for itself, and whatever else lies ready. */
+export const outputs = (b: Building): ItemKind[] => b.built < 1 ? [] : ITEMS.filter(k => (isMachine(b.kind) && seamOf(b)?.kind === k) || (!usedAt(b.kind, k) && (!!b.tray?.[k] || Object.values(RECIPES).some(r => r.at === b.kind && r.gives[k]))));
+/** Can this item be put away here at all, now or later? */
+export function takes(g: Game, id: number, k: ItemKind): boolean {
+  if (id === SHIP) return true;
+  const b = buildingById(g.s, id);
+  return !!b && (isSite(b) ? siteNeeds(b, k) > 0 : b.built >= 1 && !isMachine(b.kind) && usedAt(b.kind, k));
+}
+export function giveOrder(g: Game, p: Person, order: Order | null): void {
+  p.order = order;
+  const m = doingOf(g, p);
+  if (m) { m.dig = m.stroll = null; m.timer = 0; }
+  g.events.push({ type: 'sound', name: 'rotate' }, { type: 'save' });
+}
+/** An order in a few words. */
+export function orderText(g: Game, o: Order | null): string {
+  if (!o) return 'No orders';
+  if (o.job === 'mine') return `Digs ${low(RES[o.item].name)} for ${the(g, o.to)}`;
+  if (o.job === 'carry') return `Carries ${o.item ? low(RES[o.item].name) : 'things'} from ${the(g, o.from)} to ${the(g, o.to)}`;
+  return `Works at ${the(g, o.at)}`;
+}
+
+/** How good somebody is at this, as a multiple. Everyone has one thing they are better at. */
+const GROW: BuildingKind[] = ['hydro', 'habitat', 'collector', 'well', 'oxygen'];
+const skill = (p: Person, what: 'dig' | 'build' | 'grow' | 'craft') => (tradeOf(p).good === what ? CREW.better : 1) * (p.rest <= 0 ? 0.5 : 1);
+const workKind = (b: Building) => b.built < 1 || b.improving !== undefined ? 'build' : b.kind === 'rig' ? 'dig' : GROW.includes(b.kind) ? 'grow' : 'craft';
+
+/* ---------- Places ---------- */
+
+const spot = (g: Game, id: number): Spot | null => spotOf(g, id === SHIP ? { at: 'ship' } : { at: 'building', id });
+/** Where person number i stands at a place, clear of the others. */
+function standAt(g: Game, id: number, i: number): Pick<Task, 'at' | 'face'> {
+  const b = buildingById(g.s, id), aside = (i % 4 - 1.5) * 1.1;
+  if (b) return { at: fromPlan(b, { x: (planOf(b)?.door?.x ?? 0) + aside, z: radiusOf(b) + 1 }), face: b };
+  const a = g.ship.heading + 1.9 + (i % 4) * 0.22;
+  let r = 5;
+  while (r < 30 && g.ship.circles.some(c => hypot(sin(a) * r - c.x, cos(a) * r - c.z) < c.r + 1)) r += 0.5;
+  return { at: { x: sin(a) * r, z: cos(a) * r }, face: { x: 0, z: 0 } };
+}
+const hasDoor = (b: Building | null): Building | undefined => b && b.built >= 1 && (b.kind === 'habitat' || planOf(b)?.room) ? b : undefined;
+/** At a place, and inside of it if it has a door. */
+const go = (g: Game, id: number, i: number) => ({ ...standAt(g, id, i), inside: hasDoor(buildingById(g.s, id)) });
+
+/** Put away what they carry, as far as there is room. */
+function unload(g: Game, p: Person, id: number): void {
+  const to = spot(g, id);
+  for (const k of ITEMS) {
+    const n = min(p.load[k] ?? 0, to?.room(k) ?? 0);
+    if (n <= 0 || !takes(g, id, k)) continue;
+    to!.add(k, n);
+    p.load[k]! -= n;
+    if (!p.load[k]) delete p.load[k];
+    g.brought += n;
+  }
+}
+
+/* ---------- What to do next ---------- */
+
+/** Decided anew every step, from nothing but the state of things, so an order can change at any moment. */
+function decide(g: Game, p: Person, i: number, m: Doing): Task {
+  const bed = beds(g)[i], wait = (key: string, id: number, text: string, bad = true): Task => ({ key, ...go(g, id, i), inside: undefined, text, bad });
+  if (bed && crewAsleep(g)) return { key: 'sleep', ...go(g, bed.id, i), text: 'Asleep', still: d => { p.rest = min(1, p.rest + d / CREW.sleep); } };
+  const food = larder(g, 'meals')[0], water = larder(g, 'water')[0], from = p.water < CREW.ask && water ? water : p.food < CREW.ask && food ? food : null;
+  if (from) return {
+    key: 'eat', ...go(g, from.id, i), text: from === food ? 'Eating' : 'Drinking', seconds: CREW.eat,
+    done: () => { // whatever they came for, they have some of both
+      const have = from.things;
+      if (have.water >= 1 && p.water < 0.8) { have.water--; p.water = 1; }
+      if (have.meals >= 1 && p.food < 0.5) { have.meals--; p.food = 1; }
+    },
+  };
+  const no = trouble(g, p);
+  if (no) return bed ? { key: 'home', ...go(g, bed.id, i), text: no, bad: true } : wait('home', SHIP, no);
+  const o = p.order;
+  if (!o) return stroll(g, m);
+  if (o.job === 'work') return work(g, p, i, buildingById(g.s, o.at)!);
+  const load = loadOf(p), name = the(g, o.to), keep = (k: ItemKind) => takes(g, o.to, k) && (!o.item || k === o.item), put = (id: number): Task => ({ key: 'put' + id, ...go(g, id, i), text: `Bringing ${ITEMS.filter(k => p.load[k]).map(k => low(RES[k].name)).join(', ')} to ${the(g, id)}`, seconds: CREW.handle, done: () => unload(g, p, id) });
+  if (ITEMS.some(k => p.load[k] && !keep(k))) return put(SHIP); // left over from something else
+  const to = spot(g, o.to)!, full = ITEMS.some(k => p.load[k]) && ITEMS.every(k => !p.load[k] || to.room(k) < 1);
+  if (full) return wait('full', o.to, `${name[0].toUpperCase() + name.slice(1)} has no room for more`);
+  if (o.job === 'mine') {
+    if (load >= CREW.pack || (load && to.room(o.item) <= load)) return put(o.to);
+    if (to.room(o.item) < 1) return wait('full', o.to, `${name[0].toUpperCase() + name.slice(1)} has no room for more`);
+    const home = standAt(g, o.to, i).at;
+    if (!m.dig || !hasOre(m.dig) || m.dig.kind !== o.item) m.dig = depositNear(g, o.item, home);
+    const d = m.dig;
+    if (!d) return load ? put(o.to) : wait('none', o.to, `No ${low(RES[o.item].name)} on the map within ${CREW.reach} m`);
+    const at = near(d, home), a = atan2(at.x - d.x, at.z - d.z) + (i - 1.5) * 0.7;
+    return { key: 'dig' + d.id, at: { x: d.x + sin(a) * 2.1, z: d.z + cos(a) * 2.1 }, face: d, tool: true, text: `Digging ${low(RES[o.item].name)}, ${load} of ${CREW.pack}`, seconds: CREW.dig[g.s.upgrades.drill ? 1 : 0] / skill(p, 'dig'), done: () => { if (!hasOre(d)) return; d.amount--; p.load[o.item] = (p.load[o.item] ?? 0) + 1; } };
+  }
+  if (load) return put(o.to);
+  const picks = toFetch(g, o), many = picks.reduce((n, [, c]) => n + c, 0), source = the(g, o.from);
+  if (!many) return wait('wait', o.from, `Nothing to fetch from ${source} yet`, false);
+  if (many < CREW.least && o.from !== SHIP && !isSite(buildingById(g.s, o.to) ?? { built: 1 } as Building)) return wait('wait', o.from, `Waiting for more at ${source}`, false);
+  return {
+    key: 'get' + o.from, ...go(g, o.from, i), text: `Fetching ${picks.map(([k]) => low(RES[k].name)).join(', ')} from ${source}`, seconds: CREW.handle,
+    done: () => {
+      const b = buildingById(g.s, o.from);
+      for (const [k, n] of toFetch(g, o)) {
+        const got = b && isMachine(b.kind) ? emptyBin(b, n)?.count ?? 0 : n;
+        if (!(b && isMachine(b.kind))) (b ? b.tray! : g.s.stores)[k] -= n;
+        if (got) p.load[k] = (p.load[k] ?? 0) + got;
+      }
+    },
+  };
+}
+
+/** What one trip would bring: [item, how many]. From a building only what it has no use for itself, unless you asked for just that. */
+function toFetch(g: Game, o: Order & { job: 'carry' }): [ItemKind, number][] {
+  const b = buildingById(g.s, o.from), dest = buildingById(g.s, o.to), to = spot(g, o.to), picks: [ItemKind, number][] = [];
+  if (!to) return picks;
+  const there = to.things(), have = (k: ItemKind) => !b ? g.s.stores[k] : isMachine(b.kind) ? spot(g, b.id)?.things()[k] ?? 0 : k === o.item || !usedAt(b.kind, k) ? b.tray?.[k] ?? 0 : 0;
+  let left: number = CREW.pack;
+  // The scarcest there goes first, and one kind never fills up the whole place.
+  for (const k of ITEMS.filter(k => (!o.item || k === o.item) && takes(g, o.to, k)).sort((a, b) => there[a] - there[b])) {
+    const n = Math.floor(min(left, have(k), to.room(k), dest && !isSite(dest) ? max(0, CREW.fill - there[k]) : Infinity));
+    if (n > 0) { picks.push([k, n]); left -= n; }
+  }
+  return picks;
+}
+
+const depositNear = (g: Game, kind: DepositKind, home: Point): Deposit | null => {
+  let best: Deposit | null = null, far: number = CREW.reach;
+  for (const d of g.deposits) if (d.kind === kind && d.mine === undefined && hasOre(d) && g.found.has(d.id) && !isBelow(d)) { const m = distance(d, home); if (m < far) { far = m; best = d; } }
+  return best;
+};
+/** Metres to the nearest one they could dig for this place, or null. */
+export const digFrom = (g: Game, kind: DepositKind, id: number): number | null => { const at = standAt(g, id, 0).at, d = depositNear(g, kind, at); return d && distance(d, at); };
+
+function work(g: Game, p: Person, i: number, b: Building): Task {
+  const place = { key: 'work' + b.id, ...go(g, b.id, i) }, name = the(g, b.id);
+  if (isSite(b)) return { ...place, text: `Waiting for materials at ${name}`, bad: true };
+  const more = CREW.help * skill(p, workKind(b));
+  return { ...place, tool: !place.inside, text: b.built < 1 ? `Building ${name}` : b.improving !== undefined ? `Improving ${name}` : `Working at ${name}`, still: () => { g.help.set(b.id, (g.help.get(b.id) ?? 0) + more); } };
+}
+
+/** Nothing to do: look in on one building after another. */
+function stroll(g: Game, m: Doing): Task {
+  if (!m.stroll || m.stroll.left <= 0) {
+    const all = g.s.buildings.filter(b => b.built >= 1 && b.kind !== 'pad' && b.kind !== 'spaceport' && !isMachine(b.kind) && distance(b, { x: 0, z: 0 }) < 120), b = all[Math.floor(random() * all.length)], a = random() * 2 * PI, r = b ? radiusOf(b) + 1 : 0;
+    m.stroll = b ? { at: { x: b.x + sin(a) * r, z: b.z + cos(a) * r }, face: b, left: 4 + random() * 10 } : { ...standAt(g, SHIP, Math.floor(random() * 4)), left: 8 };
+  }
+  const s = m.stroll;
+  return { key: 'stroll', at: s.at, face: s.face, text: 'Waiting for orders', still: d => { s.left -= d; } };
+}
+
+/* ---------- Going on ---------- */
+
+/** Give names to whoever has landed and has none yet. */
+export function meetCrew(g: Game): void {
+  const s = g.s, all = s.people ??= [];
+  if (all.length >= s.crew) return;
+  while (all.length < s.crew) {
+    const who = all.reduce((n, p) => max(n, p.who + 1), 0), pad = s.buildings.find(b => b.kind === 'spaceport' && b.built >= 1), { at } = standAt(g, pad?.id ?? SHIP, who);
+    all.push({ who, x: at.x, z: at.z, food: 0.85 - who * 0.06, water: 0.8 - who * 0.05, rest: 1, load: {}, order: null });
+  }
+  if (['signal', 'home'].includes(currentStep(s).id)) g.events.push({ type: 'radio', text: RADIO.orders });
+}
+
+/** Orders that have come to an end, or make no sense any more. */
+function tidy(g: Game, p: Person): void {
+  const o = p.order;
+  if (!o) return;
+  const gone = (id: number) => id !== SHIP && !buildingById(g.s, id), end = (text: string) => { p.order = null; g.events.push({ type: 'toast', text: `${nameOf(p)}: ${text}`, time: 5 }, { type: 'save' }); };
+  if (o.job === 'work') { const b = buildingById(g.s, o.at); if (!b) p.order = null; else if (!canHelp(b)) end(`the ${low(BLD[b.kind].name)} is finished. What next?`); return; }
+  if (gone(o.to) || (o.job === 'carry' && gone(o.from))) { p.order = null; return; }
+  const b = buildingById(g.s, o.to);
+  if (!b) return;
+  if (b.built < 1 ? !isSite(b) || (o.item && !siteNeeds(b, o.item)) : o.item && !usedAt(b.kind, o.item)) end(`everything is at the ${low(BLD[b.kind].name)}. What next?`);
+}
+
+const fresh = (p: Person): Doing => ({ task: { key: '', at: p, face: p, text: '' }, timer: 0, heading: 0, there: false, dig: null, stroll: null, stuck: 0, ghost: 0, walls: [], wallTimer: 0 });
+
+/** Everybody goes on for one step. */
+export function runPeople(g: Game, d: number): void {
+  g.help.clear();
+  const all = crewOf(g);
+  all.forEach((p, i) => {
+    let m = g.crew.get(p.who);
+    if (!m) g.crew.set(p.who, m = fresh(p));
+    p.food = max(0, p.food - d / CREW.food);
+    p.water = max(0, p.water - d / CREW.water);
+    p.rest = max(0, p.rest - d / CREW.awake);
+    tidy(g, p);
+    let left = d;
+    for (let i2 = 0; left > 1e-9 && i2 < 30; i2++) {
+      const t = decide(g, p, i, m);
+      if (t.key !== m.task.key) m.timer = 0;
+      m.task = t;
+      if (!(m.there = distance(p, t.at) < 0.7)) { left = walk(g, p, m, t, left); if (!(m.there = distance(p, t.at) < 0.7)) return; continue; }
+      const to = near(p, t.face);
+      m.heading = turn(m.heading, atan2(to.x - p.x, to.z - p.z), min(1, left * 4));
+      if (t.seconds === undefined) { t.still?.(left); return; }
+      m.timer += left;
+      if (m.timer < t.seconds) return;
+      left = m.timer - t.seconds;
+      m.timer = 0;
+      t.done!();
+    }
+  });
+  speakUp(g, all);
+  g.s.hungry = all.some(p => p.food <= 0);
+}
+
+/** Control says it once when the crew stop for want of something. */
+function speakUp(g: Game, all: Person[]): void {
+  const now = { water: all.some(p => p.water <= 0), food: all.some(p => p.food <= 0), air: all.length > airFor(g) };
+  for (const k of ['water', 'food', 'air'] as const) {
+    if (now[k] && !g.told.has(k)) { g.told.add(k); g.events.push({ type: 'radio', text: RADIO[k] }); } else if (!now[k]) g.told.delete(k);
+  }
+}
+/** What the crew are missing, in one line for the overlay, or ''. */
+export function shortOf(g: Game): string {
+  const all = crewOf(g), n = (list: Person[], what: string) => list.length ? `${list.length} ${what}` : '';
+  return n(all.slice(airFor(g)), 'without air') || n(all.filter(p => p.water <= 0), 'thirsty') || n(all.filter(p => p.food <= 0), 'hungry');
+}
+
+/** Move towards where the work is. Returns the time that is left over. */
+function walk(g: Game, p: Person, m: Doing, t: Task, d: number): number {
+  const v = p.order || t.key !== 'stroll' ? CREW.run : CREW.stroll, to = near(p, t.at), far = distance(p, to);
+  if (d > 0.2) { // too long a step to walk round things: straight there, a little slower to make up for it
+    const step = min(far, v * 0.85 * d);
+    p.x += (to.x - p.x) / far * step; p.z += (to.z - p.z) / far * step;
+    if (step >= far) { p.x = t.at.x; p.z = t.at.z; }
+    return d - step / (v * 0.85);
+  }
+  if ((m.wallTimer -= d) <= 0) { m.wallTimer = 0.4; m.walls = wallsNear(g, p); }
+  let x = (to.x - p.x) / far, z = (to.z - p.z) / far;
+  const walls = m.ghost > 0 ? [] : [...m.walls, { x: g.s.x, z: g.s.z, r: g.s.inRover ? 0.1 : 1.1 }];
+  m.ghost -= d;
+  for (const w of walls) {
+    const dx = p.x - w.x, dz = p.z - w.z, m = hypot(dx, dz) || 0.01, gap = m - w.r;
+    if (gap > 1.6 || x * dx + z * dz > 0) continue;
+    const side = x * -dz + z * dx > 0 ? 1 : -1, k = 1 - max(0, gap) / 1.6;
+    x += (-dz / m * side * 1.6 + dx / m * 0.5) * k;
+    z += (dx / m * side * 1.6 + dz / m * 0.5) * k;
+  }
+  m.heading = turn(m.heading, atan2(x, z), min(1, d * 5));
+  const speed = v * clamp(cos(angleBetween(m.heading, atan2(x, z))), 0.25, 1);
+  p.x += sin(m.heading) * speed * d;
+  p.z += cos(m.heading) * speed * d;
+  for (const w of walls) { const far = hypot(p.x - w.x, p.z - w.z) || 0.01; if (far < w.r) { p.x = w.x + (p.x - w.x) / far * w.r; p.z = w.z + (p.z - w.z) / far * w.r; } }
+  // Caught behind something: after a while they simply get through.
+  m.stuck = distance(p, to) > far - v * d * 0.2 ? m.stuck + d : max(0, m.stuck - d * 0.5);
+  if (m.stuck > 5) { m.stuck = 0; m.ghost = 4; if (t.key === 'stroll') m.stroll = null; }
+  return 0;
+}
+
+/** Round shapes to walk around, close by. */
+function wallsNear(g: Game, p: Point): Doing['walls'] {
+  const s = g.s, all = [
+    ...rovers(s).map(r => ({ x: r.x, z: r.z, r: 3.2 })), ...g.ship.circles.map(c => ({ x: c.x, z: c.z, r: c.r + 0.4 })),
+    ...s.buildings.filter(b => b.kind !== 'pad' && b.kind !== 'spaceport').map(b => ({ x: b.x, z: b.z, r: radiusOf(b) + 0.4 })),
+    ...g.deposits.filter(d => distance(d, p) < 12 && hasOre(d)).map(d => ({ x: d.x, z: d.z, r: 1.7 })),
+    ...cragsLeft(s.buildings, s.roads).filter(c => distance(c, p) < c.reach + 12).flatMap(c => c.walls.map(w => ({ x: w.x, z: w.z, r: w.r + 0.5 }))),
+    ...fieldAt(p) ? lava.map(l => ({ x: l.x, z: l.z, r: l.r + 0.7 })) : [],
+  ];
+  return all.filter(w => distance(w, p) < w.r + 9).map(w => ({ ...near(p, w), r: w.r }));
+}
+
+/** Whoever stands close enough to talk to, and is not behind a door. */
+export function personNear(g: Game, at: Point, reach: number): Person | null {
+  return crewOf(g).filter(p => { const m = doingOf(g, p); return m && !(m.there && m.task.inside) && distance(p, at) < reach; }).sort((a, b) => distance(a, at) - distance(b, at))[0] ?? null;
+}

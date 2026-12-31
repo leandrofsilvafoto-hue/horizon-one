@@ -183,21 +183,6 @@ test('a cable is carried, costs its length and gives it back', () => {
   assert.equal(g.s.pack.cable, 9);
 });
 
-test('the crew eat what is in their quarters, and stop hauling when there is nothing to eat', () => {
-  const g = base(['habitat', 'reactor'], true, { crew: 4, mealTimer: 200 }), home = trayOf(g.s.buildings[0]);
-  home.meals = 5;
-  run(g, 201);
-  assert.equal(home.meals, 1);
-  assert.equal(g.s.hungry, false);
-  assert.ok(g.s.stores.iron > 0);
-  g.s.mealTimer = 10;
-  run(g, 11);
-  assert.equal(g.s.hungry, true);
-  const then = total(g.s.stores);
-  run(g, TUNE.crewGatherEvery * 2);
-  assert.equal(total(g.s.stores), then);
-});
-
 test('nothing asks for goods that nobody makes', () => {
   for (const b of BUILDINGS) assert.ok(BLD[b].time > 0);
   for (const r of Object.values(RECIPES)) assert.ok(r.time > 0 && BLD[r.at]);

@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
@@ -10,14 +10,15 @@ import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearM
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
+import { crewOf, meetCrew, personNear, runPeople, shortOf } from './people.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
-import { emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
+import { isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
   LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
@@ -67,12 +68,12 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b));
-/** Let the base work on for the time the game was closed: building, making, digging and power, but no air used and nobody hungry. Returns what got done, in words for the player, or ''. */
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || crewOf(g).some(p => p.order);
+/** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called;
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called, brought = g.brought;
   g.events = [];
   // Long enough steps to be quick, short enough to follow the sun.
   for (let left = time, step = clamp(time / 20000, 5, 15); left > 0; left -= step) {
@@ -84,8 +85,8 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
-  return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}`;
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
+  return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}${short ? ` Your crew need you: ${short}.` : ''}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
 
@@ -270,6 +271,9 @@ function lookAround(g: Game): void {
   }
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (!g.use && !g.target && atShip(g, 3.2)) g.use = { kind: 'ship' };
+  // Somebody to give orders to.
+  const who = g.use || g.target ? null : personNear(g, p, 2.6);
+  if (who) g.use = { kind: 'crew', who: who.who };
   // The rover you are closest to is the one you can drive.
   const near = rovers(s).filter(r => distance(r, p) < 6).sort((a, b) => distance(a, p) - distance(b, p))[0];
   g.canBoard = !!near;
@@ -311,9 +315,11 @@ function regrow(g: Game, d: number): void {
 
 const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b);
 
-/** One step of everything that goes on without the player. away: the game is closed, so the crew rest. */
+/** One step of everything that goes on without the player. away: the game is closed. The crew go on too, on what is kept for them. */
 function runBase(g: Game, d: number, away = false): void {
   const s = g.s, was = gridOf(g, SHIP).level;
+  if (s.crew && !away) meetCrew(g);
+  runPeople(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {
       if (ITEMS.some(k => siteNeeds(b, k))) continue;
@@ -322,7 +328,7 @@ function runBase(g: Game, d: number, away = false): void {
       sound(g, 'place');
       save(g);
     }
-    b.built = min(1, b.built + d / BLD[b.kind].time);
+    b.built = min(1, b.built + d * pace(g, b) / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
     toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || isMachine(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
@@ -334,7 +340,6 @@ function runBase(g: Game, d: number, away = false): void {
   runJobs(g, d, (b, id) => finishJob(g, b, id));
   runRigs(g, d);
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
-  if (s.crew && !away) runCrew(g, d);
   regrow(g, d);
 }
 
@@ -359,28 +364,6 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   save(g);
 }
 
-/** Where the crew look for food: their quarters first, then the ship. */
-const galleys = (g: Game): Stock[] => [...g.s.buildings.filter(b => b.kind === 'habitat' && b.tray).map(b => b.tray!), g.s.stores];
-export const mealsKept = (g: Game): number => galleys(g).reduce((n, m) => n + m.meals, 0);
-/** The crew eat together, twice a day, and only work when they are fed. */
-function runCrew(g: Game, d: number): void {
-  const s = g.s;
-  if ((s.mealTimer -= d) <= 0) {
-    s.mealTimer += TUNE.mealEvery;
-    const hungry = mealsKept(g) < s.crew;
-    if (!hungry) { let left = s.crew; for (const m of galleys(g)) { const n = min(left, m.meals); m.meals -= n; left -= n; } }
-    if (hungry && !s.hungry) radio(g, RADIO.hungry);
-    s.hungry = hungry;
-  }
-  const homes = s.buildings.filter(b => b.kind === 'habitat' && isPowered(g, b)).reduce((n, b) => n + levelOf(b), 0);
-  if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
-  g.crewTimer = 0;
-  // The crew haul to the ship from the fullest rig. Without one they scratch about by hand.
-  const rig = s.buildings.filter(b => isMachine(b.kind) && (b.ore ?? 0) >= 5).sort((a, b) => b.ore! - a.ore!)[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
-  if (got) s.stores[got.kind] += got.count;
-  else s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
-}
-
 /* ---------- Things the player does ---------- */
 
 /** The large button, or E. Mining itself is held down and goes through input.mine. */
@@ -390,7 +373,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   const u = g.use;
-  if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
+  if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if (g.target && !canMine(g)) toast(g, bagFull(g) ? fullText : digProblem(g, g.target.kind) + '.');
 }
 

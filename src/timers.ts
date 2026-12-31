@@ -1,6 +1,6 @@
 // Small signs that float above the buildings: what each is busy with and how long it still takes, what a site waits for, and what is ready to collect.
 import { BLD, ITEMS, RES, type ItemKind } from './data.ts';
-import { me, total, type Game } from './game.ts';
+import { buildLeft, me, pace, total, type Game } from './game.ts';
 import { isUpgrade, workOf } from './jobs.ts';
 import { distance } from './maths.ts';
 import { el, show } from './page.ts';
@@ -17,8 +17,8 @@ type Sign = { text: string; share?: number; item?: ItemKind; bad?: boolean; far:
 
 function signOf(g: Game, b: Building): Sign | null {
   if (isSite(b)) return { text: 'Needs materials', share: total(b.fed!) / total(stock(BLD[b.kind].cost)), far: FAR };
-  if (b.built < 1) return { text: clock(Math.ceil((1 - b.built) * BLD[b.kind].time)), share: b.built, far: FAR };
-  if (b.improving !== undefined) return { text: `Level ${levelOf(b) + 1}, ${clock(Math.ceil(b.improving))}`, share: 1 - b.improving / LEVELS[b.kind]![levelOf(b) - 1].time, far: FAR };
+  if (b.built < 1) return { text: clock(Math.ceil(buildLeft(g, b))), share: b.built, far: FAR };
+  if (b.improving !== undefined) return { text: `Level ${levelOf(b) + 1}, ${clock(Math.ceil(b.improving / pace(g, b)))}`, share: 1 - b.improving / LEVELS[b.kind]![levelOf(b) - 1].time, far: FAR };
   const w = workOf(g, b);
   if (w.job && w.making) {
     const item = Object.keys(w.making.gives)[0] as ItemKind | undefined, more = b.jobs.length - 1;

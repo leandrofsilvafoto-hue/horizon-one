@@ -2,7 +2,7 @@
 // ground scanner, and collectors on the vents of thermal fields and frozen springs, for organics and water. No drawing here.
 // Saves store their ids, so never change the order or the random sequence below. Add new ones at the end.
 import { DIG, GAIN, RES, ZERO, type BuildingKind, type DepositKind } from './data.ts';
-import type { Game } from './game.ts';
+import { pace, type Game } from './game.ts';
 import { distance, type Point } from './maths.ts';
 import { mines } from './mines.ts';
 import { depositSpots, roughness } from './planet.ts';
@@ -72,7 +72,7 @@ export const collectorWorking = rigWorking;
 export function runRigs(g: Game, d: number): void {
   for (const b of g.s.buildings) {
     if (!rigWorking(g, b)) continue;
-    let timer = (g.rigTimers.get(b.id) ?? 0) + d;
+    let timer = (g.rigTimers.get(b.id) ?? 0) + d * pace(g, b);
     const time = rigTime(b);
     for (; timer >= time && rigBusy(g, b); timer -= time) {
       b.ore = (b.ore ?? 0) + 1;

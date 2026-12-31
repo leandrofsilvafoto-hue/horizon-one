@@ -1,6 +1,6 @@
 // The panel in the command center: put resources in, and it improves itself and the buildings around it, one at a time.
 import { BLD, ITEMS, RES, type ItemKind } from './data.ts';
-import type { Game } from './game.ts';
+import { pace, type Game } from './game.ts';
 import { atHand } from './hands.ts';
 import { sourceOf } from './storage.ts';
 import { clock, span } from './hud.ts';
@@ -22,7 +22,7 @@ const marks = (b: Building) => `<span class="marks" role="img" aria-label="Level
 function note(g: Game, b: Building): string {
   const u = upgradeOf(g, b);
   if (!u) return 'Highest level';
-  if (u.left !== null) return `Improving, ${clock(Math.ceil(u.left))} left`;
+  if (u.left !== null) return `Improving, ${clock(Math.ceil(u.left / pace(g, b)))} left`;
   if (u.problem) return u.problem;
   return missing(u).every(k => atHand(g, k) >= u.cost[k]! - (u.fed[k] ?? 0)) ? 'Ready to improve' : 'Needs materials';
 }
@@ -50,7 +50,7 @@ function page(g: Game, b: Building, name: string): string {
   const u = upgradeOf(g, b), level = levelOf(b), title = `<h3>${name}</h3>`;
   if (!u) return title + `<p>Level ${level}, the highest there is.</p>` + facts(...gainsOf(b.kind, level - 1 as 1 | 2).map(([what, , now]): [string, string] => [what, now]));
   const gains = `<table class="gains"><thead><tr><td></td><th scope="col">Level ${level}</th><th scope="col">Level ${u.level}</th></tr></thead><tbody>${gainsOf(b.kind, level).map(([what, now, next]) => `<tr><th scope="row">${what}</th>${now ? `<td>${now}</td><td>${next}</td>` : `<td colspan="2">${next}</td>`}</tr>`).join('')}</tbody></table>`;
-  if (u.left !== null) return title + meter(`Becoming level ${u.level}`, clock(Math.ceil(u.left)), 1 - u.left / u.time) + (u.problem ? `<p class="stop">${u.problem}</p>` : '') + gains;
+  if (u.left !== null) return title + meter(`Becoming level ${u.level}`, clock(Math.ceil(u.left / pace(g, b))), 1 - u.left / u.time) + (u.problem ? `<p class="stop">${u.problem}</p>` : '') + gains;
   const need = missing(u), can = need.some(k => atHand(g, k) > 0), shut = u.problem && need.length > 0;
   const rows = ITEMS.filter(k => u.cost[k]).map(k => {
     const fed = u.fed[k] ?? 0, cost = u.cost[k]!, have = atHand(g, k);

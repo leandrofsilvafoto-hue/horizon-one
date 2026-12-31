@@ -1,7 +1,7 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
-import { airHere, countOnline, rovers, sunShare, type Game } from './game.ts';
+import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
 import { openStorage } from './storage.ts';
 import { clock, span } from './hud.ts';
@@ -11,8 +11,10 @@ import { topLevel } from './levels.ts';
 import { distance } from './maths.ts';
 import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
+import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
+import { openCrew } from './crewpage.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
-import { mealsKept, refill, startCable } from './simulation.ts';
+import { refill, startCable } from './simulation.ts';
 import { setStage, showGear } from './stage.ts';
 import { binShare, binSize, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
 import { SHIP, isSite, levelOf, type Building, type MakeId } from './state.ts';
@@ -57,21 +59,21 @@ function flow(g: Game, l: Grid): string {
 const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => string> = {
   solar: (g, mine, l) => { const full = sum(mine, b => makes(b, 1)), sun = sunShare(g.s); return meter('Making now', `${short(full * sun)} of ${full} kW`, sun) + sunCurve(g) + flow(g, l); },
   battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size} kWh`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', `${sum(mine, bankSize)} kWh`]) + outlook(g, l) + flow(g, l),
-  oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`]),
+  oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`], ['Air for the crew', `${airFor(g)} people`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
-  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew living here', String(g.s.crew)], ['Meals for the crew', String(mealsKept(g))], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
+  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew on Veyra', String(g.s.crew)], ['Beds with power', String(beds(g).length)], ['Meals for the crew', String(kept(g, 'meals'))], ['Water for the crew', String(kept(g, 'water'))]),
   workshop: g => fitted(g, 'workshop'),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Rovers', `${all.length} of ${bays(g)}`]) + all.map((r, i) => meter(all.length > 1 ? `Rover ${i + 1} charge` : 'Rover charge', round(r.charge * 100) + '%', r.charge)).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
   spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))} kW, day and night`, 1) + flow(g, l),
-  collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]); }).join('') + `<p class="hint">Walk or drive up and take out what you need. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
+  collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]); }).join('') + `<p class="hint">Walk or drive up and take out what you need. ${g.s.crew ? 'Or send somebody from your crew to fetch it.' : 'Once your crew has landed, they can fetch it for you.'}</p>`,
   well: (g, mine, l) => PAGES.collector(g, mine, l),
   rig: (g, mine) => mine.map((b, i) => {
     const seam = seamOf(b)!, name = mine.length > 1 ? `Rig ${i + 1}, ${RES[seam.kind].name.toLowerCase()}` : `${RES[seam.kind].name} in the bin`;
     return meter(name, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Left in the ground', `${leftIn(g.s, seam)} of ${seam.full}`], ['Digs', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]);
-  }).join('') + `<p class="hint">Walk or drive up and take out the ore. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
+  }).join('') + `<p class="hint">Walk or drive up and take out the ore. ${g.s.crew ? 'Or send somebody from your crew to fetch it.' : 'Once your crew has landed, they can fetch it for you.'}</p>`,
   command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
@@ -92,7 +94,7 @@ function power(g: Game): string {
 /** What one building is busy with, in one line. */
 function workLine(g: Game, b: Building, name: string): string {
   if (isSite(b)) return meter(name, 'Needs materials', 0);
-  if (b.built < 1) return meter(name, `Building, ${clock(ceil((1 - b.built) * BLD[b.kind].time))}`, b.built);
+  if (b.built < 1) return meter(name, `Building, ${clock(ceil(buildLeft(g, b)))}`, b.built);
   const w = workOf(g, b);
   return meter(name, w.problem || (w.making ? `${w.making.name}, ${clock(ceil(w.left))}` : makesAt(b.kind).length ? 'Nothing to do' : 'Online'), w.share);
 }
@@ -153,16 +155,19 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (work.job?.make === m && !work.problem) return `Working, ${clock(ceil(work.left))} left`;
     return at >= 0 ? 'On the list' : whyNot(g, b, m) || 'Ready to make';
   };
+  const atWork = crewOf(g).filter(p => p.order?.job === 'work' && p.order.at === id);
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
   const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
     + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
     + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
+    + (g.s.crew && canHelp(b) ? tool('crew', 'Crew', atWork.length ? `${atWork.map(nameOf).join(' and ')} ${atWork.length > 1 ? 'work' : 'works'} here` : 'Send somebody to help', pace(g, b) > 1 ? `Work goes ${round((pace(g, b) - 1) * 100)}% faster now` : atWork.length ? 'Not at work right now' : 'Work goes faster with crew at it') : '')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
   openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
+    if (what === 'crew') return openCrew(g, atWork[0]?.who, { job: 'work', at: id });
     if (what === 'open') return openStorage(g, { at: 'building', id });
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
@@ -200,7 +205,7 @@ function jobs(g: Game, b: Building): string {
   if (!b.jobs.length) return '';
   return `<h4>Work list, ${b.jobs.length} of ${TUNE.queue}</h4>` + b.jobs.map((j, i) => {
     const m = making(j.make, levelOf(b)), on = j === job;
-    return `<div class="job">${meter(m.name, on ? problem ? 'Stopped' : clock(ceil(j.left)) : j.paid ? 'Next' : 'Waiting', on ? 1 - j.left / m.time : 0)}`
+    return `<div class="job">${meter(m.name, on ? problem ? 'Stopped' : clock(ceil(j.left / pace(g, b))) : j.paid ? 'Next' : 'Waiting', on ? 1 - j.left / m.time : 0)}`
       + (m.once ? '' : `<button data-id="loop:${i}" aria-pressed="${j.again}" aria-label="Keep making it"><i data-is="Repeat"></i></button>`) + `<button data-id="drop:${i}" aria-label="Take off the list"><i data-is="Cancel"></i></button></div>`;
   }).join('');
 }

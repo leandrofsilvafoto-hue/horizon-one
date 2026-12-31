@@ -1,7 +1,7 @@
 // Three levels for each building. You feed resources in at the command center, and it improves itself and the buildings around it, one at a time.
 import { isMachine } from './underground.ts';
-import { BLD, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId } from './data.ts';
-import type { Game } from './game.ts';
+import { BLD, CREW, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId } from './data.ts';
+import { pace, type Game } from './game.ts';
 import { distance } from './maths.ts';
 import { isPowered, whyOff } from './power.ts';
 import { atHand, useUp } from './hands.ts';
@@ -61,7 +61,7 @@ export function runUpgrades(g: Game, d: number, done: (b: Building) => void): vo
   if (!c || !isPowered(g, c)) return;
   let now = g.s.buildings.find(b => b.improving !== undefined);
   if (!now && (now = g.s.buildings.find(b => isFed(b) && !blocked(g, b)))) { now.improving = LEVELS[now.kind]![levelOf(now) - 1].time; delete now.fed; }
-  if (!now || (now.improving! -= d) > 0) return;
+  if (!now || (now.improving! -= d * pace(g, now)) > 0) return;
   delete now.improving;
   now.level = levelOf(now) + 1 as 2 | 3;
   done(now);
@@ -77,8 +77,8 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'solar': return [pair('Power in full sun', i => `${BLD.solar.power * GAIN.solar[i]} kW`)];
     case 'reactor': return [pair('Power, day and night', i => `${BLD.reactor.power * GAIN.reactor[i]} kW`)];
     case 'battery': return [pair('Power stored', i => `${TUNE.batteryPower * GAIN.battery[i]} kWh`)];
-    case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), ...batches];
-    case 'habitat': return [pair('Beds', i => 4 * (i + 1)), pair('Minerals per round from the crew', i => i + 1), ...batches];
+    case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), pair('Air for the crew', i => `${CREW.air[i]} people`), ...batches];
+    case 'habitat': return [pair('Beds', i => 4 * (i + 1)), ...batches];
     case 'workshop': return [speed];
     case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];
