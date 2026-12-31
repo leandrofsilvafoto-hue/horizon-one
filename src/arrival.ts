@@ -341,7 +341,7 @@ const CAPTIONS: [from: number, to: number, title: string, line: string][] = [
   [FILM.belt + 0.5, FILM.crossing - 0.7, 'The outer worlds', 'Then on every world within reach of Earth. After that, there was only further.'],
   [FILM.crossing + 0.7, FILM.patience - 0.8, 'Horizon One', 'HELIX went first. One mission, to a new galaxy.'],
   [FILM.patience + 0.7, FILM.hangar - 0.7, 'Long Patience', 'It carried the crew across, asleep.'],
-  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Commander Salazar', 'You pioneered this mission. You go down first, and you go alone.'],
+  [FILM.hangar + 0.6, FILM.depart - 0.8, 'Commander Salazar', 'You pioneered this mission. You go down first.'],
   [L + 0.6, A - 0.9, 'The first of many', 'Lay the foundations here, and other colonies will follow.'],
   [A + 0.6, FILM.entry - 0.9, 'Veyra', 'Metal in the rock, and ice under it. A place to begin.'],
   [FILM.entry + 0.9, FILM.sky - 2.1, 'Atmosphere entry', 'Hull 1,640 °C'],
