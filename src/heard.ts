@@ -116,7 +116,7 @@ export function minedSound(kind: DepositKind, inRover: boolean): void {
 /* ---------- Moving ---------- */
 
 let stepped = 0, speedWas = 0, pull = 0;
-function moving(g: Game, d: number, here: Building | null): void {
+function moving(g: Game, d: number, here: unknown): void {
   if (g.s.inRover) {
     const v = clamp(g.speed / 19, 0, 1.2);
     pull += (clamp((g.speed - speedWas) / max(d, 0.001) / 9, 0, 1) - pull) * min(1, d * 5); // pulling away is louder than rolling
@@ -169,10 +169,10 @@ function engines(at: Point, t: number, reach: number): void {
 
 /* ---------- Every frame ---------- */
 
-export type Listening = { here: Building | null; yaw: number; playing: boolean; running: boolean };
+export type Listening = { here: Building | null; aboard: boolean; yaw: number; playing: boolean; running: boolean };
 /** running: the base is working, also behind a menu. playing: no menu is open. */
 export function hear(g: Game, d: number, at: Listening): void {
-  ears = me(g); yaw = at.yaw; walled = !!at.here; time += d;
+  ears = me(g); yaw = at.yaw; walled = !!at.here || at.aboard; time += d;
   const cut = g.cutscene;
   if (cut?.kind === 'crew') {
     playMood(null);
@@ -181,7 +181,8 @@ export function hear(g: Game, d: number, at: Listening): void {
   } else {
     if (cut?.kind !== 'landing') { stopScore(4); playMood(isBelow(ears) ? 'below' : sunHeight(g.s) > -0.05 ? 'day' : 'night'); }
     if (!cut && (at.playing || at.running)) {
-      if (at.playing) { moving(g, d, at.here); drilling(g); }
+      if (at.playing) { moving(g, d, at.here ?? (at.aboard || null)); drilling(g); }
+      if (at.aboard) { hum('hum', 0.12, { rate: 0.85 }); hum('jet', 0.035, { rate: 0.5, cut: 700 }); } // fans and pumps
       work(g, at.here);
       planet(g);
       const ship = portShip(g), site = landingSite(g);

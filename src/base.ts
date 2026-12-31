@@ -1,5 +1,6 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
+import { crewAsleep } from './sleep.ts';
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type UpgradeId } from './data.ts';
 import { airHere, countOnline, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
@@ -59,7 +60,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   battery: (g, mine, l) => meter('Stored on this line', `${round(l.stored)}/${l.size} kWh`, l.stored / (l.size || 1)) + facts(timeLeft(l), [mine.length > 1 ? 'These hold' : 'This one holds', `${sum(mine, bankSize)} kWh`]) + outlook(g, l) + flow(g, l),
   oxygen: (g, mine) => facts(['Fills your suit in', `${Math.min(...mine.map(b => GAIN.air[levelOf(b) - 1]))} s`], ['Your suit', `${round(g.s.oxygen * 100)}%`]),
   foundry: g => stored(g, 'ironBar', 'glass', 'cable', 'titanBar'),
-  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew living here', String(g.s.crew)], ['Meals for the crew', String(mealsKept(g))], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
+  habitat: (g, mine) => facts(['Beds', String(sum(mine, b => 4 * levelOf(b)))], ['Crew living here', String(g.s.crew)], ['Meals for the crew', String(mealsKept(g))], ...(g.s.crew ? [['Next meal in', clock(g.s.mealTimer)], ['Crew', crewAsleep(g) ? 'Asleep until 06:00' : g.s.hungry ? 'Too hungry to work' : 'Out gathering minerals']] as [string, string][] : [])),
   workshop: g => fitted(g, 'workshop'),
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Rovers', `${all.length} of ${bays(g)}`]) + all.map((r, i) => meter(all.length > 1 ? `Rover ${i + 1} charge` : 'Rover charge', round(r.charge * 100) + '%', r.charge)).join('') + fitted(g, 'depot'); },

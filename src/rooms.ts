@@ -15,7 +15,7 @@ type Inside = { floor: Part[]; decals?: Decal[]; /** Things that hang on a wall 
 /* ---------- Furniture ---------- */
 
 /** Tall lockers in a row along x, doors facing +z. */
-function lockers(n: number, x: number, z: number, first = 1): { parts: Part[]; decals: Decal[] } {
+export function lockers(n: number, x: number, z: number, first = 1): { parts: Part[]; decals: Decal[] } {
   const parts: Part[] = [], decals: Decal[] = [], w = 0.68;
   for (let i = 0; i < n; i++) {
     const at = x + (i - (n - 1) / 2) * w;
@@ -27,10 +27,10 @@ function lockers(n: number, x: number, z: number, first = 1): { parts: Part[]; d
   return { parts, decals };
 }
 /** A heavy case with a lid and orange catches, front facing +z. */
-const chest = (x: number, z: number, ry = 0, wide = 1.4): Part[] => spin([
+export const chest = (x: number, z: number, ry = 0, wide = 1.4): Part[] => spin([
   housing(wide, 0.56, 0.72, 0.06, C.frame, 0, 0.36, 0), housing(wide + 0.05, 0.2, 0.77, 0.05, C.hull, 0, 0.73, 0), ...[-1, 1].flatMap(s => [box(0.12, 0.24, 0.05, LOOK.accent, s * wide * 0.3, 0.62, 0.39), box(0.1, 0.6, 0.8, C.band, s * (wide / 2 - 0.12), 0.38, 0), box(0.04, 0.08, 0.4, C.metal, s * (wide / 2 + 0.04), 0.5, 0)]), lit(box(0.24, 0.05, 0.02, C.airGlow, 0, 0.72, 0.392), 2.2), box(wide, 0.08, 0.6, C.dark, 0, 0.04, 0)], x, z, ry);
 /** Turn some parts around their own middle and set them down. */
-function spin(parts: Part[], x: number, z: number, ry: number): Part[] {
+export function spin(parts: Part[], x: number, z: number, ry: number): Part[] {
   const m = new T.Matrix4().makeRotationY(ry).setPosition(x, 0, z);
   return parts.map(p => { const own = new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at); p.shape.applyMatrix4(own.premultiply(m)); return { ...p, at: [0, 0, 0], turn: [0, 0, 0], round: undefined }; });
 }

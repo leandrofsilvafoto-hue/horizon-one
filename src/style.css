@@ -33,6 +33,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Undo"] { --icon: url("./icons/arrow-back-up.svg"); }
 [data-is="Listen"] { --icon: url("./icons/headphones.svg"); }
 [data-is="Place"] { --icon: url("./icons/check.svg"); }
+[data-is="Sleep"], [data-is="Wake up"] { --icon: url("./icons/moon.svg"); }
 [data-is="Exit"] { --icon: url("./icons/door-exit.svg"); }
 [data-is="Drive"] { --icon: url("./icons/steering-wheel.svg"); }
 [data-is="Confirm"] { --icon: url("./icons/check.svg"); }
@@ -91,6 +92,11 @@ button:disabled { color: var(--muted); cursor: default; }
 #caption span { display: block; margin-top: 8px; font-size: 16px; }
 #skip { position: absolute; right: var(--right); bottom: calc(8.5vh + 20px); min-width: 88px; pointer-events: auto; background: var(--sheer); }
 #fade { position: fixed; inset: 0; background: var(--shade); opacity: 0; pointer-events: none; transition: opacity .6s; }
+#sleep { position: fixed; inset: 0; pointer-events: none; display: grid; align-content: start; justify-items: center; gap: 10px; padding-top: 17vh; text-align: center; background: radial-gradient(ellipse at center, transparent 30%, color-mix(in srgb, var(--shade) 85%, transparent)); animation: doze 2.4s; }
+#sleep small { font: 500 13px/1.3 var(--mono); letter-spacing: .06em; color: var(--muted); }
+#sleep b { font: 400 min(15vw, 92px)/1 var(--display); font-variant-numeric: tabular-nums; }
+#sleep span { font-size: 15px; color: var(--muted); }
+@keyframes doze { from { opacity: 0; } }
 #passage { position: fixed; inset: 0; background: #020305; opacity: 0; pointer-events: none; }
 
 textarea { display: block; width: 100%; height: 110px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--muted); border-radius: 0; background: var(--page); color: var(--text); font: 16px/1.4 var(--body); resize: none; touch-action: auto; -webkit-user-select: text; user-select: text; }

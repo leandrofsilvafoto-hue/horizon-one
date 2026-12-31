@@ -1,10 +1,12 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind, type Stock } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
 import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
+import { blocksRamp, keepAboard, offShip, shipStation, toDoor, toRamp } from './aboard.ts';
+import { clockAt, isRested, lieDown, sleepLength, sleepProblem } from './sleep.ts';
 import { angleBetween, clamp, distance, lerp, near as seenFrom, turn, wrap, type Point } from './maths.ts';
 import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearMouth } from './mines.ts';
 import { groundAt, roughness } from './planet.ts';
@@ -16,7 +18,7 @@ import { emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBu
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
-  LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
+  LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
   me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
@@ -41,7 +43,9 @@ export function begin(g: Game): void {
 export function tick(g: Game): void {
   g.s.played += TICK;
   if (g.cutscene) return stepCutscene(g, TICK);
+  if (g.sleep) return sleepOn(g);
   g.s.time += TICK;
+  moveRamp(g, TICK);
   if (g.s.inRover) drive(g, TICK); else walk(g, TICK);
   if (g.cutscene) return; // blacked out
   goRound(g);
@@ -60,7 +64,7 @@ export function tick(g: Game): void {
 
 /** Only the base: for keeping work going while the player reads a building's menu. Air and movement stand still. */
 export function tickBase(g: Game): void {
-  if (g.cutscene) return;
+  if (g.cutscene || g.sleep) return;
   g.s.played += TICK;
   g.s.time += TICK;
   runBase(g, TICK);
@@ -74,6 +78,7 @@ export function catchUp(g: Game, seconds: number): string {
   if (!(time > 5) || g.cutscene) return '';
   const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called;
   g.events = [];
+  g.sleep = null; // the night went by without a dream
   // Long enough steps to be quick, short enough to follow the sun.
   for (let left = time, step = clamp(time / 20000, 5, 15); left > 0; left -= step) {
     const d = min(step, left);
@@ -159,15 +164,17 @@ function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const v = TUNE.walkSpeed * push * CORPS[s.corp].speed;
-    const slope = groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
+    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1);
+    const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
     s.heading = turn(s.heading, heading, min(1, d * 11));
     g.walked += v * d * 1.5;
   }
-  keepClear(g, s, 0.5);
-  for (const r of rovers(s)) keepOffRover(r, s);
+  if (!keepAboard(g.ship.heading, s, g.ramp >= 1)) {
+    keepClear(g, s, 0.5);
+    for (const r of rovers(s)) keepOffRover(r, s);
+  }
   passage(g);
   const air = g.refilling ? airHere(g) : 0;
   if (air) {
@@ -216,6 +223,64 @@ function park(g: Game, d: number): void {
   r.heading = turn(r.heading, cos(out) > 0 ? b.angle : b.angle + Math.PI, k);
 }
 
+/* ---------- In the ship ---------- */
+
+/** The ramp comes down for somebody on foot, and folds away behind them. */
+function moveRamp(g: Game, d: number): void {
+  const way = g.ship.heading, want = !g.s.inRover && !isBelow(g.s) && (isAboard(g) ? toDoor(way, g.s) < 2.2 : toRamp(way, g.s) < 7) && !rovers(g.s).some(r => blocksRamp(way, r, 2.6)) ? 1 : 0;
+  if (want === g.ramp) return;
+  if (g.ramp === 0 || g.ramp === 1) sound(g, want ? 'rampDown' : 'rampUp');
+  g.ramp = want ? min(1, g.ramp + d / 1.4) : max(0, g.ramp - d / 1.4);
+}
+/** Straight to the door, for when a rover or a building stands where the ramp comes down. */
+export function goAboard(g: Game): void {
+  if (g.cutscene || g.s.inRover || !atShip(g, 3.2)) return;
+  g.refilling = false;
+  Object.assign(g.s, offShip(g.ship.heading, { x: 0.6, z: 1.9 }), { heading: g.ship.heading - Math.PI / 2 });
+  g.events.push({ type: 'passage', turn: 0 });
+  sound(g, 'enter');
+}
+/** And back out: at the foot of the ramp, or beside whatever stands there. */
+export function goOutside(g: Game): void {
+  if (!isAboard(g)) return;
+  Object.assign(g.s, offShip(g.ship.heading, { x: 6.6, z: 2 }), { heading: g.ship.heading + Math.PI / 2 });
+  g.events.push({ type: 'passage', turn: 0 });
+  sound(g, 'exit');
+}
+
+function goToBed(g: Game): void {
+  const no = sleepProblem(g);
+  if (no) { toast(g, no); sound(g, 'refuse'); return; }
+  g.refilling = false;
+  g.input = { x: 0, z: 0, mine: false };
+  g.stride = 0;
+  g.use = null;
+  g.sleep = { ...lieDown(g), dark: gridOf(g, SHIP).level === 2 };
+  sound(g, 'enter');
+}
+/** One step of the night. The clock runs, and lights and air go on drawing power by it. The work of the base only moves on by the time that really passes. */
+function sleepOn(g: Game): void {
+  const z = g.sleep!, was = g.s.time;
+  z.t += TICK;
+  g.s.time = clockAt(z);
+  runPower(g, g.s.time - was, sunShare(g.s), () => false);
+  const dark = gridOf(g, SHIP).level === 2;
+  runBase(g, TICK);
+  if (dark && !z.dark) { wakeUp(g); radio(g, RADIO.dark); return; }
+  if (z.t >= sleepLength(z)) wakeUp(g);
+}
+/** Out of bed. Every hour slept helps, and a storm or an alarm can call this too. */
+export function wakeUp(g: Game): void {
+  const z = g.sleep, s = g.s;
+  if (!z) return;
+  g.sleep = null;
+  const share = clamp((s.time - z.from) / (6 * HOUR), 0, 1);
+  if (share > 0.3) s.rested = max(s.rested ?? 0, s.time + TUNE.sleep.rested * share * HOUR);
+  toast(g, isRested(s) ? 'You slept well. You dig faster today.' : 'You barely closed your eyes.', 5);
+  sound(g, 'online');
+  save(g);
+}
+
 function pushOut(p: Point, from: Point, radius: number): void {
   const m = distance(p, from) || 0.01;
   if (m < radius) {
@@ -247,6 +312,7 @@ function lookAround(g: Game): void {
   const p = me(g), s = g.s;
   g.target = g.use = null;
   g.canBoard = false;
+  if (isAboard(g)) { const at = shipStation(g.ship.heading, s); if (at) g.use = { kind: 'aboard', station: at.id }; return; }
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) {
@@ -386,19 +452,27 @@ function runCrew(g: Game, d: number): void {
 /** The large button, or E. Mining itself is held down and goes through input.mine. */
 export function pressAction(g: Game): void {
   if (g.cutscene) return;
+  if (g.sleep) return wakeUp(g);
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   const u = g.use;
+  if (u?.kind === 'aboard') {
+    g.input.mine = false;
+    if (u.station === 'bunk') return goToBed(g);
+    if (u.station === 'suit') { const no = refill(g); if (no) toast(g, no); return; }
+    g.events.push({ type: 'aboard', station: u.station });
+    return;
+  }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if (g.target && !canMine(g)) toast(g, bagFull(g) ? fullText : digProblem(g, g.target.kind) + '.');
 }
 
 /** Offer air here? Not while there is a rover to get into, unless the suit is running low. */
-export const offersAir = (g: Game): boolean => !g.refilling && g.s.oxygen < 0.98 && airHere(g) > 0 && (!g.canBoard || g.s.oxygen < 0.5);
+export const offersAir = (g: Game): boolean => !g.refilling && !isAboard(g) && g.s.oxygen < 0.98 && airHere(g) > 0 && (!g.canBoard || g.s.oxygen < 0.5);
 /** The second button, or F: drive, get out, fill the suit, or cancel a building. */
 export function pressSecond(g: Game): void {
-  if (g.cutscene) return;
+  if (g.cutscene || g.sleep) return;
   const s = g.s, r = s.rover;
   if (g.placing) { g.placing = null; return; }
   if (g.cabling) { g.cabling = null; return; }
@@ -432,7 +506,7 @@ export function buildProblem(g: Game, kind: BuildingKind): string {
 export const canBuild = (g: Game, kind: BuildingKind) => !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
-  if (g.s.inRover || g.cutscene || isBelow(g.s) || !canBuild(g, kind)) return;
+  if (g.s.inRover || g.cutscene || isBelow(g.s) || isAboard(g) || !canBuild(g, kind)) return;
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
@@ -657,6 +731,7 @@ function stepCutscene(g: Game, d: number): void {
     return;
   }
   if (c.kind === 'landing') {
+    g.ramp = 1;
     radio(g, STEPS[0].radio!);
     toast(g, 'Left thumb moves. Drag on the right to look.', 9);
   } else {

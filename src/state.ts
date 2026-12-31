@@ -53,6 +53,8 @@ export type State = {
   hungry: boolean;
   crew: number;
   foundZero: boolean;
+  aboard?: true; // the commander is inside the ship
+  rested?: number; // the time on Veyra until which a good night's sleep helps
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -195,5 +197,7 @@ function check(s: State): void {
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits), ...Object.values(s.seams ?? {}));
+  if (s.rested !== undefined) number(s.rested);
+  need(s.aboard === undefined || s.aboard === true);
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

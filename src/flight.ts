@@ -28,6 +28,10 @@ export function descent(t: number): Descent {
 
 /** What you bump into around the ship. The circles overlap the gaps between hull and engine pods, so nobody gets caught in a nook. x: to its left, z: to its nose. */
 const CIRCLES = [{ x: 0, z: 7, r: 1.6 }, { x: 0, z: 4.2, r: 2 }, { x: 0, z: 1.8, r: 2.4 }, { x: 2.3, z: -1.2, r: 3.4 }, { x: -2.3, z: -1.2, r: 3.4 }, { x: 2, z: -5.8, r: 2.9 }, { x: -2, z: -5.8, r: 2.9 }, { x: 0, z: -7.6, r: 2 }];
+/** Where the ramp hinges, from the ship's middle, and how long it is. */
+export const RAMP = { x: 2.16, y: 2.8, z: 2, length: 4.5 };
+export const RAMP_DOWN = Math.asin((RAMP.y - 0.06) / RAMP.length);
+export const RAMP_SLOPE = Math.tan(RAMP_DOWN);
 export const SHIP_REACH = 10; // metres from its middle to its nose
 const FACING = -1.063; // the ramp comes down towards where the commander first stands
 export type Circle = { x: number; z: number; r: number };
