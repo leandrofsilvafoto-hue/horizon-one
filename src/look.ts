@@ -63,7 +63,7 @@ export const LOOK = {
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
   // Mist that drifts low over the ground: colour by day, by night, and how thick.
   // near: how much of it is left right around what you look at, so the base stays easy to read. shade: how dark the slow shadows are that pass over the ground. lit: how far lamps glow into it.
-  mist: { day: '#7d8b99', night: '#2c4053', thick: [1.15, 1], near: 0.3, shade: [0.15, 0.42], lit: 3 }, // thick, shade: night, day
+  mist: { day: '#68747f', night: '#2c4053', thick: [1, 0.72], near: 0.2, shade: [0.15, 0.42], lit: 3 }, // thick, shade: night, day
   air: { dust: 0.2, day: 2.7, night: 2.4, crack: '#6b5f58' }, // dust on the wind and steam, brighter than the mist by this much
   crag: '#474c55', // bare rock: boulders, cliffs and pillars
   // Mineral outcrops: [ore, its paler or purer form]
@@ -87,7 +87,7 @@ export const LOOK = {
   flame: ['#ffd58a', '#ff5630'],
 
   // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
-  sky: { day: ['#070f1d', '#6a7c8e'], dusk: ['#080c1a', '#705e5e'], night: ['#02040b', '#1a2f44'] },
+  sky: { day: ['#050b15', '#55636f'], dusk: ['#080c1a', '#705e5e'], night: ['#02040b', '#1a2f44'] },
   fogShade: 0.88, // distant ground is darker than the sky behind it, so ridges stand out
   fog: { near: 62, far: 330 },
   nebula: { cool: '#175488', warm: '#26486e', strengthNight: 1, strengthDay: 0.45 },
@@ -98,21 +98,26 @@ export const LOOK = {
     sunDusk: '#ff8f5e',
     moon: '#7fa9d6',
     sunStrength: [1.3, 6.4], // night, day
-    skyFill: '#86a9d4',
+    skyFill: '#8ba3c0',
     groundFill: '#2b2622',
-    fillStrength: [0.75, 0.62], // night, day
-    reflections: [0.35, 0.6], // night, day
+    fillStrength: [0.62, 0.36], // night, day
+    reflections: [0.35, 0.5], // night, day
     lamp: '#ffe2b8',
     lampStrength: 9,
     torch: '#e9f2ff',
     torchStrength: [170, 0], // night, day
     pool: '#ffb765',
+    poolGlow: 0.17, // the warm haze around lit things at night
+    lampOnGround: 15, // how strongly lamps light the ground they stand on
+    flood: '#ffcf9c', // over doors
+    verge: '#ffab68', // along the roads
+    beam: '#a9a69c',
     shadowMap: 2048,
   },
   // The cover behind the main menu: night, with a star rising behind the giant.
   cover: { sky: ['#01040a', '#1b4f74'], star: '#cfe6ff', key: '#bfdcff', keyStrength: 5.5, fill: 0.9, gas: 1.15 },
-  // The finished picture. glow: how much lights bleed into the dark. contact: how dark it gets where things meet. grain also hides banding in the dark sky.
-  picture: { exposure: 1.25, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
+  // The finished picture. contrast: how much darker the darks and brighter the brights get. glow: how much lights bleed into the dark. contact: how dark it gets where things meet. grain also hides banding in the dark sky.
+  picture: { exposure: 1.25, contrast: 0.32, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
 
   commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },
