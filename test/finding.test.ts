@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { distance } from '../src/maths.ts';
-import { MINERALS, TUNE } from '../src/data.ts';
+import { MINERALS, PACE, TUNE } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
 import { makeGame, nearestDeposit, stateToSave } from '../src/game.ts';
 import { depositSpots } from '../src/planet.ts';
@@ -16,7 +16,7 @@ test('minerals are scarce, but there is enough of each to finish', () => {
   const real = depositSpots.filter(d => !d.bare && d.mine === undefined && distance(d, { x: 0, z: 0 }) < 340), NEED = { iron: 245, silica: 125, ice: 20, copper: 35, lithium: 15, titan: 24, uranium: 34, iridium: 53 };
   assert.ok(real.length < 140, String(real.length));
   assert.ok(depositSpots.filter(d => d.id >= 4000).length > 180, 'and rich fields far away');
-  for (const k of MINERALS) assert.ok(real.filter(d => d.kind === k).reduce((n, d) => n + d.full, 0) > NEED[k] * (k === 'iridium' ? 0.9 : 1.2), k);
+  for (const k of MINERALS) assert.ok(real.filter(d => d.kind === k).reduce((n, d) => n + d.full * PACE.fuller, 0) > NEED[k] * (k === 'iridium' ? 0.9 : 1.2), k);
 });
 
 test('a deposit shows up when you come near or scan, and stays known through a save', () => {
