@@ -14,8 +14,8 @@ import {
 const { sin, cos, PI, hypot, atan2 } = Math;
 const C = LOOK.model, WHITE = C.hull, PALE = LOOK.ship.pale, GREY = LOOK.ship.grey, DARK = C.dark, ORANGE = C.signal, GOLD = LOOK.ship.gold;
 export const RING_AT = 92, RING = 38;
-/** The hangar runs along both sides of the ship. A lander stands on its deck at DECK, `out` metres from the middle. */
-export const HANGAR = { from: 14, to: 66, deck: -8, roof: 6.5, out: 11.5 };
+/** The hangar is open from one side of the ship to the other, with a force field across each opening. Two landers stand on its deck, `out` metres from the middle, at the two bays. They face the starboard opening. */
+export const HANGAR = { from: 14, to: 66, deck: -8, roof: 6.5, out: 5, bays: [27, 53] };
 const both = <X>(make: (s: 1 | -1) => X[]): X[] => [...make(1), ...make(-1)];
 
 /** Letters on the side of the ship, bent around it. */
@@ -139,7 +139,7 @@ function hangar(): [Part[], Decal[]] {
   const under: [number, number][] = [[-HALF, deck], [-HALF - 0.6, deck - 1.8], [-HALF + 5.5, deck - 6.4], [HALF - 5.5, deck - 6.4], [HALF + 0.6, deck - 1.8], [HALF, deck]];
   const ring = [[HALF + 0.6, roof + 2], [HALF - 5.5, roof + 7.2], [5, roof + 9], [-5, roof + 9], [-HALF + 5.5, roof + 7.2], [-HALF - 0.6, roof + 2], [-HALF - 0.6, deck - 1.8], [-HALF + 5.5, deck - 6.4], [HALF - 5.5, deck - 6.4], [HALF + 0.6, deck - 1.8]] as [number, number][];
   const scaled = (k: number) => ring.map(([x, y]): [number, number] => [x * k, y * k]);
-  p.push(beam(top, from, to, DARK), beam(under, from, to, DARK), beam([[-3.2, deck], [3.2, deck], [3.2, roof], [-3.2, roof]], from, to, C.frame));
+  p.push(beam(top, from, to, DARK), beam(under, from, to, DARK), brick(39.2, 0.14, long - 1, GREY, 0, deck + 0.02, mid, 0, PLATE));
   // The two end walls, with a heavy rim, and smaller steps down to the spine.
   for (const [z, s] of [[from, -1], [to, 1]] as const) p.push(beam(scaled(1.02), z - 0.1 * s, z + 2.6 * s, WHITE, PLATE), beam(scaled(0.93), z + 2.6 * s, z + 4 * s, C.frame), beam(scaled(0.7), z + 4 * s, z + 6 * s, GREY, PLATE), beam(scaled(0.48), z + 6 * s, z + 8 * s, DARK),
     ...wallClutter(z + 4 * s, s, 10.5, 14, 46, 1.1), ...wallClutter(z + 6 * s, s, 7.6, 9.6, 30, 1), ...around(10, (a, x, y) => [hose(0.24, a > 3 ? C.metal : GOLD, [x * 14.4, y * 12, z + 3.8 * s], [x * 13.4, y * 11, z + 5.6 * s], [x * 9, y * 8.4, z + 6.6 * s], [x * 7.4, y * 6.6, z + 8.2 * s])], 0.3),
@@ -168,6 +168,8 @@ function hangar(): [Part[], Decal[]] {
   cover([[HALF - 5.5, deck - 6.4], [HALF + 0.6, deck - 1.8]], -1); cover([[-HALF - 0.6, deck - 1.8], [-HALF + 5.5, deck - 6.4]], -1);
   // A smooth white board on each shoulder carries the name.
   for (const s of [1, -1]) p.push(slab(6.4, 1.1, 27, WHITE, s * (HALF - 2.45), roof + 4.6, mid, s * SLOPE, PAINTED), ...[-13.9, 13.9].map(d => slab(6.4, 1.2, 0.5, ORANGE, s * (HALF - 2.45), roof + 4.6, mid + d, s * SLOPE, PAINTED)));
+  // A landing ring and a lane out to the opening for each bay.
+  for (const z of HANGAR.bays) p.push(as(PAINTED, { ...box(0.1, 0.1, 0.1, ORANGE, HANGAR.out, deck + 0.12, z, PI / 2), shape: new T.RingGeometry(5.4, 5.9, 40).rotateX(PI) }), ...[-6.6, 6.6].map(d => brick(36, 0.06, 0.35, C.lamp, 0, deck + 0.12, z + d, 0, PAINTED)));
   p.push(...both(s => {
     const q: Part[] = [], x = s * HALF;
     // The mouth: a bright lip, warning marks along the deck, rolled up doors, guide lights.
@@ -178,20 +180,20 @@ function hangar(): [Part[], Decal[]] {
     for (let i = 0; i < 17; i++) q.push(pane(0.5, 0.12, 0.7, x - s * 0.8, deck + 0.06, from + 2 + i * 3, 0, 5, i % 4 ? C.lamp : C.airGlow));
     // Frames across the mouth split it into bays.
     for (const z of [from + 0.6, mid, to - 0.6]) q.push(brick(1.7, roof - deck, 1.3, WHITE, x - s * 0.7, (roof + deck) / 2, z, 0, PLATE), brick(1.9, 1.4, 2.2, GREY, x - s * 0.7, deck + 0.7, z, 0, PLATE), brick(1.9, 1.4, 2.2, GREY, x - s * 0.7, roof - 0.7, z, 0, PLATE));
-    // Inside: a pale deck with markings, a wall full of machinery, a walkway, and long lamps in the ceiling.
-    q.push(brick(16, 0.14, long - 1, GREY, s * 11.6, deck + 0.02, mid, 0, PLATE), brick(0.7, roof - deck, long - 1, PALE, s * 3.4, (roof + deck) / 2, mid, 0, PLATE));
-    for (const z of [mid - 13, mid + 13]) {
-      q.push(as(PAINTED, { ...box(0.1, 0.1, 0.1, ORANGE, s * HANGAR.out, deck + 0.12, z, PI / 2), shape: new T.RingGeometry(5.4, 5.9, 40).rotateX(PI) }));
-      for (const dx of [-4, 4]) q.push(brick(0.35, 0.06, 20, C.lamp, s * HANGAR.out + dx, deck + 0.12, z, 0, PAINTED));
-      for (const dx of [-5, 0, 5]) q.push(pane(0.7, 0.16, 17, s * HANGAR.out + dx, roof - 0.12, z, 0, 5, C.lamp), brick(1.3, 0.5, 18, C.frame, s * HANGAR.out + dx, roof - 0.2, z));
+    // Inside: markings on the deck, and long lamps in the ceiling.
+    for (const z of HANGAR.bays) for (const dx of [2.5, 7.5, 12.5]) q.push(pane(0.7, 0.16, 17, s * dx, roof - 0.12, z, 0, 5, C.lamp), brick(1.3, 0.5, 18, C.frame, s * dx, roof - 0.2, z));
+    // The two end walls are full of machinery, with a walkway along them.
+    const wall = s > 0 ? to - 0.5 : from + 0.5, w = -s;
+    q.push(brick(37, roof - deck, 0.7, PALE, 0, (roof + deck) / 2, wall, 0, PLATE));
+    for (let i = 0; i < 18; i++) {
+      const wx = -17.4 + i * 2.05, h = 1 + random() * 2.6;
+      q.push(brick(1.6, h, 0.6 + random() * 1.2, pick([WHITE, GREY, C.frame, DARK, C.metal, ORANGE]), wx, deck + h / 2, wall + w * 0.9, 0, PLATE), brick(1.5, 0.8 + random(), 0.5, pick([C.metal, C.frame, PALE]), wx, deck + 9.4, wall + w * 0.6));
+      if (i % 2) q.push(pane(1.2, 0.7, 0.12, wx, deck + 7.4, wall + w * 0.4, 0, random() < 0.25 ? 0.3 : 3)); else q.push(pane(0.5, 0.3, 0.1, wx, deck + 4.4, wall + w * 0.42, 0, 3, C.airGlow));
     }
-    for (let i = 0; i < 24; i++) {
-      const z = from + 2 + i * 2.05, h = 1 + random() * 2.6;
-      q.push(brick(0.6 + random() * 1.2, h, 1.6, pick([WHITE, GREY, C.frame, DARK, C.metal, ORANGE]), s * 4.3, deck + h / 2, z, 0, PLATE), brick(0.5, 0.8 + random(), 1.5, pick([C.metal, C.frame, PALE]), s * 4, deck + 9.4, z));
-      if (i % 2) q.push(pane(0.12, 0.7, 1.2, s * 3.8, deck + 7.4, z, 0, random() < 0.25 ? 0.3 : 3)); else q.push(pane(0.1, 0.3, 0.5, s * 3.82, deck + 4.4, z, 0, 3, C.airGlow));
-    }
-    q.push(brick(1.8, 0.2, long - 2, C.metal, s * 4.6, deck + 5.6, mid), bar([s * 5.4, deck + 6.7, from + 1], [s * 5.4, deck + 6.7, to - 1], 0.06, ORANGE), bar([s * 5.4, deck + 6.2, from + 1], [s * 5.4, deck + 6.2, to - 1], 0.05, ORANGE));
-    for (let z = from + 2; z < to; z += 3) q.push(bar([s * 5.4, deck + 5.6, z], [s * 5.4, deck + 6.7, z], 0.05, ORANGE));
+    q.push(brick(37, 0.2, 1.8, C.metal, 0, deck + 5.6, wall + w * 1.2), bar([-18, deck + 6.7, wall + w * 2], [18, deck + 6.7, wall + w * 2], 0.06, ORANGE), bar([-18, deck + 6.2, wall + w * 2], [18, deck + 6.2, wall + w * 2], 0.05, ORANGE));
+    for (let wx = -18; wx <= 18; wx += 3) q.push(bar([wx, deck + 5.6, wall + w * 2], [wx, deck + 6.7, wall + w * 2], 0.05, ORANGE));
+    // The strips that hold the force field: all around the opening.
+    for (const z of HANGAR.bays) q.push(pane(0.24, 0.22, 24, x - s * 0.3, deck + 0.2, z, 0, 2.6, C.airGlow), pane(0.24, 0.22, 24, x - s * 0.3, roof - 0.2, z, 0, 2.6, C.airGlow), ...[-12, 12].map(d => pane(0.24, roof - deck, 0.22, x - s * 0.3, (roof + deck) / 2, z + d, 0, 2.6, C.airGlow)));
     // A crane on rails, and crates by the middle frame.
     q.push(brick(15, 0.7, 1, ORANGE, s * 12, roof - 1.5, mid - 5, 0, PAINTED), brick(2, 1.2, 1.8, DARK, s * 9, roof - 2.1, mid - 5), bar([s * 9, roof - 2.6, mid - 5], [s * 9, roof - 6, mid - 5], 0.07, C.metal), brick(0.9, 0.5, 0.9, ORANGE, s * 9, roof - 6, mid - 5, 0, PAINTED));
     for (let i = 0; i < 9; i++) q.push(slab(1.5, 1.3, 1.9, pick([WHITE, GREY, PALE, C.frame]), s * (6.4 + (i % 3) * 1.8), deck + 0.1 + (i > 5 ? 1.35 : 0), mid - 2.6 + Math.floor(i / 3) % 2 * 2.2, 0));
@@ -337,27 +339,56 @@ function parked(lander: T.Object3D, x: number, y: number, z: number, roll = 0): 
 }
 const lighter = new Map<T.BufferGeometry, T.BufferGeometry>();
 
-export type Carrier = { group: T.Group; /** Everything that moves by itself. */ move(time: number): void; /** The landers on board share their shapes with the real one, so they go first. */ discard(): void };
-/** landed and flying: how a lander looks standing on its legs, and with them folded away. */
-export function makeCarrier(landed: T.Object3D, flying: T.Object3D): Carrier {
-  const group = new T.Group(), ring = clean(wheel(), 'wheel'), near = (s: number) => s * HANGAR.out, half = (HANGAR.to - HANGAR.from) / 4;
+/** The force field that keeps the air in: a thin curtain of cells across each opening. It lights up around a hull that goes through. */
+function makeFields() {
+  const { from, to, deck, roof } = HANGAR, group = new T.Group(), time = { value: 0 }, ships = { value: [new T.Vector3(0, 0, 1e4), new T.Vector3(0, 0, 1e4)] };
+  const curtain = new T.PlaneGeometry(to - from - 1, roof - deck).rotateY(PI / 2).translate(0, (roof + deck) / 2, (from + to) / 2);
+  const material = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { time, ships, tint: { value: new T.Color(C.airGlow) } },
+    vertexShader: 'varying vec3 p, away; void main() { vec4 w = modelMatrix * vec4(position, 1.); p = w.xyz; away = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float time; uniform vec3 tint, ships[2]; varying vec3 p, away;
+      float cells(vec2 q) { const vec2 s = vec2(1., 1.7320508); vec2 a = mod(q, s) - s * .5, b = mod(q + s * .5, s) - s * .5, g = dot(a, a) < dot(b, b) ? a : b; g = abs(g); return .5 - max(dot(g, vec2(.5, .8660254)), g.x); }
+      void main() {
+        float bay = p.z < ${((from + to) / 2).toFixed(1)} ? ${HANGAR.bays[0].toFixed(1)} : ${HANGAR.bays[1].toFixed(1)};
+        vec2 rim = vec2(12., ${((roof - deck) / 2).toFixed(2)}) - abs(p.zy - vec2(bay, ${((roof + deck) / 2).toFixed(2)})); float border = min(rim.x, rim.y); if (border < 0.) discard;
+        vec2 q = p.zy * .95; float wide = max(fwidth(q.x), fwidth(q.y)), line = (1. - smoothstep(.0, .05 + wide, cells(q))) * smoothstep(.7, .15, wide);
+        float wave = .5 + .5 * sin(p.y * .9 + sin(p.z * .35 + time * .5) * 2. - time * 1.6), glance = 1. - abs(normalize(away).x);
+        float power = .012 + .03 * glance + line * (.045 + .1 * wave) + exp(-border * 2.2) * .28;
+        for (int i = 0; i < 2; i++) {
+          // How far this spot is outside the hull, which is about 6 wide and 3 high to each side.
+          vec2 off = p.zy - ships[i].zy; float along = abs(p.x - ships[i].x), size = sqrt(max(1. - along * along / 110., 0.)), out1 = length(off / vec2(6.4, 3.4)) - size, near = smoothstep(10.5, 8.5, along);
+          power += near * (exp(-abs(out1) * 9.) * .75 + smoothstep(-.1, .1, out1) * exp(-max(out1, 0.) * 2.2) * (.1 + line * .9) * (.6 + .4 * sin(out1 * 16. - time * 9.)));
+        }
+        gl_FragColor = vec4(tint * power, 1.);
+      }`,
+  });
+  for (const s of [1, -1]) { const field = new T.Mesh(curtain, material); field.position.x = s * (HALF - 0.3); field.renderOrder = 3; group.add(field); }
+  return { group, time, pass(at: T.Vector3[]) { ships.value.forEach((v, i) => { if (at[i]) v.copy(at[i]).y += 3.75; else v.set(0, 0, 1e4); }); } };
+}
+
+export type Carrier = { group: T.Group; /** Everything that moves by itself. */ move(time: number): void; /** Where landers are, so the force field can ripple around the ones going through it. */ pass(ships: T.Vector3[]): void; /** The landers on board share their shapes with the real one, so they go first. */ discard(): void };
+/** flying: how a lander looks with its legs folded away. */
+export function makeCarrier(flying: T.Object3D): Carrier {
+  const group = new T.Group(), ring = clean(wheel(), 'wheel'), fields = makeFields();
   ring.position.z = RING_AT;
   group.add(ring, ...Object.entries(STRETCHES).filter(([name]) => name !== 'wheel').map(([name, make]) => clean(make(), name)));
-  const guests = [parked(landed, near(1), HANGAR.deck + 0.1, HANGAR.from + half), parked(landed, near(-1), HANGAR.deck + 0.1, HANGAR.from + half), parked(landed, near(-1), HANGAR.deck + 0.1, HANGAR.to - half), parked(flying, 0, 8.2, 104.5), parked(flying, 0, -8.2, 104.5, PI)], light = [...lighter.values()];
-  group.add(...guests);
+  const guests = [parked(flying, 0, 8.2, 104.5), parked(flying, 0, -8.2, 104.5, PI)], light = [...lighter.values()];
+  group.add(...guests, fields.group);
   lighter.clear();
   const first = clean([pod(), []]), person = clean([walker(), []]);
   const pods = [first, first.clone(), first.clone()], people = [person, person.clone(), person.clone(), person.clone(), person.clone()];
   group.add(...pods, ...people);
   return {
     group,
+    pass: fields.pass,
     discard() { for (const o of guests) o.removeFromParent(); for (const g of light) g.dispose(); },
     move(time) {
+      fields.time.value = time;
       ring.rotation.z = time * 0.1;
       pods[0].position.set(33 - time * 0.5, 13, -8 + time * 2.4); pods[0].rotation.set(-0.05, -0.2, 0.1);
       pods[1].position.set(27, -21 + time * 0.3, -62 - time * 1.1); pods[1].rotation.set(0.1, 2.9, -0.2);
       pods[2].position.set(26, 23, 58 - time * 1.3); pods[2].rotation.set(0.1, 3.3, 0.1);
-      const spots: Spot[] = [[29, 1, 27], [27.4, -3.4, 31], [24, 18.5, 44], [22, 13, -30], [25.5, 9, -44]];
+      const spots: Spot[] = [[24.5, 13, 20], [25.5, -13.5, 44], [24, 18.5, 44], [22, 13, -30], [25.5, 9, -44]];
       people.forEach((q, i) => { const [x, y, z] = spots[i]; q.position.set(x + sin(time * 0.2 + i) * 0.6, y + sin(time * 0.25 + i * 2) * 0.5, z + cos(time * 0.17 + i) * 0.8); q.rotation.set(0.5 * sin(i * 3 + time * 0.13), i * 1.9 + time * 0.08, 0.6 * cos(i * 2 + time * 0.1)); });
     },
   };
