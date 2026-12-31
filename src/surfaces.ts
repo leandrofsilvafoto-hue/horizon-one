@@ -72,18 +72,25 @@ function rockPattern(): T.Texture {
    ground and hull files: slope in red and green, shade in blue. */
 const loader = new T.TextureLoader(), loading: Promise<unknown>[] = [];
 let arrived = 0;
-function image(address: string): T.Texture {
-  const texture = finish(new T.Texture(plain()));
-  loading.push(loader.loadAsync(address).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
+/** Four pictures at a time: a browser may allow only six downloads from one place, and the lettering must not wait behind them. */
+let busy = 0;
+const queue: (() => void)[] = [];
+async function inTurn<R>(fetchIt: () => Promise<R>): Promise<R> {
+  if (busy >= 4) await new Promise<void>(go => queue.push(go)); else busy++;
+  try { return await fetchIt(); } finally { const next = queue.shift(); if (next) next(); else busy--; }
+}
+export function image(address: string, grey = 128): T.Texture {
+  const texture = finish(new T.Texture(plain(grey)));
+  loading.push(inTurn(() => loader.loadAsync(address)).then(t => { texture.dispose(); texture.image = t.image; texture.needsUpdate = true; arrived++; }));
   return texture;
 }
 /** Something else that arrives with the pictures. */
 export function also(what: Promise<unknown>): void { loading.push(what.then(() => { arrived++; })); }
-/** One flat, medium grey point, used until the real picture is here. */
-function plain(): HTMLCanvasElement {
+/** One flat grey point, used until the real picture is here. */
+function plain(grey: number): HTMLCanvasElement {
   const sheet = document.createElement('canvas'), c = sheet.getContext('2d')!;
   sheet.width = sheet.height = 1;
-  c.fillStyle = 'rgb(128 128 128)';
+  c.fillStyle = `rgb(${grey} ${grey} ${grey})`;
   c.fillRect(0, 0, 1, 1);
   return sheet;
 }

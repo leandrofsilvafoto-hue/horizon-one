@@ -9,7 +9,7 @@ import { extname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const shots = process.argv[2] || mkdtempSync(join(tmpdir(), 'horizon-'));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream', '.webmanifest': 'application/manifest+json' };
 const old = readFileSync(new URL('./prototype-save.json', import.meta.url), 'utf8');
 const shot = (page, name) => page.screenshot({ path: join(shots, name + '.png') });
 const state = page => page.evaluate(() => { const g = window.horizon.game; return g && structuredClone(g.s); });

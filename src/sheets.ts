@@ -129,13 +129,13 @@ const HOW_TO: [string, string][] = [
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 /** A switch for something that is on or off. */
 export const toggle = (id: string, name: string, text: string, on: boolean) => `<button class="toggle" data-id="${id}" role="switch" aria-checked="${on}"><span><b>${name}</b>${text}</span><i></i></button>`;
-const switches = (s: Settings) => toggle('sound', 'Sound', 'Tools, engines and alerts', !s.muted) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', s.showFps);
+const switches = (s: Settings) => toggle('sound', 'Sound effects', 'Engines, drills, machines and the planet', !s.muted) + toggle('music', 'Music', 'The score of the opening, and slow music while you play', s.music) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', s.showFps);
 
 export function openMenu(settings: Settings, tap: (id: string) => void): void {
   openSheet('System', `<div class="pair"><div><h3>Paused</h3>${row(button('go', 'Keep playing', true), button('quit', 'Save and quit to title'))}<h3>Settings</h3>${switches(settings)}</div><div>${howTo}</div></div>`, tap, undefined, 'menu');
 }
 export function openSettings(settings: Settings, tap: (id: string) => void): void {
-  openSheet('Settings', `<div class="pair"><div>${switches(settings)}<h3>Thanks to</h3>` + story('Poly Haven for the scanned moon ground and rocks, Quaternius for hull details, Tabler for icons, and the makers of Michroma, Geist and Three.js.') + `</div><div>${howTo}</div></div>`, tap);
+  openSheet('Settings', `<div class="pair"><div>${switches(settings)}<h3>Thanks to</h3>` + story('Poly Haven for the scanned moon ground and rocks, Quaternius for hull details, Tabler for icons, Versilian Studios for the orchestra, the people of OpenGameArt for the sounds, and the makers of Michroma, Geist and Three.js.') + `</div><div>${howTo}</div></div>`, tap);
 }
 
 export function openLog(finish: () => void): void {

@@ -84,7 +84,8 @@ button:disabled { color: var(--muted); cursor: default; }
 #film::before, #film::after { content: ''; position: absolute; left: 0; right: 0; height: 8.5vh; background: var(--shade); }
 #film::before { top: 0; } #film::after { bottom: 0; }
 #veil { position: absolute; inset: 0; opacity: 0; }
-#caption { position: absolute; left: calc(var(--left) + 4vw); bottom: calc(8.5vh + 34px); max-width: 80vw; opacity: 0; transition: opacity .9s; text-shadow: 0 0 3px var(--shade), 0 0 14px var(--shade), 0 0 30px var(--shade); }
+#caption { position: absolute; left: calc(var(--left) + 4vw); bottom: calc(8.5vh + 34px); max-width: calc(96vw - 120px); opacity: 0; transition: opacity .9s; text-shadow: 0 0 3px var(--shade), 0 0 14px var(--shade), 0 0 30px var(--shade); }
+#caption::before { content: ''; position: absolute; z-index: -1; inset: -46px -90px -34px -8vw; background: radial-gradient(closest-side at 40% 60%, rgb(4 6 9 / .7), rgb(4 6 9 / .45) 55%, transparent); }
 #caption.on { opacity: 1; }
 #caption b { display: block; font: 400 clamp(24px, 4.2vw, 50px)/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; }
 #caption span { display: block; margin-top: 8px; font-size: 16px; }

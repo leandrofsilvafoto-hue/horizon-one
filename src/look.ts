@@ -57,7 +57,9 @@ export const LOOK = {
   ship: { worn: '#9aa3a9', gold: '#c98f2e', bronze: '#8a6a4a', pale: '#c3cace', grey: '#7d868d', black: '#0d0f12', letters: '#14181c', port: '#ff3b2f', starboard: '#46ff9a', flame: ['#eaf6ff', '#4f9dff'] },
 
   // The opening film.
-  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', asteroid: '#d8c6b0', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4' },
+  film: { ground: '#a9b0b6', air: '#6fa9e6', sun: 4.6, rim: '#8fbcff', workLight: 85, dust: '#8b939b', grit: '#a39a8c', asteroid: '#d8c6b0', mars: ['#a5674b', '#c98d6c'], fill: ['#6f93c0', '#20242a'], fire: ['#fff3df', '#ff9440', '#d8341a'], blaze: '#ffe3c4',
+    earthAir: '#5b9dff', city: '#ffb765', moon: ['#8f9194', '#0b0c0e'], jupiter: ['#d9bd98', '#8a5f45', '#b5623c'], galaxy: ['#ffd9a6', '#8fb4ff', '#ff6f8e'],
+    companies: [{ name: 'VANTA', main: '#33373c', second: '#c8962a' }, { name: 'KESTREL', main: '#8d3128', second: '#c3cace' }, { name: 'SOLACE', main: '#2f5f73', second: '#c3cace' }] },
 
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
