@@ -1,10 +1,10 @@
 // The people: one smooth body with a skeleton inside, and how it walks, runs, works and stands about.
 import * as T from 'three';
 import type { WeaponId } from './data.ts';
-import { GUNS, gunModel } from './guns.ts';
+import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp } from './maths.ts';
-import { decal, decalMaterial, meshes, model, type Finish, type Model, type Part } from './models.ts';
+import { decal, decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
 import { brick, carve, cover, cut, egg, limb, melt, mirror, mirrored, type Skin, type Solid } from './solid.ts';
 import { kitMaterial } from './surfaces.ts';
 import type { Spot } from './models.ts';
@@ -187,6 +187,7 @@ export type Man = {
 };
 // Where the grip of a weapon is, from the chest: held low, and up to the shoulder.
 const LOW: Spot = [-0.13, -0.17, 0.2], UP: Spot = [-0.095, 0.1, 0.23], UP_BIG: Spot = [-0.13, 0.03, 0.2], LOW_SMALL: Spot = [-0.05, -0.17, 0.27], UP_SMALL: Spot = [-0.035, 0.16, 0.43];
+const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const SLUNG = new T.Vector3(0.5, 0.866, 0), basis = new T.Matrix4(), aim = new T.Vector3(), joint = new T.Vector3(), fore = new T.Vector3(), rest = new T.Vector3();
 const holsterModel = (): Model => model([
   { shape: new T.BoxGeometry(0.052, 0.17, 0.085), colour: C.dark, at: [-0.118, -0.185, 0.055], turn: [-0.06, 0, 0.08], finish: RUBBER }, { shape: new T.BoxGeometry(0.02, 0.24, 0.1), colour: C.band, at: [-0.088, -0.17, 0.03], turn: [0, 0, 0.08], finish: RUBBER },
@@ -240,7 +241,12 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     for (const id of [primary, sidearm]) {
       if (!id) continue;
       let o = guns.get(id);
-      if (!o) { guns.set(id, o = meshes(gunModel(id))); o.traverse(m => { if (m instanceof T.Mesh) extras.push(m.geometry); }); }
+      if (!o) { // The shadow map is far coarser than a gun, and would cover it in its own shadow.
+        guns.set(id, o = makeGun(id)); o.traverse(m => { if (m instanceof T.Mesh) { extras.push(m.geometry); m.receiveShadow = m.castShadow = false; } });
+        // A plain bar throws the shadow for it, which nobody can tell apart on the ground.
+        const long = GUNS[id].muzzle[2] + (id === 'pistol' ? 0.07 : 0.28), bar = new T.Mesh(new T.BoxGeometry(0.04, 0.09, long), unseen);
+        bar.position.set(0, 0.07, GUNS[id].muzzle[2] - long / 2); bar.castShadow = true; extras.push(bar.geometry); o.add(bar);
+      }
       if (id === out) { held.add(o); o.position.set(0, 0, 0); o.quaternion.identity(); }
       else if (id === primary) {
         // Slung across the air pack, muzzle over the left shoulder.

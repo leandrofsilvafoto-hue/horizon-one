@@ -2,7 +2,7 @@
 import * as T from 'three';
 import type { BuildingKind } from './data.ts';
 import type { WeaponId } from './data.ts';
-import { GUNS } from './guns.ts';
+import { plainParts } from './guns.ts';
 import { LOOK } from './look.ts';
 import { around, as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
 import { WALL, planOf } from './plans.ts';
@@ -49,7 +49,7 @@ const robot = (x: number, z: number, ry: number): Part[] => spin([
 /** A weapon as part of the furniture: laid on its side or hung up. */
 function gun(id: WeaponId, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Part[] {
   const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)).setPosition(x, y, z);
-  return GUNS[id].parts().map(p => { p.shape.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at).premultiply(m)); return { ...p, at: [0, 0, 0], turn: [0, 0, 0], round: undefined }; });
+  return plainParts(id).map(p => { p.shape.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at).premultiply(m)); return { ...p, at: [0, 0, 0], turn: [0, 0, 0], round: undefined }; });
 }
 /** A short rod along x, for parts on a bench. */
 const along = (r: number, long: number, x: number, y: number, z: number): Part => tube(r, r, long, 10, C.metal, x, y, z, 0, 0, PI / 2);

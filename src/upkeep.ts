@@ -15,7 +15,7 @@ export function upkeep(g: Game, t: Thing): string {
   const harm = harmOf(t), dust = dustOf(t), no = repairProblem(g, t), lost: [string, string][] = [];
   if (!isWall(t) && !broken(t) && fitness(t) < 1) lost.push([isBuilding(t) ? 'Works at' : 'Drives at', percent(fitness(t))]);
   if (isBuilding(t) && t.kind === 'solar' && throughDust(t) < 1) lost.push(['Sunlight through the sand', percent(throughDust(t))]);
-  const state = `<h4>Condition</h4>` + meter(condition(t), `${percent(1 - harm)}`, 1 - harm) + (dust >= WEAR.least ? meter(cover(t), percent(dust), dust) : '') + (lost.length ? facts(...lost) : '')
+  const state = `<h4>${isBuilding(t) ? 'Building condition' : 'Condition'}</h4>` + meter(condition(t), `${percent(1 - harm)}`, 1 - harm) + (dust >= WEAR.least ? meter(cover(t), percent(dust), dust) : '') + (lost.length ? facts(...lost) : '')
     + (broken(t) ? `<p class="stop">${isWall(t) ? 'It has come down. Anything can walk through until it is repaired.' : isBuilding(t) ? 'Broken. It does nothing until it is repaired.' : 'Wrecked. It only crawls until it is repaired.'}</p>` : '');
   const mend = t.mending !== undefined ? meter('Repair', `${clock(Math.ceil(t.mending / mendPace(g, t)))} left`, 1 - harm)
     : harm >= WEAR.least ? costList(g, repairCost(t), partsAt(g, t), isBuilding(t) ? t.id : -1) + act('mend', !no, no || `Repair, ${span(repairTime(t) / mendPace(g, t))}`) : '';

@@ -309,6 +309,13 @@ const kitShader = (wear: T.Vector3): T.Material['onBeforeCompile'] => s => {
       totalEmissiveRadiance += vColor.rgb * vFinish.w * (vFinish.z < 0. ? 1. : (1. - .75 * buried) * (1. - .97 * step(.999, vWear.x))) * (.35 + .65 * smoky) * (vFinish.z < 0. ? (.2 + 2.6 * rim * rim) * mix(1.7, .55, clamp(vSpot.y * .4, 0., 1.)) : 1.);`);
 };
 kitMaterial.onBeforeCompile = kitShader(new T.Vector3());
+/** For small things in the hand: panel lines seven times finer, no dust from the ground, and a little light of their own, because flat sides turned from the sun would be black. */
+export function gunMaterial(): T.Material {
+  const material = kitMaterial.clone(), shade = kitShader(new T.Vector3());
+  material.onBeforeCompile = (s, r) => { shade(s, r); s.vertexShader = s.vertexShader.replace('vPanel = panel;', 'vPanel = panel * 7.;'); s.fragmentShader = s.fragmentShader.replace('float dirt = painted *', 'float dirt = 0. *').replace('float rim =', 'totalEmissiveRadiance += diffuseColor.rgb * .19;\nfloat rim ='); };
+  material.customProgramCacheKey = () => 'gun';
+  return material;
+}
 
 /** A soft round spot, for dust, sparks and pools of light. */
 export const softSpot = (() => {

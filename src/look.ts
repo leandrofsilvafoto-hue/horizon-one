@@ -128,6 +128,7 @@ export const LOOK = {
 
   // Weapons fire. round: tracers. plasma: [core, edge]. eye: the lamp of a practice drone.
   shots: { round: '#ffd9a0', flash: '#ffb45e', plasma: ['#eafcff', '#3fb6ff'], eye: '#ff5a24', spark: '#ffc27a' },
+  guns: { dark: '#2a2f36', band: '#3b434b', frame: '#56606a', rubber: '#1f2429', steel: '#8b959d', lens: '#5a78c8', laser: '#ff3a24' }, // bare steel, coated glass and the pointer
 
   commanderRing: '#ff7a45',
   placing: { ok: '#bfe9ff', bad: '#ff5630' },
