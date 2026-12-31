@@ -8,6 +8,7 @@ import { onScreen } from './hud.ts';
 import { usedAt } from './hands.ts';
 import { stock, isSite, levelOf, type Building } from './state.ts';
 import { clock } from './story.ts';
+import { WEAR, broken, dustOf, harmOf, mendPace } from './wear.ts';
 import { symbol } from './symbols.ts';
 import { LEVELS } from './data.ts';
 import { binShare, inBin, isMachine, rigProblem, seamOf } from './underground.ts';
@@ -19,12 +20,16 @@ function signOf(g: Game, b: Building): Sign | null {
   if (isSite(b)) return { text: 'Needs materials', share: total(b.fed!) / total(stock(BLD[b.kind].cost)), far: FAR };
   if (b.built < 1) return { text: clock(Math.ceil(buildLeft(g, b))), share: b.built, far: FAR };
   if (b.improving !== undefined) return { text: `Level ${levelOf(b) + 1}, ${clock(Math.ceil(b.improving / pace(g, b)))}`, share: 1 - b.improving / LEVELS[b.kind]![levelOf(b) - 1].time, far: FAR };
+  if (b.mending !== undefined) return { text: `Repair, ${clock(Math.ceil(b.mending / mendPace(g, b)))}`, share: 1 - harmOf(b), far: FAR };
+  if (broken(b)) return { text: 'Broken', bad: true, share: 0, far: FAR };
   const w = workOf(g, b);
   if (w.job && w.making) {
     const item = Object.keys(w.making.gives)[0] as ItemKind | undefined, more = b.jobs.length - 1;
     return w.problem ? { text: w.problem, bad: true, item, share: w.share, far: FAR } : { text: clock(Math.ceil(w.left)) + (more ? `, ${more} more` : ''), share: w.share, item: isUpgrade(w.job.make) ? undefined : item, far: FAR };
   }
   if (isMachine(b.kind)) { const kind = seamOf(b)!.kind, no = rigProblem(g, b); return inBin(b) > 0 || w.problem ? { text: no || w.problem || `${inBin(b)}`, item: kind, share: binShare(b), bad: !!w.problem && !no, far: w.problem ? FAR : NEAR } : null; }
+  if (harmOf(b) >= WEAR.slow) return { text: 'Damaged', bad: true, share: 1 - harmOf(b), far: NEAR };
+  if (b.kind === 'solar' && dustOf(b) > 0.5) return { text: 'Covered in sand', bad: true, far: NEAR };
   if (b.jobs.length) return { text: w.problem, bad: true, far: FAR };
   const ready = b.tray && ITEMS.filter(k => b.tray![k] > 0 && !usedAt(b.kind, k)).sort((p, q) => b.tray![q] - b.tray![p])[0];
   return ready ? { text: `${b.tray![ready]} ready`, item: ready, far: NEAR } : null;

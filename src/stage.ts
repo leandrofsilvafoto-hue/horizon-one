@@ -12,12 +12,14 @@ import { stillPost } from './guard.ts';
 import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
 import type { VehicleKind } from './vehicles.ts';
 import { el } from './page.ts';
+import type { Worn } from './state.ts';
+import { wearAlone } from './worn.ts';
 import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
 export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId;
-type Fit = { primary?: WeaponId | null; sidearm?: WeaponId | null; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
+type Fit = { worn?: Worn; primary?: WeaponId | null; sidearm?: WeaponId | null; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
 const L = LOOK.stage, FOV = 24;
@@ -90,12 +92,16 @@ const drives = (to: string): to is VehicleKind => to in SIZE;
 let vehicle: VehicleMesh | null = null;
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
 let level: 1 | 2 | 3 = 1;
+/** The real thing that is shown, with its damage and dust, or none for something new. */
+let worn: Worn | undefined, dress: ReturnType<typeof wearAlone> | undefined;
 let gear: SlotId | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
 
 /** Show something, or null to go back to the planet. */
 export function setStage(to: Subject | null, fit: Fit = {}): void {
   const same = to === subject && (fit.level ?? 1) === level;
+  worn = fit.worn;
   if (!same) {
+    dress = undefined;
     clear();
     clear = () => {};
     thing = man = vehicle = null;
@@ -111,7 +117,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
       group.add(gun);
       clear = () => discard(group);
     }
-    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
+    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); dress = vehicle?.wear ?? wearAlone(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
@@ -140,6 +146,7 @@ export const readyStage = () => makeMan(LOOK.accent, 1, true).discard();
 export function moveStage(d: number): T.Scene | null {
   if (!thing) return null;
   time += d;
+  dress?.(worn ?? {}, 0.3);
   const want = gear ? GEAR[gear] : view, ease = 1 - Math.exp(-d * 5.5);
   if (man) man.move({ x: 0, z: 0, heading: 0, working: !gear || gear === 'tool' }, d);
   else if (performance.now() - touched > 2500) spun += d * 0.16;

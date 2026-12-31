@@ -83,6 +83,8 @@ export const LOOK = {
   // Thermal fields and frozen springs. The vapour is this much of the mist's colour, for red, green and blue.
   field: { burnt: '#2b2523', rust: '#4a3830', crust: '#7f7a68', ice: '#4a6675', frost: '#8ca3b0', deep: '#142a37', lava: '#ff5a14', hottest: '#ffc46a', rimHot: '#8a7a68', rimCold: '#b8c8d0', bank: '#4a4341', steam: [1.12, 1, 0.88], cold: [0.8, 1, 1.15], smoke: [1.5, 0.75, 0.42] },
   uraniumRock: '#1c1b1f',
+  // What time, damage and storms leave on buildings and vehicles.
+  wear: { rust: '#5d4030', bare: '#8b8f92', soot: '#0b0a0a', sand: '#8f8a81', smoke: '#1b1a1a', spark: '#ffb060' },
   // Down in the mines. day: what falls in through the mouth. dark: what the far end of a tunnel fades to. seam: how strongly veins show in the walls.
   mine: { lamp: '#ffab66', cold: '#8fc4ff', day: '#b9cfe6', dark: '#04070a', mist: '#1c2a33', mistThick: 0.5, fill: ['#3c4d5e', '#120f0d'], fillStrength: 0.85, torch: 150, seam: 1.5 },
   // on and off: the lights at both ends of a cable. shine: how far they glow.

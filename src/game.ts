@@ -13,10 +13,11 @@ import type { Joint, Road } from './roads.ts';
 import { newArms, type ArmsNow, type Mark } from './weapons.ts';
 import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
+import { fitness, type Thing } from './wear.ts';
 import { isPowered, type Grid } from './power.ts';
 import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
-import { SHIP, levelOf, newBody, type Building, type RoverState, type State } from './state.ts';
+import { SHIP, levelOf, newBody, type Building, type RoverState, type State, type Worn } from './state.ts';
 
 /** A turret or searchlight at work. yaw: which way it points on Veyra. pitch: up or down. mark: what it follows. */
 export type Gun = { yaw: number; pitch: number; mark: number | null; look: number; cool: number; shots: number; since: number };
@@ -42,7 +43,7 @@ export type GameEvent =
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'shells' | 'cell' | 'empty';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'shells' | 'cell' | 'empty' | 'crash';
 
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
@@ -87,6 +88,7 @@ export type Game = {
   canBoard: boolean;
   ramp: number; // of the ship: 0 folded away with the door shut, 1 down
   sleep: Sleep | null; // the commander is in bed
+  sweep: Thing | null; // what the commander is brushing the sand off
   refilling: boolean; // the suit is hooked up to air
   portFlight: { up: boolean; t: number } | null; // the crew ship on its way up or down
   canPark: boolean; // at the wheel, inside a garage
@@ -123,7 +125,7 @@ export function makeGame(s: State): Game {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -161,8 +163,8 @@ export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1)
 export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEMS.every(k => (from?.[k] ?? 0) >= (cost[k] ?? 0));
 export const pay = (from: Stock, cost: Cost) => { for (const k of ITEMS) from[k] -= cost[k] ?? 0; };
 
-/** How fast work goes in a building: 1, or more with crew at it. */
-export const pace = (g: Game, b: { id: number }): number => 1 + (g.help.get(b.id) ?? 0);
+/** How fast work goes in a building: 1, more with crew at it, less when it is badly damaged. Never 0, since things are divided by it: a broken one has no power, see power.ts. */
+export const pace = (g: Game, b: { id: number } & Worn): number => (1 + (g.help.get(b.id) ?? 0)) * (fitness(b) || 0.5);
 /** Seconds until a building stands. */
 export const buildLeft = (g: Game, b: Building): number => (1 - b.built) * BLD[b.kind].time / pace(g, b);
 

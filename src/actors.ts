@@ -215,6 +215,7 @@ function meshOf(r: RoverState): VehicleMesh {
 function showRover(g: Game, state: RoverState, r: Pose, now: boolean, d: number): VehicleMesh {
   const mesh = meshOf(state), { group, body, wheels, arm, kind } = mesh, { x: apart, z: rows, r: size, ahead: A, side: S } = STAND[kind], sx = sin(r.heading), cz = cos(r.heading);
   fit(mesh, !!g.s.upgrades.arm, !!g.s.upgrades.rack);
+  mesh.wear?.(state);
   // Sit on the ground under the four corners.
   const h = (ahead: number, side: number) => { const p = { x: r.x + sx * ahead + cz * side, z: r.z + cz * ahead - sx * side }; return groundAt(p.x, p.z) + floorUnder(g.s.buildings, p); };
   const front = h(A, 0), back = h(-A, 0), left = h(0, S), right = h(0, -S);

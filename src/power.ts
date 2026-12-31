@@ -6,6 +6,7 @@ import { chargerFor, rovers, sunShare, type Game } from './game.ts';
 import { isMachine, rigBusy } from './underground.ts';
 import { cellOf } from './vehicles.ts';
 import { inField, postWorks } from './defenses.ts';
+import { broken, fitness, throughDust } from './wear.ts';
 
 /**
  * Everything joined by cables, directly or through each other. made and used in kW, stored and size in kWh.
@@ -47,18 +48,18 @@ export function findGroups(buildings: Building[], cables: Cable[]): number[][] {
 }
 
 /** Kilowatts a finished building makes. sun: 0 to 1. */
-export const makes = (b: Building, sun: number) => Math.max(0, BLD[b.kind].power) * (b.kind === 'solar' ? sun * GAIN.solar[levelOf(b) - 1] : b.kind === 'reactor' ? GAIN.reactor[levelOf(b) - 1] : 1);
+export const makes = (b: Building, sun: number) => Math.max(0, BLD[b.kind].power) * fitness(b) * (b.kind === 'solar' ? throughDust(b) * sun * GAIN.solar[levelOf(b) - 1] : b.kind === 'reactor' ? GAIN.reactor[levelOf(b) - 1] : 1);
 /** Kilowatts it uses, or would use if there were enough. */
-export const uses = (b: Building, busy: boolean) => b.built < 1 || b.off ? 0 : (Math.max(0, -BLD[b.kind].power) + (busy ? BLD[b.kind].work ?? 0 : 0)) * GAIN.upkeep[levelOf(b) - 1];
-/** Kilowatt hours one battery bank holds. */
-export const bankSize = (b: Building) => TUNE.batteryPower * GAIN.battery[levelOf(b) - 1];
+export const uses = (b: Building, busy: boolean) => b.built < 1 || b.off || broken(b) ? 0 : (Math.max(0, -BLD[b.kind].power) + (busy ? BLD[b.kind].work ?? 0 : 0)) * GAIN.upkeep[levelOf(b) - 1];
+/** Kilowatt hours one battery bank holds. A broken one loses what was in it. */
+export const bankSize = (b: Building) => broken(b) ? 0 : TUNE.batteryPower * GAIN.battery[levelOf(b) - 1];
 /** Only buildings that use power have a switch. */
 export const hasSwitch = (kind: BuildingKind) => BLD[kind].power < 0 || !!BLD[kind].work;
 const rank = new Map(POWER_ORDER.map((k, i) => [k, i]));
 
 type Load = { id: number; idle: number; work: number };
 /** What a group asks for: first in line first. */
-const loadsOf = (parts: Building[], working: (b: Building) => boolean): Load[] => parts.filter(b => hasSwitch(b.kind) && !b.off)
+const loadsOf = (parts: Building[], working: (b: Building) => boolean): Load[] => parts.filter(b => hasSwitch(b.kind) && !b.off && !broken(b))
   .sort((a, b) => (rank.get(a.kind) ?? 99) - (rank.get(b.kind) ?? 99) || a.id - b.id)
   .map(b => { const idle = uses(b, false); return { id: b.id, idle, work: working(b) ? uses(b, true) - idle : 0 }; });
 
@@ -150,7 +151,7 @@ const NONE: Grid = { ids: [], stored: 0, size: 0, made: 0, used: 0, net: 0, serv
 /** The group a building is in. SHIP for the main base. */
 export const gridOf = (g: Game, id: number): Grid => g.grids.get(id) ?? NONE;
 /** Its lights are on. */
-export const isPowered = (g: Game, b: Building) => b.built >= 1 && !b.off && (!hasSwitch(b.kind) || (gridOf(g, b.id).served.get(b.id) ?? 0) > 0);
+export const isPowered = (g: Game, b: Building) => b.built >= 1 && !b.off && !broken(b) && (!hasSwitch(b.kind) || (gridOf(g, b.id).served.get(b.id) ?? 0) > 0);
 /** It has enough power to make things. */
 export const canWork = (g: Game, b: Building) => b.built >= 1 && !b.off && gridOf(g, b.id).served.get(b.id) === 2;
 /** Turn a building off to save power, or back on. */
@@ -162,6 +163,7 @@ export function flip(g: Game, b: Building): void {
 /** Why a building is not running, in words for the player, or '' when all is well. */
 export function whyOff(g: Game, b: Building): string {
   if (b.built < 1) return 'Still being built';
+  if (broken(b)) return b.mending === undefined ? 'Broken. It needs a repair' : 'Broken, being repaired';
   if (b.off) return 'Switched off';
   if (b.kind === 'lamp') return inField(g, b) ? '' : `No building with power within ${TUNE.lampReach} m`;
   const grid = gridOf(g, b.id), linked = cablesOf(g.s, b.id).length > 0;

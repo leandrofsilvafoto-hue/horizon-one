@@ -10,6 +10,7 @@ import { cragsLeft } from './crags.ts';
 import { ROAD, roadSpots, toFoot } from './roads.ts';
 import { levelOf, stock, type State, type Wall } from './state.ts';
 import { toLava } from './vents.ts';
+import { WEAR, broken, harmOf, repairCost } from './wear.ts';
 
 const { hypot, max, min, abs, ceil, round, floor } = Math;
 export type Level = 1 | 2 | 3;
@@ -19,6 +20,7 @@ export const WALLS = {
   high: [2.6, 3.2, 4], thick: [0.2, 0.55, 0.7], // metres
   cost: [{ ironBar: 0.4 }, { stone: 2, sand: 1 }, { titanBar: 0.4, stone: 1 }] as Cost[],
   gate: [{ ironBar: 6 }, { ironBar: 8 }, { titanBar: 6 }] as Cost[], // on top of that, for its motors
+  strong: [60, 220, 500], // points of damage that bring one piece down
   time: [12, 60, 120],
   longest: 24, shortest: 3, drag: 120, // metres of one piece, and of one stroke of the finger
   gateHalf: 4, // metres from the middle of a gate to its posts
@@ -162,6 +164,7 @@ function inIt(w: Wall): Cost {
   const all = stock(w.fed), add = (c: Cost) => { for (const k of ITEMS) all[k] += c[k] ?? 0; };
   if (w.built > 0) add(wallCost(w)); else if (!w.fed) add(wallCost(w));
   if (w.improving !== undefined) add(stepCost(w, levelOf(w) + 1));
+  if (w.built >= 1 && harmOf(w) >= WEAR.least) for (const [k, n] of Object.entries(repairCost(w)) as [ItemKind, number][]) all[k] -= n; // what is ruined is lost
   return all;
 }
 /** Take a piece away. What went into it is back in the ship. Returns why not, or ''. */
@@ -180,7 +183,8 @@ export function makeGate(g: Game, p: Point): string {
   const s = g.s, w = nearestWall(s, p, 4);
   if (!w) return 'Tap on a fence or a wall';
   if (w.gate) return 'This is a gate already';
-  if (underWay(w) || w.improving !== undefined) return 'Wait until the work here is done';
+  if (broken(w)) return 'Repair it first';
+  if (underWay(w) || w.mending !== undefined) return 'Wait until the work here is done';
   const long = wallLength(w), G = WALLS.gateHalf;
   if (long < G) return 'This piece is too short for a gate';
   let from = onWall(w, p).t * long - G, to = from + 2 * G;
@@ -203,7 +207,7 @@ export function makeGate(g: Game, p: Point): string {
 /* ---------- Raising them ---------- */
 
 /** Why a piece cannot go up a level, or ''. */
-export const raiseProblem = (w: Wall): string => w.built < 1 ? 'Finish it first' : levelOf(w) > 2 ? 'As strong as it gets' : w.improving !== undefined ? 'Being raised' : w.fed ? 'Waiting for materials' : '';
+export const raiseProblem = (w: Wall): string => w.built < 1 ? 'Finish it first' : levelOf(w) > 2 ? 'As strong as it gets' : w.improving !== undefined ? 'Being raised' : w.fed ? 'Waiting for materials' : w.mending !== undefined ? 'Being repaired' : harmOf(w) >= WEAR.slow ? 'Repair it first' : '';
 /** Every piece joined to this one, directly or through others. */
 export function joined(s: State, w: Wall): Wall[] {
   const found = new Set([w]), rest = new Set(wallsOf(s).filter(o => o !== w)), touch = (p: Wall, q: Wall) => [p.a, p.b].some(e => onWall(q, e).far < 0.3) || [q.a, q.b].some(e => onWall(p, e).far < 0.3);
@@ -247,8 +251,8 @@ export function runWalls(g: Game, d: number): void {
 
 /* ---------- What they stop ---------- */
 
-/** It stands there. Nothing can walk through it, except where a gate is open. */
-export const isSolid = (w: Wall): boolean => w.built > 0;
+/** It stands there. Nothing can walk through it, except where a gate is open, or where it has come down. */
+export const isSolid = (w: Wall): boolean => w.built > 0 && !broken(w);
 /** How far a gate is open, 0 to 1. */
 export const openness = (g: Game, w: Wall): number => w.gate ? g.gates.get(w.id) ?? 0 : 0;
 /** Gates open by themselves for the commander, the crew and every vehicle that is being driven. */
@@ -275,4 +279,4 @@ export function keepOffWalls(g: Game, p: Point, radius: number, push: (p: Point,
   }
 }
 /** Does it stop shots now? A fence has holes, so it stops nothing. */
-export const stopsShots = (g: Game, w: Wall): boolean => w.built >= 1 && levelOf(w) > 1 && openness(g, w) < 0.6;
+export const stopsShots = (g: Game, w: Wall): boolean => w.built >= 1 && !broken(w) && levelOf(w) > 1 && openness(g, w) < 0.6;

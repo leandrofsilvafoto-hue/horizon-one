@@ -23,7 +23,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Crew"] { --icon: url("./icons/users.svg"); }
 [data-is="Talk"] { --icon: url("./icons/message.svg"); }
 [data-is="Scan"] { --icon: url("./icons/radar.svg"); }
-[data-is="Open"] { --icon: url("./icons/tool.svg"); }
+[data-is="Open"], [data-is="Upkeep"] { --icon: url("./icons/tool.svg"); }
 [data-is="Connect"] { --icon: url("./icons/plug-connected.svg"); }
 [data-is="Take up"] { --icon: url("./icons/plug-connected-x.svg"); }
 [data-is="Repeat"] { --icon: url("./icons/repeat.svg"); }

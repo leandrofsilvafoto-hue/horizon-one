@@ -156,6 +156,8 @@ export const RADIO = {
   radiation: 'Your radiation is in the red. Get away from the source and rest inside. Stay in the red for a few minutes, and you are looking at a very long time in bed.',
   sick: 'Commander, your blood count is falling. That is radiation sickness. You will be slow and weak, and it won’t pass by itself. Get to a bed in a medical center. The cure is long, so set the base to work first.',
   cured: 'Your blood count is back to normal, Commander. Welcome back on your feet. Please don’t do that again.',
+  broken: (name: string, drives: boolean) => drives ? `The ${name} is wrecked, Commander. It will only crawl like that. Bring it materials, or crawl home and repair it there.` : `We have lost the ${name}, Commander. It stands, but it has stopped working. Bring materials and repair it.`,
+  breach: (name: string) => `There is a hole in our defenses, Commander. A ${name} is down, and anything can walk through. Bring materials and repair it.`,
   mended: 'You are patched up, Commander. All readings are normal.',
   bedDark: 'The medical center has lost its power, and your suit is running low on air. Get up. The treatment has to start over.',
   back: (title: string) => `Welcome back, Commander. ${title}.`,

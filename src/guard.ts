@@ -10,6 +10,7 @@ import { groundAt } from './planet.ts';
 import { isPowered } from './power.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
+import { roomForWear, setWear } from './worn.ts';
 import { scene, showBeams, showLamplight, type Pool } from './world.ts';
 
 const { sin, cos, min, exp, tan, PI } = Math;
@@ -33,10 +34,12 @@ const beam = new T.ShaderMaterial({
   fragmentShader: 'uniform vec3 tint; varying float along; varying float face; void main() { float fade = 1. - along; gl_FragColor = vec4(tint * face * face * fade * fade / (.12 + along * 1.6), 1.); }',
 });
 const FLAT: Record<string, T.Material> = { bolt: glow, flash: glow, beam };
+let whose: Building | null = null; // the post whose parts are being placed, for its damage and dust
 function put(name: string, at: T.Matrix4): void {
   let l = lists.get(name);
   if (!l || l.n >= l.mesh.instanceMatrix.count) {
     const old = l?.mesh, mesh = new T.InstancedMesh((old?.userData.fine as T.BufferGeometry | undefined) ?? old?.geometry ?? SHAPE[name](), FLAT[name] ?? kitMaterial, (l?.n ?? 4) * 2);
+    if (!FLAT[name]) roomForWear(mesh, old);
     if (old) { mesh.instanceMatrix.array.set(old.instanceMatrix.array); scene.remove(old); old.dispose(); }
     mesh.castShadow = mesh.receiveShadow = !FLAT[name];
     mesh.frustumCulled = false;
@@ -45,6 +48,7 @@ function put(name: string, at: T.Matrix4): void {
     l = { mesh, n: l?.n ?? 0 };
     lists.set(name, l);
   }
+  if (whose) setWear(l.mesh, l.n, whose, whose.id);
   l.mesh.setMatrixAt(l.n++, at);
 }
 
@@ -79,6 +83,7 @@ export function showPosts(g: Game | null, eye: Point, d: number): void {
   else for (const b of g.s.buildings) {
     if (b.built < 1 || (b.kind !== 'turret' && b.kind !== 'searchlight' && b.kind !== 'lamp')) continue;
     const y = groundAt(b.x, b.z);
+    whose = b;
     if (b.kind === 'lamp') {
       const on = g.lit.has(b.id), k = time * 0.9 + b.id;
       stand.position.set(b.x, y + HALO + (on ? sin(k) * 0.035 : -0.05), b.z); stand.rotation.set(on ? sin(k * 0.7) * 0.03 : 0.05, b.angle + (on ? time * 0.12 : 0), on ? cos(k * 0.6) * 0.03 : 0, 'YXZ'); stand.updateMatrix();
@@ -106,6 +111,7 @@ export function showPosts(g: Game | null, eye: Point, d: number): void {
     while (far < LONG && top - drop * far > groundAt(b.x + sx * far, b.z + sz * far)) far += 1.5;
     if (far < LONG && distance(b, eye) < 260) { const wide = far * SPREAD * 1.5 + 0.6; pools.push({ x: b.x + sx * far, z: b.z + sz * far, radius: wide, long: min(4, 0.9 / (drop + 0.12)), angle: o.yaw, colour: LOOK.light.search }); }
   }
+  whose = null;
   if (g) {
     const key = [...g.lit].join();
     if (key !== litShown) { litShown = key; showLamplight('lamps', g.s.buildings.filter(b => g.lit.has(b.id)).map(b => ({ x: b.x, z: b.z, radius: 10, colour: LOOK.light.flood }))); }

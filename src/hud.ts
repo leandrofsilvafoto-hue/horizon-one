@@ -35,6 +35,7 @@ import { camera } from './view.ts';
 import type { Dig } from './digging.ts';
 import { pillarLeft, pillarUnits } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
+import { WEAR, about, broken, condition, cover, dustOf, harmOf, isBuilding, mendPace, percent, type Thing } from './wear.ts';
 
 const { round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
@@ -115,7 +116,9 @@ function digNote(g: Game, d: Dig): Note {
   return { at: d, up: d.crag ? 5 : 1.6, name: d.crag ? 'Rock pillar' : deep > 0.4 ? `Hole, ${deep.toFixed(1)} m deep` : 'Open ground', item: d.kind, bad: !canMine(g),
     text: bagFull(g) ? 'The excavator is full' : d.problem || `${d.crag ? `${pillarLeft(g.s, d.crag)} units of stone` : deep > 1 ? 'Sand and stone' : 'Sand'}, full in ${clock(Math.ceil(units * unitTime(g)))}`, share: d.crag ? pillarLeft(g.s, d.crag) / pillarUnits(d.crag) : 1 - deep / TUNE.dig.deepest };
 }
-const aboard = (r: RoverState): string => `${total(r.cargo)} units aboard${vehicleOf(r).air ? `, tank ${round(airOf(r) * 100)}%` : ''}`;
+/** What is wrong with it, in a few words, or ''. */
+const wrong = (t: Thing): string => harmOf(t) >= WEAR.slow ? `${condition(t)}, ${percent(1 - harmOf(t))}` : dustOf(t) > WEAR.dustTop + 0.02 && isBuilding(t) ? cover(t) : '';
+const aboard = (r: RoverState): string => `${wrong(r) ? wrong(r) + '. ' : ''}${total(r.cargo)} units aboard${vehicleOf(r).air ? `, tank ${round(airOf(r) * 100)}%` : ''}`;
 
 type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; item?: ItemKind; share?: number; progress?: number };
 /** What the thin line in the world points at: whatever the large button would act on. */
@@ -127,6 +130,7 @@ function noteworthy(g: Game): Note | null {
   const mark = aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
   if (mark) return { at: mark, up: mark.up + 0.9, name: mark.kind === 'target' ? 'Target' : 'Practice drone', text: `${round(distance(p, mark))} m away. ${left}`, progress: mark.health / mark.whole };
   if (bout && !g.use) return { at: p, up: 3, name: 'Target practice', text: g.arms.out ? left : `${left}. Take out your weapon` };
+  if (g.sweep) { const o = about(g.sweep); return { at: o.at, up: 3, name: o.name, text: 'Brushing off the sand. Stay close', progress: 1 - dustOf(g.sweep) }; }
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
   if (g.paving) return roadNote(g);
   if (g.walling) return wallNote(g);
@@ -147,14 +151,14 @@ function noteworthy(g: Game): Note | null {
     if (!w) return null;
     const spot = { at: onWall(w, p), up: w.built < 1 ? 2 : wallHigh(w) + 0.3, name: wallName(w) }, left = clock(Math.ceil(wallLeft(g, w)));
     return wants ? { ...spot, text: w.built < 1 ? 'Marked out. Bring the materials here' : `Bring the materials for a ${wallName(w, levelOf(w) + 1).toLowerCase()}`, progress: total(w.fed!) / Object.values(wants).reduce((n, c) => n + c, 0) }
-      : w.built < 1 ? { ...spot, text: `Building, ${left} left`, progress: w.built } : w.improving !== undefined ? { ...spot, text: `Raising it, ${left} left`, progress: wallShare(w) } : { ...spot, text: `Level ${levelOf(w)}` };
+      : w.built < 1 ? { ...spot, text: `Building, ${left} left`, progress: w.built } : w.improving !== undefined ? { ...spot, text: `Raising it, ${left} left`, progress: wallShare(w) } : w.mending !== undefined ? { ...spot, text: `Being repaired, ${clock(Math.ceil(w.mending / mendPace(g, w)))} left`, progress: 1 - harmOf(w) } : { ...spot, text: wrong(w) || `Level ${levelOf(w)}`, bad: broken(w) };
   }
   if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (isSite(b)) return { ...spot, up: 3, text: 'Marked out. Bring the materials here', progress: total(b.fed!) / Object.values(BLD[b.kind].cost).reduce((n, c) => n + c, 0) };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
-    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : b.kind === 'quarry' ? 'Cutting' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${inBin(b)} of ${binSize(b)} in the ${binName(b.kind)}` : isPost(b.kind) && b.built >= 1 ? postText(g, b) : 'Online'), bad: !!work.problem, progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : b.kind === 'quarry' ? 'Cutting' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${inBin(b)} of ${binSize(b)} in the ${binName(b.kind)}` : wrong(b) || (isPost(b.kind) && b.built >= 1 ? postText(g, b) : 'Online')), bad: !!work.problem || broken(b), progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
   }
   if (g.dig && (g.dig.crag || g.mining || g.speed < 1)) return digNote(g, g.dig);
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };

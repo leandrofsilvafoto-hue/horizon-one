@@ -1,6 +1,6 @@
 // The crew: where each of them is, what they were told to do, and what they need to keep going. No drawing here, see crew.ts.
 // Steps can be a sixtieth of a second in play or fifteen seconds while the game was closed, so nothing here counts on short ones.
-import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, isPost, type BuildingKind, type DepositKind, type ItemKind } from './data.ts';
+import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, isPost, type BuildingKind, type Cost, type DepositKind, type ItemKind } from './data.ts';
 import { cragsLeft } from './crags.ts';
 import { hasOre, radiusOf, rovers, type Deposit, type Game } from './game.ts';
 import { spotOf, usedAt, type Spot } from './hands.ts';
@@ -11,11 +11,12 @@ import { fromPlan, planOf } from './plans.ts';
 import { buildingById, isPowered } from './power.ts';
 import { crewAsleep, hourOf } from './sleep.ts';
 import { OUTER, SHIP, isSite, levelOf, siteNeeds, stock, type Building, type Order, type Person, type Wall } from './state.ts';
-import { WALLS, isSolid, nearestWall, onWall, openness, underWay, wallMiddle, wallNeeds, wallsOf, wanting } from './walls.ts';
+import { WALLS, isSolid, nearestWall, onWall, openness, underWay, wallMiddle, wallName, wallNeeds, wallsOf, wanting } from './walls.ts';
 import { routeTo } from './route.ts';
 import { RADIO, currentStep } from './story.ts';
 import { emptyBin, isMachine, seamOf } from './underground.ts';
 import { fieldAt, lava } from './vents.ts';
+import { WEAR, beginRepair, dustOf, harmOf, isBuilding, repairCost } from './wear.ts';
 
 const { sin, cos, min, max, hypot, atan2, random, PI } = Math;
 
@@ -67,7 +68,7 @@ export function trouble(g: Game, p: Person): string {
 /** Minerals the crew can dig with the hand tools you have made. */
 export const crewCanDig = (g: Game, k: DepositKind): boolean => DIG[k].tier <= 2 && !DIG[k].skill && (!DIG[k].hand || !!g.s.upgrades[DIG[k].hand!]);
 /** Would another pair of hands help here? */
-export const canHelp = (b: Building): boolean => b.built < 1 || b.improving !== undefined || isMachine(b.kind) || makesAt(b.kind).length > 0;
+export const canHelp = (b: Building): boolean => b.built < 1 || b.improving !== undefined || b.mending !== undefined || isMachine(b.kind) || makesAt(b.kind).length > 0;
 /** Can things be fetched from here? */
 export const canFetch = (b: Building): boolean => outputs(b).length > 0;
 /** What can be fetched from a building: what it gathers or makes and has no use for itself, and whatever else lies ready. */
@@ -91,13 +92,13 @@ export function orderText(g: Game, o: Order | null): string {
   if (o.job === 'mine') return `Digs ${low(RES[o.item].name)} for ${the(g, o.to)}`;
   if (o.job === 'carry') return `Carries ${o.item ? low(RES[o.item].name) : 'things'} from ${the(g, o.from)} to ${the(g, o.to)}`;
   if (o.job === 'guard') return o.at === OUTER ? 'Walks along the walls' : `Holds ${the(g, o.at)}`;
-  return `Works at ${the(g, o.at)}`;
+  return o.job === 'mend' ? 'Repairs the base' : `Works at ${the(g, o.at)}`;
 }
 
 /** How good somebody is at this, as a multiple. Everyone has one thing they are better at. */
 const GROW: BuildingKind[] = ['hydro', 'habitat', 'collector', 'well', 'oxygen'];
 const skill = (p: Person, what: 'dig' | 'build' | 'grow' | 'craft') => (tradeOf(p).good === what ? CREW.better : 1) * (p.rest <= 0 ? 0.5 : 1);
-const workKind = (b: Building) => b.built < 1 || b.improving !== undefined ? 'build' : b.kind === 'rig' || b.kind === 'quarry' ? 'dig' : GROW.includes(b.kind) ? 'grow' : 'craft';
+const workKind = (b: Building) => b.built < 1 || b.improving !== undefined || b.mending !== undefined ? 'build' : b.kind === 'rig' || b.kind === 'quarry' ? 'dig' : GROW.includes(b.kind) ? 'grow' : 'craft';
 
 /* ---------- Places ---------- */
 
@@ -161,6 +162,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   if (!o) return stroll(g, m);
   if (o.job === 'work') return o.at === OUTER ? workWalls(g, p, i) : work(g, p, i, buildingById(g.s, o.at)!);
   if (o.job === 'guard') return guard(g, p, m, o.at);
+  if (o.job === 'mend') return mend(g, p, i);
   const load = loadOf(p), name = the(g, o.to), keep = (k: ItemKind) => takes(g, o.to, k) && (!o.item || k === o.item), put = (id: number): Task => ({ key: 'put' + id, ...go(g, id, i, p), text: `Bringing ${ITEMS.filter(k => p.load[k]).map(k => low(RES[k].name)).join(', ')} to ${the(g, id)}`, seconds: CREW.handle, done: () => unload(g, p, id) });
   if (ITEMS.some(k => p.load[k] && !keep(k))) return put(SHIP); // left over from something else
   const to = spot(g, o.to)!, full = ITEMS.some(k => p.load[k]) && ITEMS.every(k => !p.load[k] || to.room(k) < 1);
@@ -235,7 +237,32 @@ function work(g: Game, p: Person, i: number, b: Building): Task {
   const place = { key: 'work' + b.id, ...go(g, b.id, i) }, name = the(g, b.id);
   if (isSite(b)) return { ...place, text: `Waiting for materials at ${name}`, bad: true };
   const more = CREW.help * skill(p, workKind(b));
-  return { ...place, tool: !place.inside, text: b.built < 1 ? `Building ${name}` : b.improving !== undefined ? `Improving ${name}` : `Working at ${name}`, still: () => { g.help.set(b.id, (g.help.get(b.id) ?? 0) + more); } };
+  return { ...place, tool: !place.inside, text: b.built < 1 ? `Building ${name}` : b.mending !== undefined ? `Repairing ${name}` : b.improving !== undefined ? `Improving ${name}` : `Working at ${name}`, still: () => { g.help.set(b.id, (g.help.get(b.id) ?? 0) + more); } };
+}
+
+/** Go round the base: repair what is badly worn, worst first, with materials from the ship's hold, and brush off sand. */
+function mend(g: Game, p: Person, i: number): Task {
+  const load = loadOf(p), up: (Building | Wall)[] = [...g.s.buildings, ...wallsOf(g.s)].filter(b => b.built >= 1), aside = (i % 4 - 1.5) * 1.6, worst = up.filter(b => b.mending !== undefined || harmOf(b) >= CREW.mendFrom).sort((a, b) => harmOf(b) - harmOf(a));
+  const to = (t: Building | Wall) => isBuilding(t) ? go(g, t.id, i) : { ...wallSide(t, p, aside), inside: undefined }, name = (t: Building | Wall) => isBuilding(t) ? the(g, t.id) : `the ${low(wallName(t))}`;
+  const covers = (have: Readonly<Cost>, b: Building | Wall) => Object.entries(repairCost(b)).every(([k, n]) => (have[k as ItemKind] ?? 0) >= n);
+  // Finish what is begun. Two of them do not start on the same one, because it is being repaired by then.
+  const begun = worst.find(b => b.mending !== undefined), can = worst.find(b => b.mending === undefined && covers(p.load, b));
+  if (begun && !load) return isBuilding(begun) ? work(g, p, i, begun) : { key: 'work' + begun.id, ...to(begun), tool: true, text: `Repairing ${name(begun)}`, still: () => { g.help.set(begun.id, (g.help.get(begun.id) ?? 0) + CREW.help * skill(p, 'build')); } };
+  if (can) return { key: 'mend' + can.id, ...to(can), text: `Repairing ${name(can)}`, tool: true, seconds: CREW.handle, done: () => {
+    for (const [k, n] of Object.entries(repairCost(can)) as [ItemKind, number][]) { p.load[k]! -= n; if (!p.load[k]) delete p.load[k]; }
+    beginRepair(g, can);
+  } };
+  const back: Task = { key: 'back', ...go(g, SHIP, i), text: 'Taking materials back to the ship', seconds: CREW.handle, done: () => unload(g, p, SHIP) };
+  if (load) return back;
+  const next = worst.find(b => b.mending === undefined && covers(g.s.stores, b));
+  if (next) return { key: 'parts' + next.id, ...go(g, SHIP, i), text: `Fetching materials to repair ${name(next)}`, seconds: CREW.handle, done: () => {
+    if (!covers(g.s.stores, next)) return;
+    for (const [k, n] of Object.entries(repairCost(next)) as [ItemKind, number][]) { g.s.stores[k] -= n; p.load[k] = (p.load[k] ?? 0) + n; }
+  } };
+  const sandy = up.filter(b => dustOf(b) > WEAR.dustTop + 0.02).sort((a, b) => +isBuilding(b) - +isBuilding(a) || dustOf(b) - dustOf(a) || a.id - b.id), dusty = sandy[i % (sandy.length || 1)];
+  if (dusty) return { key: 'sweep' + dusty.id, ...to(dusty), inside: undefined, tool: true, text: `Brushing the sand off ${name(dusty)}`, still: d => { const left = dustOf(dusty) - d / CREW.sweep; if (left > 0) dusty.dust = left; else delete dusty.dust; } };
+  if (worst.length) return { key: 'short', ...go(g, SHIP, i), inside: undefined, bad: true, text: `The ship lacks materials to repair ${the(g, worst[0].id)}: ${Object.entries(repairCost(worst[0])).map(([k, n]) => `${n} ${low(RES[k as ItemKind].name)}`).join(', ')}` };
+  return { key: 'fine', ...go(g, SHIP, i), inside: undefined, text: 'Everything is in order' };
 }
 
 /** Nothing to do: look in on one building after another. */
@@ -269,6 +296,7 @@ function tidy(g: Game, p: Person): void {
   if (o.job === 'guard') { if (gone(o.at)) p.order = null; return; }
   if (o.job === 'work' && o.at === OUTER) { if (!wallsOf(g.s).some(w => underWay(w) || w.fed)) end('the walls are finished. What next?'); return; }
   if (o.job === 'work') { const b = buildingById(g.s, o.at); if (!b) p.order = null; else if (!canHelp(b)) end(`the ${low(BLD[b.kind].name)} is finished. What next?`); return; }
+  if (o.job === 'mend') return;
   if (gone(o.to) || (o.job === 'carry' && gone(o.from))) { p.order = null; return; }
   if (o.to === OUTER && (o.item ? !takes(g, OUTER, o.item) : !wanting(g.s, p).length)) return end('everything is at the walls. What next?');
   const b = buildingById(g.s, o.to);

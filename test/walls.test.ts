@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAY, ITEMS, TUNE, type BuildingKind } from '../src/data.ts';
+import { CREW, DAY, ITEMS, TUNE, type BuildingKind } from '../src/data.ts';
 import { gunRange, inField, postText, runPosts } from '../src/defenses.ts';
 import { makeGame, stateToSave, total, type Game } from '../src/game.ts';
 import { carriers, putIn, spotOf } from '../src/hands.ts';
@@ -13,7 +13,8 @@ import { aimWall, begin, catchUp, pressAction, pressSecond, startPlacing, startW
 import { OUTER, SHIP, newBuilding, newState, readSave, stock, type Building, type State, type Wall } from '../src/state.ts';
 import { SHOULDER, clearWay, type Mark } from '../src/weapons.ts';
 import { groundAt } from '../src/planet.ts';
-import { WALLS, crossing, isMarked, joined, layWall, makeGate, openness, planWall, raise, takeWall, wallCost, wallLength, wallsOf } from '../src/walls.ts';
+import { WALLS, crossing, isMarked, isSolid, joined, layWall, makeGate, openness, planWall, raise, raiseProblem, stopsShots, takeWall, wallCost, wallLength, wallsOf } from '../src/walls.ts';
+import { broken, harmOf, repairCost, repairProblem, repairTime, startRepair, strike, things } from '../src/wear.ts';
 
 function base(kinds: BuildingKind[] = [], more: Partial<State> = {}): Game {
   const all: BuildingKind[] = ['habitat', 'oxygen', ...kinds, 'reactor'];
@@ -230,4 +231,37 @@ test('a searchlight draws power only in the dark', () => {
   run(g, 1);
   assert.equal(postText(g, b), 'Sweeping the ground');
   assert.ok(TUNE.beam > 50);
+});
+
+test('a wall wears a little, can be brought down, lets everything through then, and is repaired by hand or by the crew', () => {
+  const g = base([], { crew: 4 }), w = wall(g, p(-12, -40), p(12, -40), { level: 2 });
+  assert.ok(things(g).includes(w));
+  catchUp(g, 6 * 86400);
+  assert.ok(harmOf(w) > 0.1 && harmOf(w) < CREW.mendFrom, 'age alone calls nobody');
+  assert.equal(stopsShots(g, w), true);
+  g.events.length = 0;
+  assert.equal(strike(g, w, 100), false);
+  assert.equal(raiseProblem(w), 'Repair it first');
+  assert.equal(strike(g, w, 200), true);
+  assert.ok(g.events.some(e => e.type === 'radio'));
+  assert.ok(broken(w) && !isSolid(w) && !stopsShots(g, w));
+  assert.ok(readSave(JSON.parse(JSON.stringify(stateToSave(g)))).walls![0].harm === 1);
+  // By hand.
+  Object.assign(g.s, { x: 0, z: -37 });
+  assert.equal(repairProblem(g, w), 'Bring the materials first');
+  for (const [k, n] of Object.entries(repairCost(w))) g.s.pack[k as 'stone'] = n;
+  assert.equal(startRepair(g, w), '');
+  run(g, repairTime(w) + 2);
+  assert.ok(harmOf(w) < 0.01 && w.mending === undefined && isSolid(w));
+  // By the crew.
+  strike(g, w, 9999);
+  g.s.stores = stock({ stone: 60, sand: 60, ironBar: 60 });
+  const who = crewOf(g)[0];
+  g.s.time = 0.4 * DAY;
+  Object.assign(who, { food: 1, water: 1, rest: 1 });
+  giveOrder(g, who, { job: 'mend' });
+  let said = '';
+  for (let i = 0; i < 400 && broken(w); i++) { run(g, 1); said = doingOf(g, who)!.task.text; }
+  assert.ok(!broken(w), said);
+  assert.match(said, /stone wall/);
 });
