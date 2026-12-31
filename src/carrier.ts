@@ -319,7 +319,8 @@ function shadeIn(shape: T.BufferGeometry, name: string): void {
   if (shade?.length !== colour.count) return;
   for (let i = 0; i < colour.count; i++) if (!finish.getW(i)) { const k = lerp(0.4, 1.08, (shade[i] / 15) ** 1.25); colour.setXYZ(i, colour.getX(i) * k, colour.getY(i) * k, colour.getZ(i) * k); }
 }
-function clean([parts, words]: [Part[], Decal[]], name?: string): T.Group {
+/** Turn parts into meshes that never look dusty underneath: out here nothing touches the ground. */
+export function clean([parts, words]: [Part[], Decal[]], name?: string): T.Group {
   const whole = new T.Group(), shape = model(parts, words), group = meshes(shape);
   if (name) shadeIn(shape.solid, name);
   for (const o of group.children as T.Mesh[]) o.geometry.translate(0, HIGH, 0);
