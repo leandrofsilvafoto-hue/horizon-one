@@ -61,7 +61,8 @@ const MOMENTS = {
 const clashes = () => {
   const parts = [];
   const add = (name, e) => { if (!e || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return; const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) parts.push({ name, l: r.left, t: r.top, r: r.right, b: r.bottom, over: e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible' }); };
-  for (const id of ['stores', 'commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bodyNote', 'place', 'roadTools', 'wallTools', 'stick']) add(id, document.getElementById(id));
+  for (const id of ['tuck', 'commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bodyNote', 'place', 'roadTools', 'wallTools', 'stick']) add(id, document.getElementById(id));
+  for (const e of document.querySelectorAll('#stores > div')) add('stores', e);
   for (const e of document.querySelectorAll('#goal > *')) add('goal', e);
   for (const e of document.querySelectorAll('#lines .line')) add('lines', e);
   add('callout', document.querySelector('#callout > div')); add('marker', document.getElementById('marker'));

@@ -177,12 +177,14 @@ export function showHud(g: Game, d: number): void {
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
     const put = clearOf('marker', (x + 1) / 2 * innerWidth, (1 - y) / 2 * innerHeight); // never over the words in the corners
-    marker.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px) translate(-50%, -100%)`;
+    if (!put) marker.style.visibility = 'hidden';
+    else marker.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
   show(callout, !!note);
   if (note) {
     const at = onScreen(note.at, note.up), put = clearOf('callout', (at.x + 1) / 2 * innerWidth, (1 - at.y) / 2 * innerHeight);
-    callout.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px)`;
+    callout.style.visibility = put ? '' : 'hidden';
+    if (put) callout.style.transform = `translate(${put.x.toFixed(1)}px, ${put.y.toFixed(1)}px)`;
   }
 
   if (note?.progress !== undefined) (callout.children[1].children[2] as HTMLElement).style.backgroundSize = `${(clamp(note.progress, 0, 1) * 100).toFixed(1)}% 100%`;
