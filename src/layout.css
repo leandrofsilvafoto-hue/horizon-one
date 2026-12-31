@@ -21,7 +21,7 @@
 html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px)); }
 
 /* The buttons: the large one in the corner, the others around it, each always in its own place under the thumb */
-#actions { position: absolute; right: calc(var(--right) + var(--edge)); bottom: calc(var(--bottom) + var(--edge) + var(--low)); width: 0; height: 0; }
+#actions { position: absolute; right: calc(var(--right) + var(--edge)); bottom: calc(var(--bottom) + var(--edge) + var(--low)); width: calc(var(--big) / 2 + var(--ring) + var(--small) / 2); aspect-ratio: 1; }
 #actions button { --a: calc(-9deg + var(--turn) * var(--slot)); position: absolute; width: var(--small); height: var(--small); min-height: 0; right: calc(var(--big) / 2 - var(--small) / 2 + var(--ring) * cos(var(--a))); bottom: calc(var(--big) / 2 - var(--small) / 2 + var(--ring) * sin(var(--a))); }
 #actions #scan { --slot: 0; } #actions #third { --slot: 1; } #actions #second { --slot: 2; } #actions #arms { --slot: 3; }
 #actions #action { right: 0; bottom: 0; width: var(--big); height: var(--big); }

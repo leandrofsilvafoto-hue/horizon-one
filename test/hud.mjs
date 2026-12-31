@@ -139,7 +139,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await page.waitForSelector('#tour:not(.hide)');
   await settle();
   const bad = [], count = +/of (\d+)/.exec(await page.textContent('#tourCard'))[1];
-  if (count < 9) bad.push(`only ${count} stops`);
+  if (count < 10) bad.push(`only ${count} stops`);
   for (let i = 0; i < count; i++) {
     const off = await page.evaluate(() => { const r = document.getElementById('tourCard').getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; });
     if (off) bad.push(`the card of stop ${i + 1} leaves the screen`);
