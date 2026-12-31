@@ -173,7 +173,7 @@
   #place { transform: translateX(-50%); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   #vitals { bottom: calc(var(--bottom) + 52px); } #bodyNote { bottom: calc(var(--bottom) + 284px); } #actions { bottom: calc(var(--bottom) + 52px); }
 }
-@media (max-width: 1000px) and (min-width: 700px) { #place div:nth-child(n) { display: block; } }
+@media (max-width: 1000px) and (min-width: 700px) { #toast { bottom: 296px; } #place div:nth-child(n) { display: block; } }
 @media (max-width: 600px) {
   #roadTools button { padding: 0 9px; font-size: 12px; } #roadTools button::before { display: block; margin: 0 auto 4px; }
   #stores div { min-width: 0; flex: 1; padding: 3px 4px; } #stores b { font-size: 17px; }
