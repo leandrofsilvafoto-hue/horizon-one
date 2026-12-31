@@ -1,7 +1,7 @@
 // The dark room behind the menus: shows the commander, a building or the rover on a measuring floor. It is drawn in place of the planet while a menu needs it.
 import * as T from 'three';
 import { BLD, WEAPONS, type BuildingKind, type SlotId, type WeaponId } from './data.ts';
-import { GUNS, gunModel } from './guns.ts';
+import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
@@ -111,7 +111,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     else if (to === 'ship') { const s = makeShip(LOOK.accent); s.pose(LANDED); thing = s.group; clear = () => s.discard(); }
     else if (isGun(to)) {
       // On two thin pins over the floor, in the middle of its own length.
-      const group = thing = new T.Group(), gun = meshes(gunModel(to)), long = GUNS[to].muzzle[2];
+      const group = thing = new T.Group(), gun = makeGun(to), long = GUNS[to].muzzle[2];
       gun.position.set(0, 0.42, -(long - (to === 'pistol' ? 0.07 : 0.3)) / 2);
       group.add(gun);
       clear = () => discard(group);
@@ -121,7 +121,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
     const r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.48 : 1.3 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
+    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.46 : to === 'plasma' ? 1.16 : 1.04 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;

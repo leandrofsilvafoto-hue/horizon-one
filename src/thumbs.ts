@@ -1,7 +1,7 @@
 // Small pictures of the buildings and rover for the Build and depot sheets, drawn once at the start.
 import * as T from 'three';
 import { BLD, BUILDINGS, WEAPON_IDS, type BuildingKind, type WeaponId } from './data.ts';
-import { GUNS, gunModel } from './guns.ts';
+import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
@@ -35,7 +35,7 @@ export function drawThumbs(): void {
     discard(group);
   }
   for (const id of WEAPON_IDS) {
-    const group = meshes(gunModel(id)), long = GUNS[id].muzzle[2], back = id === 'pistol' ? 0.07 : id === 'plasma' ? 0.33 : 0.28, mid = (long - back) / 2, size = long + back;
+    const group = makeGun(id), long = GUNS[id].muzzle[2], back = id === 'pistol' ? 0.07 : id === 'plasma' ? 0.33 : 0.28, mid = (long - back) / 2, size = long + back;
     scene.add(group);
     camera.near = 0.01;
     camera.updateProjectionMatrix();
