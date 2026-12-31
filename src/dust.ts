@@ -2,6 +2,7 @@
 // Every speck's path is worked out from the time alone, so the graphics chip does all the moving.
 import * as T from 'three';
 import { LOOK } from './look.ts';
+import { BENT, bending } from './round.ts';
 import { groundAt } from './planet.ts';
 import { NOISE, scene, sunDirection } from './world.ts';
 
@@ -38,7 +39,7 @@ function puffs(): T.DataTexture {
   return map;
 }
 
-const shared = { time: { value: 0 }, lift: { value: 0 }, sun: { value: new T.Vector3() }, tint: { value: new T.Color(LOOK.film.dust) }, flame: { value: new T.Color(LOOK.ship.flame[1]) }, middle: { value: new T.Vector3() } };
+const shared = { bending, time: { value: 0 }, lift: { value: 0 }, sun: { value: new T.Vector3() }, tint: { value: new T.Color(LOOK.film.dust) }, flame: { value: new T.Color(LOOK.ship.flame[1]) }, middle: { value: new T.Vector3() } };
 const attribute = (list: number[], size: number) => new T.InstancedBufferAttribute(new Float32Array(list), size);
 const see = { transparent: true, depthWrite: false };
 
@@ -59,7 +60,7 @@ function clouds(x: number, z: number): T.Mesh {
   shape.instanceCount = CLOUDS;
   return new T.Mesh(shape, new T.ShaderMaterial({
     ...see, uniforms: { ...shared, map: { value: puffs() } },
-    vertexShader: `uniform float time, lift; uniform vec3 middle; attribute vec3 start; attribute vec4 way, kind;
+    vertexShader: `${BENT}uniform float time, lift; uniform vec3 middle; attribute vec3 start; attribute vec4 way, kind;
       varying vec2 spot, turn; varying float thick, high, hot, near;
       void main() {
         float age = time - start.x, part = age / start.y;
@@ -75,7 +76,7 @@ function clouds(x: number, z: number): T.Mesh {
         high = (inverse(viewMatrix) * v).y - way.w;
         hot = lift * exp(-far * .16);
         spot = (uv * .96 + .02 + vec2(mod(kind.z, 2.), floor(kind.z / 2.))) * .5;
-        gl_Position = thick > 0. ? projectionMatrix * v : vec4(2., 2., 2., 1.);
+        gl_Position = thick > 0. ? projectionMatrix * bent(v) : vec4(2., 2., 2., 1.);
       }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 sun, tint, flame; varying vec2 spot, turn; varying float thick, high, hot, near;
       void main() {
@@ -103,7 +104,7 @@ function sheet(x: number, z: number): T.Mesh {
   shape.setIndex(index);
   return new T.Mesh(shape, new T.ShaderMaterial({
     ...see, side: T.DoubleSide, uniforms: shared,
-    vertexShader: 'attribute vec3 polar; varying vec3 q; varying float near; void main() { q = polar; vec4 v = viewMatrix * vec4(position, 1.); near = smoothstep(2., 9., -v.z); gl_Position = projectionMatrix * v; }',
+    vertexShader: BENT + 'attribute vec3 polar; varying vec3 q; varying float near; void main() { q = polar; vec4 v = viewMatrix * vec4(position, 1.); near = smoothstep(2., 9., -v.z); gl_Position = projectionMatrix * bent(v); }',
     fragmentShader: `uniform float time, lift; uniform vec3 sun, tint, flame; varying vec3 q; varying float near;\n${NOISE.replace('i < 6', 'i < 3')}
       void main() {
         float speed = 15. + q.z * 4., from = q.y - time * speed;
@@ -125,11 +126,11 @@ function grit(): T.Points {
   shape.setAttribute('start', new T.Float32BufferAttribute(start, 1));
   return new T.Points(shape, new T.ShaderMaterial({
     ...see, uniforms: shared,
-    vertexShader: `uniform float time; uniform vec3 middle; attribute float start; varying float show;
+    vertexShader: `${BENT}uniform float time; uniform vec3 middle; attribute float start; varying float show;
       void main() {
         float age = time - start, high = .1 + position.z * age - 2.6 * age * age; show = age > 0. && high > 0. ? min(1., age * 6.) : 0.;
         vec4 v = viewMatrix * vec4(middle + vec3(sin(position.x) * (3. + position.y * age), high, cos(position.x) * (3. + position.y * age)), 1.);
-        gl_PointSize = min(7., 95. / -v.z); gl_Position = show > 0. ? projectionMatrix * v : vec4(2., 2., 2., 1.);
+        gl_PointSize = min(7., 95. / -v.z); gl_Position = show > 0. ? projectionMatrix * bent(v) : vec4(2., 2., 2., 1.);
       }`,
     fragmentShader: 'uniform vec3 tint; varying float show; void main() { if (length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(tint * .8, show * .8); }',
   }));

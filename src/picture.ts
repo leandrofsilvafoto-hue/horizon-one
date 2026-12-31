@@ -1,6 +1,8 @@
 // Turns the drawn scene into the finished picture: lights bleed into the dark, then film-like contrast, darker corners and fine grain.
 import * as T from 'three';
 import { LOOK } from './look.ts';
+import { ROUND } from './maths.ts';
+import { FALL } from './round.ts';
 import { rock } from './surfaces.ts';
 
 const P = LOOK.picture;
@@ -37,7 +39,7 @@ const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; u
     float away = smoothstep(14., 62., length(hit.xz - centre.xz)), base = min(hit.y, centre.y + away * 5.); // and hills rise out of it further off
     for (int i = 0; i < 4; i++) {
       vec3 p = hit - way * low * (float(i) + .5) * .25;
-      float wisp = texture2D(noiseMap, p.xz * .0043 + vec2(wind, wind * .4), 1.5).b * .65 + texture2D(noiseMap, p.zx * .0131 - vec2(wind * 1.7, 0.), 2.).b * .35;
+      float wisp = texture2D(noiseMap, p.xz * ${10 / ROUND} + vec2(wind, wind * .4), 1.5).b * .65 + texture2D(noiseMap, p.zx * ${31 / ROUND} - vec2(wind * 1.7, 0.), 2.).b * .35;
       sum += exp(-max(p.y - base, 0.) * .24) * (.16 + smoothstep(.42, .74, wisp));
     }
     return (1. - exp(-sum * low * span * .016 * (1. + 1.8 * abs(way.y) / span) * thick * mix(near, 1., away))) * smoothstep(4., 26., span) * smoothstep(400., 200., span) * .8;
@@ -52,8 +54,8 @@ const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; u
       float k = (float(i) + .5) / 11., a = turn + float(i) * 2.39996; vec3 v = spot(at + vec2(cos(a) * lens.y / lens.x, sin(a)) * wide * k) - here;
       sum += max(dot(v, n) - .012 - z * .0009, 0.) / (dot(v, v) + .06) * smoothstep(3.4, 1.2, length(v));
     }
-    vec3 hit = (stand * vec4(here, 1.)).xyz;
-    float dark = shade * smoothstep(260., 110., z) * smoothstep(.44, .66, texture2D(noiseMap, hit.xz * .0016 - vec2(wind * .8, wind * .3), 3.).b);
+    vec3 hit = (stand * vec4(here, 1.)).xyz; { vec2 off = hit.xz - stand[3].xz; hit.y += dot(off, off) * ${FALL.toFixed(9)}; } // back up to its place on the flat map
+    float dark = shade * smoothstep(260., 110., z) * smoothstep(.44, .66, texture2D(noiseMap, hit.xz * ${4 / ROUND} - vec2(wind * .8, wind * .3), 3.).b);
     gl_FragColor = vec4(clamp(1. - sum * .2, 0., 1.) * (1. - dark), z, mist(hit), 1.);
   }`, { map, px, depthMap, lens, noiseMap: rock, stand: { value: new T.Matrix4() }, thick: { value: 0 }, wind: { value: 0 }, shade: { value: 0 }, corners: { value: true }, near: { value: LOOK.mist.near }, centre: { value: new T.Vector3() } });
 const soften = pass(`void main() { vec3 c = texture2D(map, at).rgb; float sum = 0., all = 0.;

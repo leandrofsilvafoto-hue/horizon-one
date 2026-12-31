@@ -3,7 +3,7 @@ import * as T from 'three';
 import { TUNE, ZERO } from './data.ts';
 import { landingSite, hasOre, others, type Game } from './game.ts';
 import { LOOK } from './look.ts';
-import { clamp, distance, lerp, smooth, turn } from './maths.ts';
+import { clamp, distance, lerp, near, smooth, turn } from './maths.ts';
 import { discard, meshes, wreckModel } from './models.ts';
 import { makeRover, type RoverMesh } from './rover.ts';
 import { resetCrew, showCrew } from './crew.ts';
@@ -32,7 +32,11 @@ type Pose = { x: number; z: number; heading: number };
 export type Before = { man: Pose; rover: Pose | null };
 const pose = (o: Pose): Pose => ({ x: o.x, z: o.z, heading: o.heading });
 export const remember = (g: Game): Before => ({ man: pose(g.s), rover: g.s.rover && pose(g.s.rover) });
-const between = (a: Pose | null, b: Pose, t: number): Pose => !a || distance(a, b) > 3 ? pose(b) : { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), heading: turn(a.heading, b.heading, t) };
+const between = (a: Pose | null, b: Pose, t: number): Pose => {
+  if (!a || distance(a, b) > 3) return pose(b);
+  const from = near(b, a);
+  return { x: lerp(from.x, b.x, t), z: lerp(from.z, b.z, t), heading: turn(a.heading, b.heading, t) };
+};
 
 export function resetActors(): void {
   if (ship) { ship.discard(); man.discard(); }
@@ -87,8 +91,8 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const s = g.s, scenePlaying = g.cutscene;
   const landing = scenePlaying?.kind === 'landing', filmTime = scenePlaying ? scenePlaying.t + t / 60 : 0, out = landing ? stepOut(g, filmTime - FILM.touchdown - WALK_FROM) : null;
   showMan(g, out ?? between(before.man, s, t), d, out?.lift);
-  if (s.rover) showRover(g, rover ??= newRover(), between(before.rover, s.rover, t), true, d);
-  others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), r, false, d));
+  if (s.rover) showRover(g, rover ??= newRover(), s.inRover ? between(before.rover, s.rover, t) : { ...near(s, s.rover), heading: s.rover.heading }, true, d);
+  others(s).forEach((r, i) => showRover(g, spares[i] ??= newRover(), { ...near(s, r), heading: r.heading }, false, d));
   parkedBeams(g);
   if (s.inRover) focus.copy(rover!.group.position).y += 2.5;
   else if (landing) focus.set(s.x, groundAt(s.x, s.z) + 2, s.z);
@@ -188,7 +192,7 @@ function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean, d: number): 
     let s = springs.get(mesh);
     if (!s || distance(s, r) > 4) springs.set(mesh, s = { speed: 0, heading: r.heading, x: r.x, z: r.z, steer: 0, dive: 0, diveV: 0, roll: 0, rollV: 0, sink: 0, sinkV: 0, high: group.position.y });
     // The body leans against what the wheels do: back when it pulls away, forwards when it brakes, outwards in a bend, and it bounces over bumps.
-    const speed = ((r.x - s.x) * sx + (r.z - s.z) * cz) / d, pull = clamp((speed - s.speed) / d, -30, 30), bend = clamp(Math.atan2(sin(r.heading - s.heading), cos(r.heading - s.heading)) / d, -2.5, 2.5), bump = clamp((group.position.y - s.high) / d, -4, 4), k = Math.min(d, 1 / 30);
+    const was = near(r, s), speed = ((r.x - was.x) * sx + (r.z - was.z) * cz) / d, pull = clamp((speed - s.speed) / d, -30, 30), bend = clamp(Math.atan2(sin(r.heading - s.heading), cos(r.heading - s.heading)) / d, -2.5, 2.5), bump = clamp((group.position.y - s.high) / d, -4, 4), k = Math.min(d, 1 / 30);
     s.speed = lerp(s.speed, speed, 0.35);
     s.diveV += (-s.dive * 60 - s.diveV * 7 - pull * 0.12) * k; s.dive = clamp(s.dive + s.diveV * k, -0.07, 0.07);
     s.rollV += (-s.roll * 60 - s.rollV * 7 + bend * speed * 0.24) * k; s.roll = clamp(s.roll + s.rollV * k, -0.08, 0.08);
@@ -207,7 +211,7 @@ function showRover(g: Game, mesh: RoverMesh, r: Pose, now: boolean, d: number): 
 /** Headlights of the rovers nobody is driving. The one being driven has the real lamp. */
 let beams = '';
 function parkedBeams(g: Game): void {
-  const s = g.s, out = [...s.rover && !s.inRover ? [s.rover] : [], ...others(s)].filter(r => !roomAt(s.buildings, r)), key = out.map(r => [r.x, r.z, r.heading].map(n => n.toFixed(1))).join();
+  const s = g.s, out = [...s.rover && !s.inRover ? [s.rover] : [], ...others(s)].filter(r => !roomAt(s.buildings, r)).map(r => ({ ...near(s, r), heading: r.heading })), key = out.map(r => [r.x, r.z, r.heading].map(n => n.toFixed(1))).join();
   if (key === beams) return;
   beams = key;
   showLamplight('rovers', out.map(r => ({ x: r.x + sin(r.heading) * 6.6, z: r.z + cos(r.heading) * 6.6, radius: 3.4, long: 1.55, angle: r.heading, colour: LOOK.light.beam })));

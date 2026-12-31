@@ -22,7 +22,7 @@ test('the fields lie clear of everything else, and each vent has room for a coll
     for (const v of f.vents) assert.equal(placingProblem(g, kind, v, Math.atan2(-v.x, -v.z)), '', `vent ${v.id}`);
     for (const a of f.vents) for (const b of f.vents) assert.ok(a === b || distance(a, b) > 8.4, `${a.id} and ${b.id}`);
   }
-  assert.equal(new Set([...spotsFor('collector'), ...spotsFor('well')].map(v => v.id)).size, 17);
+  assert.equal(new Set([...spotsFor('collector'), ...spotsFor('well')].map(v => v.id)).size, 43);
 });
 
 test('you find a field by its vapour, and can then build a collector', () => {

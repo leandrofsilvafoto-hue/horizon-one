@@ -21,7 +21,7 @@ const withRig = (kind = 'iron', level?: 2 | 3) => {
 const run = (g: ReturnType<typeof makeGame>, seconds: number) => { for (let i = 0; i < seconds * 60; i++) tick(g); };
 
 test('every underground deposit has room for a rig, and there is something of everything', () => {
-  assert.equal(seams.length, 18);
+  assert.equal(seams.length, 32);
   assert.deepEqual([...new Set(seams.map(o => o.kind))].sort(), [...MINERALS].sort());
   const g = makeGame({ ...newState('helix'), savedAt: 1 });
   for (const o of seams) {

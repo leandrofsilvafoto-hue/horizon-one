@@ -35,13 +35,19 @@ function pillar(out: { places: number[]; index: number[] }, x: number, z: number
 }
 /** A stand of pillars packed like honeycomb, tallest towards the back, leaning out at the front, with fallen ones around. */
 function columns(seed: number, wide: number, r: number, tall: number, plain = false): { places: number[]; index: number[] } {
-  const roll = dice(seed), out = { places: [] as number[], index: [] as number[] }, pitch = r * 1.76, n = Math.ceil(wide / pitch);
+  const roll = dice(seed), out = { places: [] as number[], index: [] as number[] }, pitch = r * 1.76, n = Math.ceil(wide / pitch), all: { x: number; z: number; h: number; from: number }[] = [];
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
     const x = (i + (j & 1) / 2) * pitch, z = j * pitch * 0.87, d = hypot(x, z * 1.25) / wide, edge = d + (roll() - 0.5) * 0.3;
     if (edge > 1) continue;
     const back = 0.5 - z / wide * 0.5, h = tall * (0.1 + 0.9 * (1 - edge) ** 0.8 * back) * (0.5 + roll() * 0.85);
+    if (h > r * 0.5) all.push({ x, z, h, from: out.index.length });
     if (h > r * 0.5) pillar(out, x, z, r * (0.96 + roll() * 0.08), h, x / wide * 0.2 + 0.05, z / wide * 0.24, roll, plain);
   }
+  // Far away, leave out the sides that stand against a taller neighbour: nobody can see them.
+  if (plain) out.index = all.flatMap((p, k) => out.index.slice(p.from, all[k + 1]?.from).filter((_, i) => {
+    const side = Math.floor(i / 6), a = (side + 0.5) / 6 * PI * 2;
+    return side > 5 || !all.some(o => o.h > p.h + 0.1 && hypot(o.x - p.x - sin(a) * pitch, o.z - p.z - cos(a) * pitch) < pitch * 0.3);
+  }));
   return out;
 }
 /** 0 to 2: three stands to choose from. plain: without bevels, for far away. */

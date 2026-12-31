@@ -129,7 +129,7 @@ let space: Space | null = null;
 function makeSpace(): Space {
   paintPlanet();
   const room = new T.Scene(), sky = new T.Group(), ship = new T.Group();
-  room.fog = new T.Fog('#000', 1e6, 2e6); // there is none in space, but the rock surface asks how far away it is
+  room.fog = new T.FogExp2('#000', 0); // there is none in space, but the rock surface asks how far away it is. This kind also means no bend, see surfaces.ts
   room.environment = scene.environment;
   room.environmentIntensity = 0.42;
   const dome = new T.Mesh(new T.SphereGeometry(20000, 24, 16), new T.ShaderMaterial({

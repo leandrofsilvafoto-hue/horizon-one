@@ -6,7 +6,10 @@ import { clamp, lerp, type Point } from './maths.ts';
 const { sin, cos, hypot, floor, min, max, PI } = Math;
 /** angle: the way the mouth looks out. middle: where the tunnels begin, far off the map; they run towards -z from there. */
 export type Mine = { id: number; name: string; kind: DepositKind; x: number; z: number; angle: number; middle: number };
-const FAR = 1100, APART = 400;
+// The rock is as uneven as it was when the mines lay at 1100, before the map grew.
+const FAR = 5200, APART = 400;
+/** How much further off the mines lie since the map grew. Saves from before that are moved along. */
+export const MINES_MOVED = FAR - 1100;
 const mine = (id: number, kind: DepositKind, x: number, z: number, angle: number): Mine => ({ id, name: 'Shaft 0' + (id + 1), kind, x, z, angle, middle: FAR + id * APART });
 /** The places were chosen where level ground meets a hillside, away from every deposit. */
 export const mines: Mine[] = [
@@ -17,7 +20,7 @@ export const mines: Mine[] = [
   mine(4, 'titan', -163, -212, 2.49),
 ];
 
-export const isBelow = (p: Point): boolean => p.x > 700;
+export const isBelow = (p: Point): boolean => p.x > 4000;
 /** The mine somebody is in, or null on the surface. */
 export const mineAt = (p: Point): Mine | null => isBelow(p) ? mines[clamp(Math.round((p.x - FAR) / APART), 0, mines.length - 1)] : null;
 
@@ -75,7 +78,7 @@ export function rockAt(m: Mine, x: number, z: number): number {
     const dx = s.bx - s.ax, dz = s.bz - s.az, t = clamp(((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz), 0, 1);
     join(hypot(x - s.ax - dx * t, z - s.az - dz * t) - lerp(s.ar, s.br, t));
   }
-  return off + (rough(x / 5.3, z / 5.3) * 0.7 + rough(x / 2.1 + 40, z / 2.1) * 0.35) * clamp(-z / 5, 0, 1);
+  return off + (rough((x - MINES_MOVED) / 5.3, z / 5.3) * 0.7 + rough((x - MINES_MOVED) / 2.1 + 40, z / 2.1) * 0.35) * clamp(-z / 5, 0, 1);
 }
 /** Which way the rock is nearest, as a step of one metre. e: how closely to look; more leaves out small bumps. */
 export function toRock(m: Mine, x: number, z: number, e = 0.3): Point {
@@ -84,6 +87,7 @@ export function toRock(m: Mine, x: number, z: number, e = 0.3): Point {
 }
 /** The floor goes down the further in you are. */
 export function floorBelow(x: number, z: number): number {
+  x -= MINES_MOVED;
   return -0.075 * max(0, -z - 4) + (rough(x / 6, z / 6) * 0.22 + rough(x / 2.3, z / 2.3) * 0.08) * clamp(-z / 6, 0, 1);
 }
 

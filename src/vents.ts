@@ -10,6 +10,8 @@ const { sin, cos, PI } = Math;
 /** kind, x, z, radius, vents, whether there is lava. Chosen on level ground, clear of deposits, mines, the wreck and what lies underground. */
 const PLACES: [Field['kind'], number, number, number, number, boolean][] = [
   ['thermal', -64, 72, 15, 3, false], ['thermal', 160, -136, 20, 4, true], ['thermal', 100, -268, 22, 5, true], ['ice', 72, -8, 12, 2, false], ['ice', 0, -192, 14, 3, false],
+  // Since the map grew.
+  ['thermal', 524, 240, 26, 6, true], ['ice', 559, -204, 16, 4, false], ['thermal', -146, -776, 30, 7, true], ['ice', -112, 616, 18, 4, false], ['thermal', -371, 224, 24, 5, true],
 ];
 const FIRST = 3000;
 export const fields: Field[] = PLACES.map(([kind, x, z, radius, count, hot], id) => {

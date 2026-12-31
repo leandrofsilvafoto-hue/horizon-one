@@ -22,6 +22,7 @@ export type GameEvent =
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
+  | { type: 'round'; dx: number; dz: number } // over the line where the map joins up: everything near the camera moves along by this much
   | { type: 'save' };
 export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan';
 

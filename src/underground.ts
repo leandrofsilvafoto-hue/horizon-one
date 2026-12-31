@@ -19,13 +19,15 @@ const FIRST = 2000;
 const WANTED: [DepositKind, number, number][] = [
   ['iron', 58, 500], ['copper', 78, 400], ['silica', 84, 450], ['ice', 100, 400], ['lithium', 122, 300], ['iron', 140, 700], ['titan', 150, 350], ['copper', 175, 550], ['silica', 185, 600],
   ['titan', 205, 450], ['uranium', 215, 180], ['lithium', 225, 400], ['iridium', 235, 160], ['iron', 245, 900], ['ice', 255, 600], ['titan', 270, 600], ['uranium', 285, 260], ['iridium', 300, 240],
+  // Since the map grew: larger ones, further out.
+  ['iron', 390, 1600], ['copper', 430, 1300], ['silica', 470, 1500], ['ice', 500, 1300], ['lithium', 540, 1000], ['titan', 580, 1200], ['iron', 620, 2200], ['uranium', 650, 600], ['copper', 680, 1800], ['iridium', 700, 550], ['lithium', 730, 1400], ['titan', 750, 1700], ['uranium', 770, 800], ['iridium', 780, 750],
 ];
 export const seams: Seam[] = [];
 let seed = 90210;
 const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 for (const [kind, far, full] of WANTED) for (let tries = 0; tries < 400; tries++) {
   const a = random() * 6.28, d = far + (random() - 0.5) * 12, x = Math.sin(a) * d, z = Math.cos(a) * d, at = { x, z };
-  if (roughness(x, z, 5) > 1.4 || distance(at, ZERO) < 35 || mines.some(m => distance(m, at) < 32) || depositSpots.some(o => !o.bare && distance(o, at) < 9) || seams.some(o => distance(o, at) < 45) || fields.some(f => distance(f, at) < f.radius + 12)) continue;
+  if (roughness(x, z, 5) > 1.4 || distance(at, ZERO) < 35 || mines.some(m => distance(m, at) < 32) || depositSpots.some(o => (!o.bare || o.late) && distance(o, at) < 9) || seams.some(o => distance(o, at) < 45) || fields.some(f => distance(f, at) < f.radius + 12)) continue;
   seams.push({ id: FIRST + seams.length, kind, x, z, full });
   break;
 }

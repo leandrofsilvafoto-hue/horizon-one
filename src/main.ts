@@ -15,7 +15,7 @@ import { openBase, openBuilding } from './base.ts';
 import { resetCables, showCables } from './cables.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
-import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
+import { inside, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
@@ -31,10 +31,12 @@ import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
 import { isChest } from './chests.ts';
 import { openStorage } from './storage.ts';
+import { isBelow } from './mines.ts';
 import { el, show } from './page.ts';
 import { resetRoads, showRoads } from './paths.ts';
 import { scan } from './finding.ts';
 import { depositSpots, groundAt } from './planet.ts';
+import { homeward, newCourse } from './round.ts';
 import { openSaves, readSettings, readTracks, writeSettings, writeSlot, writeTracks, type Settings } from './save.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
@@ -47,10 +49,11 @@ import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
-import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, watchFrameRate } from './view.ts';
-import { movePuffs, puff, showCrags, showDeposits } from './world.ts';
+import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
+import { movePuffs, puff, shiftPuffs, showCrags, showDeposits } from './world.ts';
 
 let game: Game | null = null;
+let course = newCourse();
 let slot = 0;
 let before: Before | null = null;
 let settings: Settings;
@@ -64,6 +67,7 @@ function startGame(into: number, s: State): void {
   game = makeGame(structuredClone(s));
   dress();
   before = remember(game);
+  course = newCourse();
   setTracks(null);
   const mine = game;
   void readTracks(into, s.played).then(t => { if (t && game === mine) setTracks(t); });
@@ -127,6 +131,7 @@ function handle(e: GameEvent): void {
     case 'save': return void saveGame();
     case 'mined': minedSound(e.deposit.kind, game!.s.inRover); return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
+    case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building);
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
@@ -211,7 +216,12 @@ function frame(now: number): void {
         owed -= TICK;
         before = remember(g);
         if (sheetOpen() || g.paving) tickBase(g); // the suit does not use air while you plan
-        else { g.input = { ...direction(), mine: holdingAction() }; tick(g); }
+        else {
+          g.input = { ...direction(), mine: holdingAction() };
+          tick(g);
+          const { x, z } = g.input;
+          if (!isBelow(g.s)) look.yaw += homeward(course, me(g), Math.hypot(x, z) > 0.3 && !g.cutscene ? Math.atan2(x, z) : null); // see round.ts
+        }
         if (g.events.length) runEvents();
       }
     }
