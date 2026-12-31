@@ -1,5 +1,6 @@
 // The planet you see: ground, rocks, deposits, sky, sun and dust.
 import * as T from 'three';
+import type { VehicleKind } from './vehicles.ts';
 import { crags, cragsLeft, type CragKind } from './crags.ts';
 import { DAY, MINERALS, type DepositKind } from './data.ts';
 import { hasOre, type Deposit } from './game.ts';
@@ -7,7 +8,8 @@ import { simpler } from './far.ts';
 import { LOOK } from './look.ts';
 import { HALF, ROUND, clamp, lerp, near, smooth, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
-import { CELL, CELLS, cornerAt, depositSpots, exactHeight, groundAt, noise, rocks, stars as starSpots, type Rock } from './planet.ts';
+import { CELL, CELLS, changedCorners, cornerAt, depositSpots, exactHeight, groundAt, holeAt, holeAtCorner, noise, rocks, stars as starSpots, type Rock } from './planet.ts';
+import { PILLARS, pillarUnits } from './pillars.ts';
 import { FALL, bending } from './round.ts';
 import { archShape, boulderShapes, cliffShapes, columnShapes, depositShape } from './stones.ts';
 import { cragMaterial, cut, cutMaterial, oreMaterial, oreShine, rockMaterial, softSpot } from './surfaces.ts';
@@ -120,18 +122,23 @@ const squareIndex = (() => {
   return new T.Uint16BufferAttribute(index, 1);
 })();
 const G0 = LOOK.ground, [low, mid, high, cliff, tone] = [G0.low, G0.mid, G0.high, G0.cliff, '#000'].map(c => new T.Color(c));
-function makeSquare(u: number, v: number): Square {
-  const W = ACROSS + 1, places = new Float32Array(W * W * 3), colours = new Float32Array(W * W * 3), slopes = new Float32Array(W * W * 3), g = new T.BufferGeometry();
-  for (let j = 0, q = 0; j < W; j++) for (let i = 0; i < W; i++, q += 3) {
-    const a = u * ACROSS + i, b = v * ACROSS + j, x = a * CELL - HALF, z = b * CELL - HALF, h = cornerAt(a, b);
+/** Work out one corner of a square: its place, colour and lean. a, b: which corner of the planet. q: where its three numbers begin. */
+function setCorner(a: number, b: number, q: number, places: ArrayLike<number> & { [n: number]: number }, colours: ArrayLike<number> & { [n: number]: number }, slopes: ArrayLike<number> & { [n: number]: number }): void {
+    const x = a * CELL - HALF, z = b * CELL - HALF, h = cornerAt(a, b);
     const steep = hypot(exactHeight(x + 3, z) - exactHeight(x - 3, z), exactHeight(x, z + 3) - exactHeight(x, z - 3)) / 6;
-    tone.copy(low).lerp(mid, smooth(-9, -1, h)).lerp(high, smooth(2, 12, h) * 0.9).lerp(cliff, smooth(0.42, 0.8, steep)).multiplyScalar(0.93 + noise(x / 5, z / 5) * 0.13).toArray(colours, q);
+    tone.copy(low).lerp(mid, smooth(-9, -1, h)).lerp(high, smooth(2, 12, h) * 0.9).lerp(cliff, smooth(0.42, 0.8, steep)).multiplyScalar(0.93 + noise(x / 5, z / 5) * 0.13);
+    const dug = holeAtCorner(a, b);
+    if (dug) tone.multiplyScalar(dug > 0 ? 1 - 0.38 * smooth(0, 1.6, dug) : 1.1); // fresh ground is darker, what was thrown out is pale
+    tone.toArray(colours as number[], q);
     places[q] = x; places[q + 1] = h; places[q + 2] = z;
     // The lean of the six triangles that meet here, from the heights around, so that squares join without a seam.
     const w = cornerAt(a - 1, b), e = cornerAt(a + 1, b), n = cornerAt(a, b - 1), s = cornerAt(a, b + 1), ne = cornerAt(a + 1, b - 1), sw = cornerAt(a - 1, b + 1);
     const nx = 2 * (w - e) + (n - ne) + (sw - s), nz = 2 * (n - s) + (w - sw) + (ne - e), l = hypot(nx, 6 * CELL, nz);
     slopes[q] = nx / l; slopes[q + 1] = 6 * CELL / l; slopes[q + 2] = nz / l;
-  }
+}
+function makeSquare(u: number, v: number): Square {
+  const W = ACROSS + 1, places = new Float32Array(W * W * 3), colours = new Float32Array(W * W * 3), slopes = new Float32Array(W * W * 3), g = new T.BufferGeometry();
+  for (let j = 0, q = 0; j < W; j++) for (let i = 0; i < W; i++, q += 3) setCorner(u * ACROSS + i, v * ACROSS + j, q, places, colours, slopes);
   g.setAttribute('position', new T.BufferAttribute(places, 3));
   g.setAttribute('color', new T.BufferAttribute(colours, 3));
   g.setAttribute('normal', new T.BufferAttribute(slopes, 3));
@@ -187,9 +194,14 @@ function layGround(x: number, z: number, reach: number): void {
   });
 }
 
+/** Loose rocks by the corner of the ground nearest to them, for when somebody digs there. */
+const lying = new Map<number, { field: Field; i: number; high: number }[]>();
+const nearestCorner = (p: Point) => ((Math.round((p.z + HALF) / CELL) + CELLS) % CELLS) * CELLS + (Math.round((p.x + HALF) / CELL) + CELLS) % CELLS;
+for (const field of fields) field.places.forEach((p, i) => { const q = nearestCorner(p), o = { field, i, high: field.poses[i].elements[13] - groundAt(p.x, p.z) }; if (lying.has(q)) lying.get(q)!.push(o); else lying.set(q, [o]); });
+
 /* ---------- Rock formations ---------- */
 const plain = { columns: columnShapes(true), cliff: cliffShapes(true).map(c => simpler(c, 0.9)) };
-const formations: { field: Field; mine: typeof crags; stand: T.Matrix4[] }[] = [];
+const formations: { field: Field; mine: typeof crags; stand: T.Matrix4[]; foot: number[] }[] = [];
 for (const [kind, shapes] of [['columns', columnShapes()], ['cliff', cliffShapes()], ['arch', [archShape(5), archShape(12), archShape(31)]]] as [CragKind, T.BufferGeometry[]][]) shapes.forEach((shape, k) => {
   const mine = crags.filter(c => c.kind === kind && c.shape === k);
   if (!mine.length) return shape.dispose();
@@ -203,7 +215,7 @@ for (const [kind, shapes] of [['columns', columnShapes()], ['cliff', cliffShapes
     helper.updateMatrix();
     field.poses[i].copy(helper.matrix);
   });
-  formations.push({ field, mine, stand: field.poses.map(p => p.clone()) });
+  formations.push({ field, mine, stand: field.poses.map(p => p.clone()), foot: field.poses.map(p => p.elements[13]) });
 });
 let left = crags;
 /** Take away the formations that stand where something has been built. */
@@ -213,6 +225,51 @@ export function showCrags(buildings: Point[], roads: { a: Point; b: Point; c: Po
   left = now;
   shadeCrags();
   for (const f of formations) f.mine.forEach((c, i) => { f.field.poses[i].copy(f.stand[i]); if (!now.includes(c)) f.field.poses[i].elements[15] = 0; });
+  stale = true;
+}
+
+/* ---------- Digging ---------- */
+/** Goes up whenever the shape of the ground changes, for things that lie on it. */
+export let groundTurn = 0;
+/** Bring the drawn ground, the rocks on it and the pillars up to date with what has been dug. dug: State.seams. */
+let sunk = '';
+export function showDigging(dug: Record<string, number> | undefined): void {
+  if (changedCorners.size) {
+    const again = new Set<number>(), touched = new Set<Square>();
+    for (const q of changedCorners) for (const j of [-1, 0, 1]) for (const i of [-1, 0, 1]) again.add(((Math.floor(q / CELLS) + j + CELLS) % CELLS) * CELLS + (q % CELLS + i + CELLS) % CELLS);
+    for (const q of again) {
+      const a = q % CELLS, b = Math.floor(q / CELLS), i = a % ACROSS, j = b % ACROSS;
+      // A corner on an edge belongs to the squares on both sides.
+      for (const [u, x] of i ? [[Math.floor(a / ACROSS), i]] : [[a / ACROSS, 0], [(a / ACROSS + LAPS - 1) % LAPS, ACROSS]]) for (const [v, z] of j ? [[Math.floor(b / ACROSS), j]] : [[b / ACROSS, 0], [(b / ACROSS + LAPS - 1) % LAPS, ACROSS]]) {
+        const s = squares[v * LAPS + u];
+        if (!s) continue;
+        const { position, color, normal } = s.ground.geometry.attributes as Record<string, T.BufferAttribute>;
+        setCorner(u * ACROSS + x, v * ACROSS + z, (z * (ACROSS + 1) + x) * 3, position.array, color.array, normal.array);
+        touched.add(s);
+      }
+      for (const { field, i: n, high } of lying.get(q) ?? []) { // rocks go down with the ground, and are gone once it is a real hole
+        const p = field.places[n], pose = field.poses[n].elements;
+        pose[13] = groundAt(p.x, p.z) + high; pose[15] = holeAt(p) > 0.35 ? 0 : 1;
+      }
+    }
+    changedCorners.clear();
+    for (const s of touched) { for (const k of ['position', 'color', 'normal']) s.ground.geometry.attributes[k].needsUpdate = true; s.ground.geometry.computeBoundingSphere(); s.old = true; }
+    groundTurn++;
+    stale = true;
+  }
+  let key = '';
+  for (const c of crags) if (c.kind === 'columns') key += dug?.[PILLARS + c.id] ?? 0;
+  if (key === sunk) return;
+  sunk = key;
+  for (const f of formations) if (f.mine[0].kind === 'columns') f.mine.forEach((c, i) => {
+    // Cut down from the top, and sinking a little as what holds it goes.
+    const share = Math.min(1, (dug?.[PILLARS + c.id] ?? 0) / pillarUnits(c)), pose = f.stand[i].elements;
+    pose[4] = 0; pose[6] = 0; pose[5] = c.size * (1 - 0.82 * share);
+    pose[13] = f.foot[i] - share * 2.6;
+    const gone = f.field.poses[i].elements[15] === 0;
+    f.field.poses[i].copy(f.stand[i]);
+    if (gone) f.field.poses[i].elements[15] = 0;
+  });
   stale = true;
 }
 
@@ -367,13 +424,15 @@ export function filmLamp(at: T.Vector3, strength: number, colour: string): void 
   lamp.intensity = strength;
   lamp.color.set(colour);
 }
+/** Where the light of each starts, ahead and up, clear of its own body and arm. */
+const HEADLIGHT: Record<VehicleKind, [number, number]> = { light: [2.2, 2.2], heavy: [3.3, 3.2], digger: [5.4, 2.8] };
 /** Point the helmet lamp, or the rover's headlights. */
-export function aimTorch(at: T.Vector3, heading: number, rover: boolean, on: boolean): void {
-  const x = sin(heading), z = cos(heading), ahead = rover ? 3.3 : 0.4, reach = rover ? 26 : 13;
+export function aimTorch(at: T.Vector3, heading: number, rover: VehicleKind | null, on: boolean): void {
+  const x = sin(heading), z = cos(heading), ahead = rover ? HEADLIGHT[rover][0] : 0.4, reach = rover ? 26 : 13;
   torchOn = on;
   torch.angle = rover ? 0.62 : 0.5;
   torchPower = rover ? 3.5 : 1;
-  torch.position.set(at.x + x * ahead, at.y + (rover ? 3.2 : 2.2), at.z + z * ahead);
+  torch.position.set(at.x + x * ahead, at.y + (rover ? HEADLIGHT[rover][1] : 2.2), at.z + z * ahead);
   torch.target.position.set(at.x + x * reach, groundAt(at.x + x * reach, at.z + z * reach) + 0.3, at.z + z * reach);
 }
 

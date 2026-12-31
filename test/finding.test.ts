@@ -13,7 +13,7 @@ const landed = () => { const g = makeGame({ ...newState('helix'), savedAt: 1 });
 const run = (g: ReturnType<typeof landed>, seconds: number) => { for (let i = 0; i < seconds * 60; i++) tick(g); };
 
 test('minerals are scarce, but there is enough of each to finish', () => {
-  const real = depositSpots.filter(d => !d.bare && d.mine === undefined && distance(d, { x: 0, z: 0 }) < 340), NEED = { iron: 245, silica: 125, ice: 20, copper: 35, lithium: 15, titan: 24, uranium: 34, iridium: 53 };
+  const real = depositSpots.filter(d => !d.bare && d.mine === undefined && distance(d, { x: 0, z: 0 }) < 340), NEED = { iron: 245, silica: 125, ice: 20, copper: 35, lithium: 15, titan: 24, uranium: 34, iridium: 53, stone: 0, sand: 0 };
   assert.ok(real.length < 140, String(real.length));
   assert.ok(depositSpots.filter(d => d.id >= 4000).length > 180, 'and rich fields far away');
   for (const k of MINERALS) assert.ok(real.filter(d => d.kind === k).reduce((n, d) => n + d.full * PACE.fuller, 0) > NEED[k] * (k === 'iridium' ? 0.9 : 1.2), k);

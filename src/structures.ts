@@ -10,6 +10,7 @@ import { garden } from './garden.ts';
 import { ADDED, aerial, cooler } from './improved.ts';
 import { collectorParts } from './collector.ts';
 import { rigParts } from './rig.ts';
+import { quarryParts } from './quarry.ts';
 import { PLANS, planOf } from './plans.ts';
 
 const { sin, cos, PI } = Math;
@@ -228,6 +229,7 @@ const SHAPES: Record<BuildingKind, Maker> = {
   rig(accent, level) { const r = rigParts(accent, level); return model(r.parts, r.decals, 0.7); },
   collector(accent, level) { const c = collectorParts(accent, level); return { ...model(c.parts, c.decals, 0.7), glass: model(c.glass).solid }; },
   well(accent, level) { const c = collectorParts(accent, level); return { ...model(c.parts, c.decals, 0.7), glass: model(c.glass).solid }; },
+  quarry(accent, level) { const q = quarryParts(accent, level); return model(q.parts, q.decals, 0.7); },
   comms(accent) {
     // A slim lattice mast on three legs with a great dish, and a small cabin at its foot.
     const p: Part[] = [turned([[0, 0], [4.7, 0], [4.6, 0.24], [4.3, 0.36], [0, 0.38]], 6, C.dark, 0, 0, 0), turned([[0, 0.3], [2.3, 0.3], [2.2, 0.7], [0, 0.75]], 6, C.band, 0, 0, -0.6)];
