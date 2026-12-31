@@ -1,7 +1,6 @@
 // Touch, mouse, keyboard and game controller, turned into the same few actions.
 import { clamp } from './maths.ts';
 import { el, show } from './page.ts';
-import { wakeSound } from './sound.ts';
 import { look, slideOver, turnCamera, zoomCamera } from './view.ts';
 
 export type Controls = {
@@ -54,7 +53,6 @@ export function direction(): { x: number; z: number } {
 
 export function listen(c: Controls): void {
   view.addEventListener('pointerdown', e => {
-    wakeSound();
     if (!c.playing()) return;
     try { view.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     if (c.drawing()) {
@@ -105,7 +103,6 @@ export function listen(c: Controls): void {
 
   button.addEventListener('pointerdown', e => {
     e.preventDefault();
-    wakeSound();
     held = true;
     try { button.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     c.action();

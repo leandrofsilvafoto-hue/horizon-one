@@ -8,7 +8,6 @@ import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
-import { engineSound } from './sound.ts';
 import { groundScan, kitMaterial, cragMaterial } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
 import { endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
@@ -276,7 +275,6 @@ function inSpace(t: number): T.Scene {
   spots.needsUpdate = true;
   shoot(lens);
   s.sky.position.copy(camera.position);
-  engineSound(t < FILM.leave ? 0.16 : t < FILM.alongside ? 0.25 + 0.75 * Math.exp(-((t - FILM.leave - 2.4) ** 2) / 1.6) : t < FILM.entry ? 0.45 : 0.3 + 0.7 * heat, t < FILM.entry ? 0.35 : 0.35 + 0.6 * heat);
   return s.room;
 }
 
@@ -299,7 +297,6 @@ function onGround(g: Game, t: number): void {
     aim.y = lerp(eye.y, aim.y, 0.8);
     shoot(38);
     centreSky(camera.position);
-    engineSound(0.5, 0.5);
     return;
   }
   if (t < FILM.sky + GEAR_DOWN) {
@@ -312,7 +309,6 @@ function onGround(g: Game, t: number): void {
     shake(t, 0.035);
     shoot(44);
     centreSky(camera.position);
-    engineSound(0.8, 0.6);
     return;
   }
   const left = FILM.touchdown - t, k = between(t, FILM.sky + CROSSING, FILM.touchdown + 1.5), body = landerShip().group.position;
@@ -333,7 +329,6 @@ function onGround(g: Game, t: number): void {
     camera.updateProjectionMatrix();
   }
   centreSky(camera.position);
-  engineSound(left > 0 ? 0.25 + 0.75 * smooth(500, 10, body.length()) : 1 - smooth(0, 1, -left), 0.7);
 }
 
 /* ---------- Words on the screen ---------- */
@@ -389,7 +384,6 @@ function endFilm(): void {
   playing = false;
   if (skyFire) { skyFire.removeFromParent(); skyFire.geometry.dispose(); skyFire.material.dispose(); skyFire = null; }
   comeBack();
-  engineSound(0, 0);
   show(el('film'), false);
   camera.fov = gameLens();
   camera.updateProjectionMatrix();

@@ -17,7 +17,10 @@ import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { inside, makeGame, stateToSave, type Game, type GameEvent } from './game.ts';
 import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
+import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
+import { hear, minedSound } from './heard.ts';
+import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
 import { showRigs, type RigNow } from './rigs.ts';
@@ -37,7 +40,7 @@ import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } 
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
-import { play, setMuted } from './sound.ts';
+import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
 import { drawThumbs } from './thumbs.ts';
@@ -113,7 +116,7 @@ function handle(e: GameEvent): void {
     case 'radio': return radio(e.text);
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
-    case 'mined': return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'mined': minedSound(e.deposit.kind, game!.s.inRover); return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, e.building, e.station) : openBuilding(game!, e.building);
@@ -135,6 +138,7 @@ function menu(): void {
 /** Flip one setting. Returns false if that is not a setting. */
 function change(id: string): boolean {
   if (id === 'sound') settings.muted = !settings.muted;
+  else if (id === 'music') settings.music = !settings.music;
   else if (id === 'fps') settings.showFps = !settings.showFps;
   else return false;
   applySettings();
@@ -142,7 +146,7 @@ function change(id: string): boolean {
   return true;
 }
 function titleSettings(): void { openSettings(settings, id => { if (change(id)) titleSettings(); }); }
-function applySettings(): void { setMuted(settings.muted); show(el('fps'), settings.showFps); }
+function applySettings(): void { setSound(!settings.muted, settings.music); show(el('fps'), settings.showFps); }
 
 const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
 const controls: Controls = {
@@ -187,7 +191,7 @@ function frame(now: number): void {
   watchFrameRate(real);
   readController(controls, d);
   const g = game;
-  if (!g) { poseForTitle(); aimTitleCamera(); }
+  if (!g) { poseForTitle(); aimTitleCamera(); stopScore(2); playMood('title'); }
   else {
     const playing = !sheetOpen();
     if (playing || sheetRuns()) { // the base keeps working behind the menus of its buildings
@@ -222,6 +226,12 @@ function frame(now: number): void {
     if (playing) showHud(g, d);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
+  if (g) {
+    const playing = !sheetOpen();
+    if (g.cutscene?.kind === 'landing') filmSound(g.cutscene.t, !playing);
+    hear(g, d, { here: inside(g), yaw: look.yaw, playing, running: sheetRuns() });
+  }
+  settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
   if (g && !g.cutscene && el('hud').classList.contains('hide')) { show(el('hud'), true); drawFrame(); }
   movePuffs(d, camera.quaternion);
@@ -252,9 +262,11 @@ async function boot(): Promise<void> {
   readyStage();
   fitScreen();
   addEventListener('resize', fitScreen);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { leave(); restSound(); } else carryOn(); });
   addEventListener('pagehide', leave);
   listen(controls);
+  for (const touch of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(touch, wakeSound, true); // before any button can stop it: the opening starts from one
+  addEventListener('click', e => { if ((e.target as Element).closest?.('button')) play('tap'); });
   setTabs(openTab);
   setUpRoading(() => game, act(pressSecond));
   el('skip').onclick = () => { if (game) skipArrival(game); };
@@ -271,6 +283,7 @@ async function boot(): Promise<void> {
     drawThumbs(); // again, now with the real hull
     fitScreen();
   }
+  await loadSounds();
   await setUpOffline(canSave); // last, because storing every file would slow the pictures down
 }
 boot().catch(e => { console.error(e); (window as { stuck?: () => void }).stuck?.(); });
