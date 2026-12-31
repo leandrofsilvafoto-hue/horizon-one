@@ -144,7 +144,7 @@ function drive(g: Game, d: number): void {
   for (const o of others(g.s)) keepOffRover(o, r);
   // Something solid took the speed out of it.
   const lost = (along - (r.x - before.x) * sx - (r.z - before.z) * cz) / d;
-  if (lost > g.speed * 0.5 && g.speed > 0) { crash(g, r, lost); g.speed *= 0.3; }
+  if (lost > g.speed * 0.5 && g.speed > 0) { crash(g, r, lost); g.speed = max(g.speed - lost, g.speed * 0.3); }
   const went = distance(r, before);
   wearDown(r, went, bareGround(g.s.buildings, g.s.roads, r));
   r.charge = max(0, r.charge - went / roverRange(g));

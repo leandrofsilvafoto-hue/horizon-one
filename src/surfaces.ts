@@ -291,9 +291,10 @@ const kitShader = (wear: T.Vector3): T.Material['onBeforeCompile'] => s => {
         diffuseColor.rgb = mix(diffuseColor.rgb, rust * (.5 + fine), solid * streaks * .62);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(bare, rust, .5) * (.3 + fine), solid * chips * .8);
         diffuseColor.rgb = mix(diffuseColor.rgb, soot, solid * black * .9);
+        if (vFinish.w > .01) diffuseColor.rgb *= 1. - .9 * step(.999, vWear.x); // its lights are out
         shabby = solid * max(max(streaks * .7, chips), black);
-        float up = dot(normalize(vNormal), viewMatrix[1].xyz), foot = smoothstep(.3 + 2.2 * vWear.y, -.2, vSpot.y + (patchy - .5) * 1.6);
-        buried = clamp(smoothstep(.95 - 1.1 * vWear.y, 1.25 - 1.1 * vWear.y, up * .75 + patchy * .3 + fine * .25) * min(1., vWear.y * 2.6) + foot * min(1., vWear.y * 1.6) + vWear.y * .3 * patchy, 0., 1.) * .94;
+        float up = dot(normalize(vNormal), viewMatrix[1].xyz), foot = smoothstep(.3 + 1.5 * vWear.y, -.2, vSpot.y + (patchy - .5) * 1.6);
+        buried = clamp(smoothstep(1. - .74 * vWear.y, 1.3 - .74 * vWear.y, up * .75 + patchy * .35 + fine * .3) * min(1., vWear.y * 2.6) + foot * min(1., vWear.y * 1.6) + vWear.y * .22 * patchy, 0., 1.) * .92;
         diffuseColor.rgb = mix(diffuseColor.rgb, sand * (.55 + .7 * fine), buried);
       }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.y + (stone ? 0. : (.8 - plate.b) * .5 * plating) + dirt * .5 + max(shabby * .4, buried * .8), .06, 1.);')
