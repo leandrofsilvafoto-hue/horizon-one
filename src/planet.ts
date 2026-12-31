@@ -189,7 +189,7 @@ for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind,
 // Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
 const KEEP: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 3, copper: 3, lithium: 3, uranium: 1, iridium: 1 }; // one cluster in this many
 /** Since the map grew: fewer still near the base, and rich fields far away instead. */
-const KEEP_NOW: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 6, copper: 6, lithium: 6, uranium: 2, iridium: 1 };
+const KEEP_NOW: Record<DepositKind, number> = { iron: 6, silica: 3, ice: 4, titan: 6, copper: 6, lithium: 6, uranium: 2, iridium: 1 };
 for (const kind of Object.keys(KEEP) as DepositKind[]) {
   const clusters: DepositSpot[][] = [];
   for (const d of depositSpots) {
