@@ -12,6 +12,7 @@ import { act, closeSheet, deck, facts, item, meter, openSheet, photo, toggle, wi
 import { startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { levelOf, type Building } from './state.ts';
+import { upkeep, upkeepTap, urgent } from './upkeep.ts';
 import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 
@@ -36,7 +37,8 @@ export function openCenter(g: Game, c: Building, seen = c.id): void {
   const name = (o: Building) => { const same = g.s.buildings.filter(p => p.kind === o.kind); return BLD[o.kind].name + (same.length > 1 ? ` ${same.indexOf(o) + 1}` : ''); };
   const line = (o: Building) => { const text = note(g, o); return item(String(o.id), photo(thumbs[o.kind]), name(o) + marks(o), text, o === b, text === 'Ready to improve'); };
   const left = `<h4>Within ${reachOf(c)} m</h4>` + near.map(line).join('') + (far.length ? '<h4>Too far away</h4>' + far.map(line).join('') : '') + toggle('flip', 'Power', c.off ? 'Switched off' : `${uses(c, false)} kW all the time`, !c.off) + wire('To power the command center');
-  openSheet('Command center', deck(left, page(g, b, name(b))), tap => {
+  openSheet('Command center', deck(left, (b === c && urgent(c) ? upkeep(g, c) : '') + page(g, b, name(b)) + (b === c && !urgent(c) ? upkeep(g, c) : '')), tap => {
+    if (upkeepTap(g, c, tap, () => show(c.id))) return;
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, c.id); }
     if (what === 'flip') { flip(g, c); return show(b.id); }

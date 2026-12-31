@@ -31,6 +31,7 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | Costs, speeds, names, descriptions | `src/data.ts` |
 | Story steps and radio lines | `src/story.ts` |
 | Health, radiation, sickness and treatment (storms go in `exposure`, wounds call `hurt`) | `src/body.ts` |
+| Damage, repair, ageing and sand (attacks call `strike`, dust storms call `settle`) | `src/wear.ts`, drawn by `src/worn.ts` and the colours under `wear` in `src/look.ts`, pages in `src/upkeep.ts` |
 | The tour of the screen on a new planet | `src/tour.ts` |
 | Rules | `src/simulation.ts` |
 | What a save contains, and upgrading old saves | `src/state.ts` |

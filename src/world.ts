@@ -300,7 +300,7 @@ export function showDeposits(deposits: Deposit[]): void {
 /* ---------- Dust and sparks ---------- */
 type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number };
 /** A pool of soft specks that always face the camera. */
-function specks(room: number, material: T.MeshBasicMaterial, size: number, fall: number, grow: number) {
+function specks(room: number, material: T.MeshBasicMaterial, size: number, fall: number, grow: number, fades = 1.1) {
   const list: Puff[] = Array.from({ length: room }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(size, size), material, room), tint = new T.Color('#fff');
   mesh.frustumCulled = false;
@@ -319,8 +319,9 @@ function specks(room: number, material: T.MeshBasicMaterial, size: number, fall:
     },
     shift(dx: number, dz: number): void { for (const p of list) { p.x += dx; p.z += dz; } },
     move(d: number, facing: T.Quaternion): void {
+      if (!(mesh.visible = list.some(p => p.life > 0))) return;
       list.forEach((p, i) => {
-        if (p.life > 0) { p.life -= d * 1.1; p.vy -= d * fall; p.x += p.vx * d; p.y += p.vy * d; p.z += p.vz * d; }
+        if (p.life > 0) { p.life -= d * fades; p.vy -= d * fall; p.x += p.vx * d; p.y += p.vy * d; p.z += p.vz * d; }
         helper.position.set(p.x, p.y, p.z);
         helper.quaternion.copy(facing);
         helper.scale.setScalar(p.life > 0 ? p.size * (grow ? sin(p.life * PI) * (1 + grow * (1 - p.life)) : p.life) : 0);
@@ -334,12 +335,17 @@ function specks(room: number, material: T.MeshBasicMaterial, size: number, fall:
 const dustMaterial = new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.3, depthWrite: false });
 const sparks = specks(140, new T.MeshBasicMaterial({ map: softSpot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), 0.42, 3, 0);
 const dust = specks(220, dustMaterial, 0.9, 0.6, 1.6);
+/** How many clouds of smoke there can be at once, each lasting about three seconds. */
+export const SMOKES = 150;
+const smokes = specks(SMOKES, new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.5, depthWrite: false }), 0.9, -0.6, 2.2, 0.32);
 /** Glowing sparks. */
 export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
 export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1, rise = 0.8): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size, rise);
+/** Dark smoke that rises slowly from something broken. */
+export const smoke = (x: number, y: number, z: number, size: number): void => smokes.add(x, y, z, LOOK.wear.smoke, 1, 1, 0.5, size, 4);
 /** Over the line where the map joins up: what is still in the air comes along. */
-export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz); dust.shift(dx, dz); }
-export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); }
+export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz); dust.shift(dx, dz); smokes.shift(dx, dz); }
+export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); smokes.move(d, facing); }
 
 /* ---------- Pools of light on the ground ---------- */
 /** angle and long: turned that way, and stretched to this many times its width. */

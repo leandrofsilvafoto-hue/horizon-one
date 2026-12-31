@@ -7,6 +7,7 @@ import diggerFile from './scans/digger.bin?url';
 import lightFile from './scans/light.bin?url';
 import heavyFile from './scans/rover.bin?url';
 import { also, kitMaterial } from './surfaces.ts';
+import { wearAlone } from './worn.ts';
 import type { VehicleKind } from './vehicles.ts';
 
 const C = LOOK.model, { PI, abs, sin, cos, atan2, acos, hypot, min, max, sqrt } = Math;
@@ -57,7 +58,7 @@ const solid = (name: string): T.Mesh => {
 export const STAND = {
   heavy: { x: 1.45, z: [-2, 0, 2], r: 0.74, ahead: 2.2, side: 1.4 }, light: { x: 0.8, z: [-1, 1], r: 0.44, ahead: 1, side: 0.8 }, digger: { x: 1.34, z: [] as number[], r: 0.45, ahead: 1.7, side: 1.34 },
 } as const;
-export type VehicleMesh = { kind: VehicleKind; group: T.Group; body: T.Group; wheels: T.Mesh[]; arm?: T.Mesh; rack?: T.Mesh; digger?: DiggerMesh };
+export type VehicleMesh = { kind: VehicleKind; group: T.Group; body: T.Group; wheels: T.Mesh[]; arm?: T.Mesh; rack?: T.Mesh; digger?: DiggerMesh; wear?: ReturnType<typeof wearAlone> };
 
 export function makeVehicle(kind: VehicleKind): VehicleMesh {
   const group = new T.Group(), body = new T.Group(), made: VehicleMesh = { kind, group, body, wheels: [] };
@@ -82,6 +83,7 @@ export function makeVehicle(kind: VehicleKind): VehicleMesh {
     group.add(w);
     made.wheels.push(w);
   }
+  made.wear = wearAlone(group);
   return made;
 }
 /** The equipment is only seen once it has been made. */

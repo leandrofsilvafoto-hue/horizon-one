@@ -273,6 +273,8 @@ export const CREW = {
   pack: 20, // units they carry
   dig: [12, 8], // seconds for one unit, without and with the pulse cutter
   reach: 250, // metres they go for minerals: there and back on one suit of air
+  mendFrom: 0.3, // damage from which they repair a building without being asked about that one
+  sweep: 40, // seconds one of them takes to brush off a full cover of sand
   handle: 6, // seconds to load or unload
   least: 4, // units worth a trip from a building
   fill: 50, // units of one kind they stack up in one building

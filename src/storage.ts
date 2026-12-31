@@ -14,6 +14,7 @@ import { span } from './story.ts';
 import { SHIP, isSite, levelOf, siteNeeds, type Building } from './state.ts';
 import { symbol } from './symbols.ts';
 import { rigProblem } from './underground.ts';
+import { upkeep, upkeepTap } from './upkeep.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 
 type Side = 'mine' | 'theirs';
@@ -43,7 +44,7 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   if (!again) {
     picks = { side: 'mine', count: new Map() };
     holder = 0;
-    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
+    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b), worn: b } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack, worn: place.at === 'rover' ? g.s.rover! : undefined });
   }
   // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
   const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);
@@ -55,7 +56,8 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   const parked = place.at === 'rover' ? g.s.rover! : null, tank = !!parked && vehicleOf(parked).air > 0;
   const air = (tank ? meter('Its own air tank', `${Math.round(airOf(parked) * 100)}%`, airOf(parked)) : '') + ((place.at === 'ship' || tank) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '') + (place.at === 'ship' && !g.s.inRover && !isAboard(g) ? '<button class="big again" data-id="board">Go inside</button>' : '');
   openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? vehicleOf(g.s.rover!).name : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
-    deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '')), tap => {
+    deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '') + (parked ? upkeep(g, parked) : '')), tap => {
+      if (parked && upkeepTap(g, parked, tap, show)) return;
       const [what, which, item] = tap.split(':') as [string, Side, ItemKind];
       if (what === 'air') { refill(g); return closeSheet(); }
       if (what === 'board') { closeSheet(); return goAboard(g); }

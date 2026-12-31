@@ -65,7 +65,7 @@ export function carry(g: Game, id: WeaponId): string {
 export function holstered(g: Game): string {
   if (g.s.inRover) return 'Leave the rover first';
   if (isAboard(g) || inside(g)) return 'Not in here';
-  return g.cutscene || g.sleep || g.placing || g.cabling || g.paving || inTreatment(g) ? 'Not now' : '';
+  return g.cutscene || g.sleep || g.sweep || g.placing || g.cabling || g.paving || inTreatment(g) ? 'Not now' : '';
 }
 /** The weapon button: take one out, or change to the other. With only one, the same button puts it away. */
 export function drawWeapon(g: Game): void {

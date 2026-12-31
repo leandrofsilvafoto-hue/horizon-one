@@ -254,12 +254,22 @@ tunnelMaterial.onBeforeCompile = s => {
 /** Everything built. The finish attribute holds metal, roughness, plating, and how strongly it shines by itself.
     Plating: 0 to 1 is how much panelling shows, 2 to 3 is the same with small panels, 4 is bare stone, below 0 is crystal. */
 export const kitMaterial = new T.MeshStandardMaterial({ vertexColors: true });
-kitMaterial.onBeforeCompile = s => {
+kitMaterial.userData.kit = true;
+/** The same with wear of its own, for one vehicle: damage, dust, and any number to tell its stains from the next one's. */
+export function kitCopy(): { material: T.Material; wear: T.Vector3 } {
+  const material = kitMaterial.clone(), wear = new T.Vector3();
+  material.onBeforeCompile = kitShader(wear);
+  return { material, wear };
+}
+// Buildings give their wear with each instance instead. Whatever has neither is as new. In the shader, x is damage and y is dust.
+const kitShader = (wear: T.Vector3): T.Material['onBeforeCompile'] => s => {
+  s.uniforms.wearHere = { value: wear };
+  for (const k of ['rust', 'bare', 'soot', 'sand'] as const) s.uniforms[k] = { value: new T.Color(LOOK.wear[k]) };
   s.uniforms.plateMap = plates; s.uniforms.stoneMap = groundClose; s.uniforms.cragMap = crag; s.uniforms.settled = { value: new T.Color(LOOK.ground.mid) };
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 finish; attribute vec2 panel; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish; vSpot = position; vPanel = panel;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 finish; attribute vec2 panel; attribute vec3 wear; uniform vec3 wearHere; varying vec3 vWear; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear = wear + wearHere; vFinish = finish; vSpot = position; vPanel = panel;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    uniform sampler2D plateMap, stoneMap, cragMap; uniform vec3 settled; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;`)
+    uniform sampler2D plateMap, stoneMap, cragMap; uniform vec3 settled, rust, bare, soot, sand; varying vec3 vWear; varying vec4 vFinish; varying vec3 vSpot; varying vec2 vPanel;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       bool stone = vFinish.z > 3.5 || vFinish.z < 0.;
       float plating = stone ? 1. : vFinish.z > 1.5 ? vFinish.z - 2. : max(vFinish.z, 0.), size = stone ? .4 : vFinish.z > 1.5 ? .5 : .25;
@@ -268,12 +278,27 @@ kitMaterial.onBeforeCompile = s => {
       float smoky = vFinish.z < 0. ? smoothstep(.2, .8, plate.b) : 1.; if (vFinish.z < 0.) plating = .22;
       diffuseColor.rgb *= mix(1., stone ? .3 + 1.4 * plate.b : plate.b * plate.b * 1.5, plating);
       // Wear: faint streaks running down, and dust that creeps up from the ground.
-      float worn = texture2D(cragMap, vPanel * vec2(.21, .045), 1.).b, patchy = texture2D(cragMap, vPanel * .13 + .4, 3.).b, painted = stone || vFinish.w > .01 ? 0. : 1.;
+      float worn = texture2D(cragMap, (vPanel + vWear.z * 7.) * vec2(.21, .045), 1.).b, patchy = texture2D(cragMap, vPanel * .13 + .4 + vWear.z, 3.).b, painted = stone || vFinish.w > .01 ? 0. : 1.;
       float dirt = painted * clamp(smoothstep(1.25, -.3, vSpot.y + (patchy - .5) * 2.2) * .55 + smoothstep(.55, .75, patchy) * .07, 0., .7);
       diffuseColor.rgb *= 1. - painted * .17 * smoothstep(.5, .25, worn);
-      diffuseColor.rgb = mix(diffuseColor.rgb, settled * (.6 + .9 * patchy), dirt);`)
-    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.y + (stone ? 0. : (.8 - plate.b) * .5 * plating) + dirt * .5, .06, 1.);')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.x * (1. - dirt);')
+      diffuseColor.rgb = mix(diffuseColor.rgb, settled * (.6 + .9 * patchy), dirt);
+      // Age and damage: stains run down, paint chips off, and at the worst there is soot. Then sand on all that faces up, blown against the foot.
+      float buried = 0., shabby = 0.;
+      if (vWear.x + vWear.y > .003) {
+        float fine = textureGrad(cragMap, vPanel * .55 + vWear.z * 3., across * .55 / size, down * .55 / size).b, hurt = smoothstep(.3, 1., vWear.x), solid = vFinish.w > .01 ? .25 : 1.;
+        float streaks = smoothstep(.2 + .4 * vWear.x, .02 + .34 * vWear.x, worn - (fine - .5) * .12) * min(1., vWear.x * 3.), chips = smoothstep(.36, .24, fine - .16 * vWear.x) * smoothstep(.1, .6, vWear.x);
+        float black = smoothstep(.9 - .55 * hurt, 1.1 - .55 * hurt, patchy + (fine - .5) * .5 + .25) * hurt;
+        diffuseColor.rgb = mix(diffuseColor.rgb, rust * (.5 + fine), solid * streaks * .62);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(bare, rust, .5) * (.3 + fine), solid * chips * .8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, soot, solid * black * .9);
+        if (vFinish.w > .01) diffuseColor.rgb *= 1. - .9 * step(.999, vWear.x); // its lights are out
+        shabby = solid * max(max(streaks * .7, chips), black);
+        float up = dot(normalize(vNormal), viewMatrix[1].xyz), foot = smoothstep(.3 + 1.5 * vWear.y, -.2, vSpot.y + (patchy - .5) * 1.6);
+        buried = clamp(smoothstep(1. - .74 * vWear.y, 1.3 - .74 * vWear.y, up * .75 + patchy * .35 + fine * .3) * min(1., vWear.y * 2.6) + foot * min(1., vWear.y * 1.6) + vWear.y * .22 * patchy, 0., 1.) * .92;
+        diffuseColor.rgb = mix(diffuseColor.rgb, sand * (.55 + .7 * fine), buried);
+      }`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.y + (stone ? 0. : (.8 - plate.b) * .5 * plating) + dirt * .5 + max(shabby * .4, buried * .8), .06, 1.);')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.x * (1. - dirt) * (1. - max(shabby * .7, buried));')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec3 stepX = cross(dFdy(-vViewPosition), normal), stepY = cross(normal, dFdx(-vViewPosition));
       vec3 alongU = stepX * across.x + stepY * down.x, alongV = stepX * across.y + stepY * down.y;
@@ -281,8 +306,9 @@ kitMaterial.onBeforeCompile = s => {
       if (most > 0.) normal = normalize(normal + (alongU * (plate.r - .5) + alongV * (plate.g - .5)) * 2. * plating * inversesqrt(most));`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float rim = 1. - abs(dot(normal, normalize(vViewPosition)));
-      totalEmissiveRadiance += vColor.rgb * vFinish.w * (.35 + .65 * smoky) * (vFinish.z < 0. ? (.2 + 2.6 * rim * rim) * mix(1.7, .55, clamp(vSpot.y * .4, 0., 1.)) : 1.);`);
+      totalEmissiveRadiance += vColor.rgb * vFinish.w * (vFinish.z < 0. ? 1. : (1. - .75 * buried) * (1. - .97 * step(.999, vWear.x))) * (.35 + .65 * smoky) * (vFinish.z < 0. ? (.2 + 2.6 * rim * rim) * mix(1.7, .55, clamp(vSpot.y * .4, 0., 1.)) : 1.);`);
 };
+kitMaterial.onBeforeCompile = kitShader(new T.Vector3());
 
 /** A soft round spot, for dust, sparks and pools of light. */
 export const softSpot = (() => {

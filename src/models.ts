@@ -137,6 +137,11 @@ function merge(parts: Part[], grime = 0, small = false): T.BufferGeometry {
 }
 export const model = (parts: Part[], decals: Decal[] = [], grime = 0, small = false): Model => ({ solid: merge(parts, grime, small), decals });
 
+/** Letters wear off, and sand covers them. */
+const fades: T.Material['onBeforeCompile'] = s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wear; varying vec3 vWear;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear = wear;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWear;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= 1. - .55 * smoothstep(.1, 1., vWear.x) - .4 * vWear.y;');
+};
 const decalMaterials = new Map<string, T.Material>();
 export function decalMaterial(d: Decal): T.Material {
   const key = d.text + d.colour + d.wide.toFixed(2);
@@ -163,6 +168,7 @@ export function decalMaterial(d: Decal): T.Material {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     found = new T.MeshStandardMaterial({ map, roughness: 0.6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    found.onBeforeCompile = fades;
     decalMaterials.set(key, found);
   }
   return found;
@@ -170,6 +176,15 @@ export function decalMaterial(d: Decal): T.Material {
 
 /** Clear panes that only catch the light. */
 export const glassMaterial = new T.MeshStandardMaterial({ color: LOOK.model.glass, roughness: 0.3, metalness: 0, transparent: true, opacity: 0.1, depthWrite: false });
+/** Sand lies on top of it, and soot sticks to it. */
+glassMaterial.onBeforeCompile = s => {
+  s.uniforms.sand = { value: new T.Color(LOOK.wear.sand) }; s.uniforms.soot = { value: new T.Color(LOOK.wear.soot) };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wear; varying vec3 vWear, vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear = wear; vSpot = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sand, soot; varying vec3 vWear, vSpot;').replace('#include <color_fragment>', `#include <color_fragment>
+    float up = abs(dot(normalize(vNormal), viewMatrix[1].xyz)), uneven = .5 + .5 * sin(vSpot.x * 2.1 + vWear.z * 9.) * sin(vSpot.z * 1.7 - vSpot.y), lies = vWear.y * (.25 + .7 * smoothstep(.15, .9, up + uneven * .3)), black = smoothstep(.4, 1., vWear.x) * uneven * .7;
+    diffuseColor.rgb = mix(mix(diffuseColor.rgb, sand, min(1., vWear.y * 3.)), soot, black);
+    diffuseColor.a = max(diffuseColor.a, max(lies, black));`);
+};
 
 /** Put a model in the scene as ordinary meshes. For one-off things; buildings are instanced in buildings.ts. */
 export function meshes(m: Model): T.Group {

@@ -208,6 +208,7 @@ const SOUNDS: Record<SoundName | 'radio' | 'tap', () => void> = {
   rampDown: () => { shot('servo', { gain: 0.3, rate: 0.75 }); shot('air', { gain: 0.2 }); shot('clank', { gain: 0.35, rate: 0.7, wait: 1.35 }); },
   rampUp: () => { shot('servo', { gain: 0.24, rate: 0.85 }); shot('door', { gain: 0.3, wait: 1.3 }); },
   touchdown: () => { shot('thud', { gain: 0.9, rate: 0.7, wet: 0.35 }); shot('boom', { gain: 0.8, wet: 0.2 }); shot('clank', { gain: 0.35, rate: 0.6, wait: 0.12, wet: 0.3 }); },
+  crash: () => { tone(120, 38, 0.32, 0.34, 0); tone(420, 90, 0.16, 0.14, 0.02); tone(1300, 500, 0.09, 0.07, 0.05); },
   alarm: () => { duckFor(2.4); for (const k of [0, 1, 2]) { tone(880, 660, 0.42, 0.2, k * 0.62, 'alert'); tone(440, 330, 0.42, 0.12, k * 0.62, 'alert'); } },
   draw: () => shot('gunRack', { gain: 0.45 }),
   stow: () => { shot('drop', { gain: 0.22, rate: 1.1 }); shot('tap', { gain: 0.4, rate: 0.8, wait: 0.1 }); },

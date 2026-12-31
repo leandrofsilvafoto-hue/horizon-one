@@ -60,6 +60,7 @@ import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
+import { wearSmoke } from './worn.ts';
 import { movePuffs, puff, shiftPuffs, showCrags, showDigging, showDeposits } from './world.ts';
 
 let game: Game | null = null;
@@ -259,7 +260,7 @@ function frame(now: number): void {
         if (g.events.length) runEvents();
       }
     }
-    if (playing) { actorDust(g); buildingDust(g.s.buildings); }
+    if (playing) { actorDust(g); buildingDust(g.s.buildings); wearSmoke(g, d); }
     else if (sheetRuns() && (sinceRefresh += d) > 0.2) { sinceRefresh = 0; refreshSheet(); }
     showDeposits(g.deposits);
     const here = inside(g), who = g.s.inRover ? g.s.rover! : g.s;

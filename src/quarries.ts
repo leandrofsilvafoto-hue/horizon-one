@@ -11,6 +11,7 @@ import { QUARRY, cableParts, heapsOf, houseParts, innerParts, outerParts, wheelP
 import { lumpParts, pileParts } from './rig.ts';
 import { levelOf, type Building } from './state.ts';
 import { kitMaterial } from './surfaces.ts';
+import { canWear, setWear } from './worn.ts';
 import { kickDust, scene } from './world.ts';
 
 const { sin, min, random, atan2, hypot } = Math;
@@ -27,6 +28,7 @@ function make(many: number): void {
   room = many + 1;
   const add = (list: Parameters<typeof model>[0], n: number) => { const m = new T.InstancedMesh(model(list).solid, kitMaterial, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
   parts = { house: add(houseParts(LOOK.accent), room), outer: add(outerParts(LOOK.accent), room), inner: add(innerParts(LOOK.accent), room), wheel: add(wheelParts(LOOK.accent), room), cable: add(cableParts(), room * 2), pile: add(pileParts(), room * 2), lump: add(lumpParts(), room * LUMPS) };
+  for (const k of ['house', 'outer', 'inner', 'wheel'] as const) canWear([parts[k]], room);
   parts.lump.castShadow = parts.cable.castShadow = parts.pile.castShadow = false; // the heaps lie inside their bins
 }
 /** One whole quarry standing still, for menus and pictures. In the world the moving parts are drawn below, for all of them at once. */
@@ -61,6 +63,7 @@ export function showQuarries(all: { b: Building; digging: boolean }[], s: { seam
     boom.rotation.x = -atan2(m.high, m.far);
     stand.updateMatrixWorld(true);
     const long = hypot(m.far, m.high), out = long - QUARRY.inner;
+    for (const k of ['house', 'outer', 'inner', 'wheel'] as const) setWear(p[k], count[k], b, b.id);
     put('house', house.matrixWorld); put('outer', boom.matrixWorld);
     const on = (which: Part, x: number, y: number, z: number, rx = 0) => { piece.position.set(x, y, z); piece.rotation.set(rx, 0, 0); piece.scale.set(1, 1, 1); piece.updateMatrix(); put(which, pose.multiplyMatrices(boom.matrixWorld, piece.matrix)); };
     on('inner', 0, 0, out); on('wheel', 0, 0, long, m.turned);
