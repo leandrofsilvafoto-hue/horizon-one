@@ -28,6 +28,8 @@ for (const corp of Object.keys(CORPS) as CorpId[]) {
     bot.make('drill');
     bot.build('battery');
     bot.build('solar');
+    assert.equal(at(), 'light');
+    bot.make('light');
     assert.equal(at(), 'scanner');
     bot.make('scanner');
     bot.findSeam();

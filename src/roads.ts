@@ -3,7 +3,8 @@ import { toLava } from './vents.ts';
 import { ITEMS, type BuildingKind, type Cost } from './data.ts';
 import { BUILD_REACH, clamp, distance, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
-import { groundAt } from './planet.ts';
+import { groundAt, holeAt } from './planet.ts';
+import { inPit } from './digging.ts';
 import { FOOT, planOf, toPlan } from './plans.ts';
 import { canAfford, hasOre, pay, type Game } from './game.ts';
 import { levelOf, type Building } from './state.ts';
@@ -128,6 +129,8 @@ export function roadProblem(g: Game, r: Road): string {
   if (spots.some(p => nearMouth(p, 0))) return 'Too close to a mine';
   if (spots.some(p => toLava(p) < ROAD.half + 0.5)) return 'Lava is in the way';
   if (spots.some((p, i) => i > 1 && abs(groundAt(p.x, p.z) - groundAt(spots[i - 2].x, spots[i - 2].z)) > ROAD.steepest * distance(p, spots[i - 2]))) return 'Too steep here';
+  if (spots.some(p => Math.abs(holeAt(p)) > 0.25)) return 'The ground is dug up here';
+  if (spots.some(p => inPit(g, p, 3))) return 'Too close to a quarry';
   if (!canAfford(g.s.stores, roadCost(r))) return 'Not enough materials';
   return '';
 }

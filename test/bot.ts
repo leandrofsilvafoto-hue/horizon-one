@@ -1,8 +1,8 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
 import { BLD, DIG, ITEMS, LEVELS, RECIPES, TUNE, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
-import { atShip, bag, bagSize, findBuilding, makeGame, me, nearestDeposit, stateToSave, suitAir, total, type Game } from '../src/game.ts';
-import { atHand, putIn, roomLeft, spotOf, takeOut, whereIs } from '../src/hands.ts';
+import { atShip, bag, bagSize, findBuilding, makeGame, me, nearestDeposit, rovers, stateToSave, suitAir, total, type Game } from '../src/game.ts';
+import { atHand as nearHand, putIn, roomLeft, spotOf, takeOut, whereIs } from '../src/hands.ts';
 import { begin, blocked, catchUp, finishLog, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, cablePieces, gridOf, isPowered, placeOf } from '../src/power.ts';
@@ -12,7 +12,11 @@ import { roadSpots, siteAt } from '../src/roads.ts';
 import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
 import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts';
+import { kindOf, type VehicleKind } from '../src/vehicles.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
+
+/** On foot only what is on the back counts, even beside a rover with something in it. */
+const atHand = (g: Game, k: ItemKind): number => g.s.inRover ? nearHand(g, k) : g.s.pack[k];
 
 export class Bot {
   g: Game;
@@ -130,7 +134,7 @@ export class Bot {
       if (to && short.some(k => atHand(g, k)) && (enough || !roomLeft(g))) { this.goWhere(to.id); to.put(); continue; }
       const k = short.find(k => atHand(g, k) < need(k))!, lies = whereIs(g, k).find(o => o.id !== to?.id), id = recipeFor(k);
       if (!roomLeft(g)) { this.stash(); continue; }
-      if (lies) { this.goWhere(lies.id); takeOut(g, spotOf(g, lies.id === SHIP ? { at: 'ship' } : { at: 'building', id: lies.id })!, { [k]: need(k) - atHand(g, k) }); continue; }
+      if (lies) { this.goWhere(lies.id); takeOut(g, spotOf(g, lies.id === SHIP ? { at: 'ship' } : { at: 'building', id: lies.id })!, { [k]: Math.min(roomLeft(g), need(k) - atHand(g, k)) }); continue; }
       if (id) { if (total(g.s.pack)) this.stash(); this.produce(id, Math.ceil(need(k) / RECIPES[id].gives[k]!)); continue; }
       this.mine(k as DepositKind, need(k) - atHand(g, k));
     }
@@ -278,7 +282,8 @@ export class Bot {
 
   make(id: UpgradeId): void { this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }
 
-  board(): void { const g = this.g; if (!this.goTo(g.s.rover!, () => g.canBoard)) throw new Error('No rover'); pressSecond(g); this.step(); }
+  /** Get into a vehicle, the heavy rover unless told otherwise. */
+  board(kind: VehicleKind = 'heavy'): void { const g = this.g, r = rovers(g.s).find(o => kindOf(o) === kind); if (!r || !this.goTo(r, () => g.canBoard && g.s.rover === r)) throw new Error('No ' + kind); pressSecond(g); this.step(); }
 
   reload(): void { this.g = makeGame(readSave(JSON.parse(JSON.stringify(stateToSave(this.g))))); begin(this.g); }
 

@@ -6,8 +6,8 @@ import { fields } from './vents.ts';
 
 const { sin, cos, hypot, PI } = Math;
 export type CragKind = 'columns' | 'cliff' | 'arch';
-/** angle: the way its open face looks. walls: what you bump into. */
-export type Crag = { kind: CragKind; shape: number; x: number; z: number; angle: number; size: number; reach: number; walls: (Point & { r: number })[] };
+/** id: its place in the list, which saves refer to. angle: the way its open face looks. walls: what you bump into. */
+export type Crag = { id: number; kind: CragKind; shape: number; x: number; z: number; angle: number; size: number; reach: number; walls: (Point & { r: number })[] };
 
 // Its own random sequence, so nothing in planet.ts moves.
 let seed = 4021, far = false; // far: placing those on the rest of the planet, which came later
@@ -33,7 +33,7 @@ function place(kind: CragKind, where: () => Point, bigger = 1): void {
     if (!buried) continue;
     if (kind === 'cliff' ? steep > 1.1 : roughness(x, z, reach) > reach * 0.3) continue; // cliffs break out of hillsides, the rest stands on fairly level ground
     const angle = kind === 'cliff' ? Math.atan2(down.x, down.z) : turn, at = (side: number, r: number) => ({ x: x + cos(angle) * side * size, z: z - sin(angle) * side * size, r: r * size });
-    crags.push({ kind, shape, x, z, angle, size, reach, walls: kind === 'columns' ? [at(0, 3.3)] : kind === 'cliff' ? [at(-5, 3.2), at(0, 3.6), at(5, 3.2)] : [at(-8, 3), at(8, 3)] });
+    crags.push({ id: crags.length, kind, shape, x, z, angle, size, reach, walls: kind === 'columns' ? [at(0, 3.3)] : kind === 'cliff' ? [at(-5, 3.2), at(0, 3.6), at(5, 3.2)] : [at(-8, 3), at(8, 3)] });
     return;
   }
 }
@@ -48,12 +48,14 @@ for (const c of craters.filter(o => o.r > 60)) for (let i = 0; i < 2; i++) place
 for (let i = 0; i < 9; i++) place('arch', out(400), 1.35);
 for (let i = 0; i < 60; i++) place('cliff', out(380), 1.25);
 
-/** Formations give way to whatever is built. cleared remembers the answer until something new is built. */
+/** Pillars that have been dug away, by id. times goes up with every change. Kept by digging.ts. */
+export const emptied = { ids: new Set<number>(), times: 0 };
+/** Formations give way to whatever is built, except the pillar a quarry works on. The answer is remembered until something new is built or a pillar is used up. */
 let key = '', standing = crags;
-export function cragsLeft(buildings: Point[], roads: { a: Point; b: Point; c: Point }[]): Crag[] {
-  const now = buildings.length + ':' + roads.length + ':' + (buildings.at(-1)?.x ?? 0) + ':' + (roads.at(-1)?.c.x ?? 0) + ':' + (buildings[0]?.x ?? 0);
+export function cragsLeft(buildings: (Point & { seam?: number })[], roads: { a: Point; b: Point; c: Point }[]): Crag[] {
+  const now = buildings.length + ':' + roads.length + ':' + (buildings.at(-1)?.x ?? 0) + ':' + (roads.at(-1)?.c.x ?? 0) + ':' + (buildings[0]?.x ?? 0) + ':' + emptied.times;
   if (now === key) return standing;
   key = now;
   const near = (c: Crag, p: Point, gap: number) => hypot(p.x - c.x, p.z - c.z) < c.reach + gap;
-  return standing = crags.filter(c => !buildings.some(b => near(c, b, 9)) && !roads.some(r => near(c, r.a, 5) || near(c, r.b, 5) || near(c, r.c, 5)));
+  return standing = crags.filter(c => !emptied.ids.has(c.id) && !buildings.some(b => b.seam !== 5000 + c.id && near(c, b, 9)) && !roads.some(r => near(c, r.a, 5) || near(c, r.b, 5) || near(c, r.c, 5)));
 }

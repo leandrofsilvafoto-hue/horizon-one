@@ -7,6 +7,7 @@ import { distance } from '../src/maths.ts';
 import { airFor, crewOf, digFrom, doingOf, giveOrder, loadOf, personNear, shortOf, trouble } from '../src/people.ts';
 import { begin, catchUp, pressAction, tick } from '../src/simulation.ts';
 import { SHIP, isSite, newBuilding, newState, readSave, stock, trayOf, type State } from '../src/state.ts';
+import { quarrySpots } from '../src/pillars.ts';
 import { seams } from '../src/underground.ts';
 
 /** A base with power, along a line east of the ship. Building ids count from 1, and the first two are always the quarters and an oxygen plant. */
@@ -201,4 +202,16 @@ test('walk up to one of them and the button opens their orders', () => {
   g.events.length = 0;
   pressAction(g);
   assert.ok(g.events.some(e => e.type === 'openCrew' && e.who === p.who));
+});
+
+test('they fetch stone and sand from a quarry, each in the right amount', () => {
+  const g = base(), p = crewOf(g)[0], q = quarrySpots.filter(o => distance(o, { x: 0, z: 0 }) < 160)[0];
+  g.s.buildings.push({ ...newBuilding(20, 'quarry', q.x, q.z, q.angle, 1), seam: q.id, tray: stock({ stone: 9, sand: 5 }) });
+  giveOrder(g, p, { job: 'carry', from: 20, to: SHIP });
+  for (let i = 0; i < 300 && loadOf(p) === 0; i++) run(g, 1);
+  assert.deepEqual([p.load.stone, p.load.sand], [9, 5], doingOf(g, p)!.task.text);
+  assert.equal(trayOf(g.s.buildings.at(-1)!).stone, 0);
+  giveOrder(g, p, { job: 'carry', from: 20, item: 'sand', to: SHIP });
+  run(g, 200);
+  assert.ok(g.s.stores.stone >= 9 && g.s.stores.sand >= 5);
 });

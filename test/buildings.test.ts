@@ -130,7 +130,7 @@ test('a road is laid piece by piece, and each piece carries on smoothly from the
 });
 
 test('every building needs a road, and turns its front to it', () => {
-  for (const kind of BUILDINGS.filter(k => !BLD[k].old && k !== 'rig' && k !== 'collector' && k !== 'well')) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
+  for (const kind of BUILDINGS.filter(k => !BLD[k].old && k !== 'rig' && k !== 'collector' && k !== 'well' && k !== 'quarry')) for (const [x, z] of [[0, 1], [1, 0], [-1, 0]]) {
     const g = field();
     if (kind === 'reactor') g.s.buildings.push({ ...newBuilding(99, 'command', -150, -150, 0), built: 1, level: 2 }); // it needs one
     g.s.x = x * 40; g.s.z = z * 40; g.s.heading = Math.atan2(x, z) + Math.PI / 2;

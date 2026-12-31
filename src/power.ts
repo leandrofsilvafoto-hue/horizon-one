@@ -4,6 +4,7 @@ import { clamp, distance, type Point } from './maths.ts';
 import { SHIP, levelOf, type Building, type Cable, type State } from './state.ts';
 import { chargerFor, rovers, sunShare, type Game } from './game.ts';
 import { isMachine, rigBusy } from './underground.ts';
+import { cellOf } from './vehicles.ts';
 
 /**
  * Everything joined by cables, directly or through each other. made and used in kW, stored and size in kWh.
@@ -53,7 +54,6 @@ export const bankSize = (b: Building) => TUNE.batteryPower * GAIN.battery[levelO
 /** Only buildings that use power have a switch. */
 export const hasSwitch = (kind: BuildingKind) => BLD[kind].power < 0 || !!BLD[kind].work;
 const rank = new Map(POWER_ORDER.map((k, i) => [k, i]));
-const roverCell = (g: Game) => TUNE.roverCell[g.s.upgrades.cell ? 1 : 0];
 
 type Load = { id: number; idle: number; work: number };
 /** What a group asks for: first in line first. */
@@ -91,7 +91,7 @@ export function runPower(g: Game, d: number, sun: number, working: (b: Building)
       for (const id of ids) g.grids.set(id, grid);
     }
   }
-  const byId = new Map(s.buildings.map(b => [b.id, b])), cell = roverCell(g);
+  const byId = new Map(s.buildings.map(b => [b.id, b]));
   const flat = rovers(s).filter(r => r.charge < 1).map(r => ({ r, at: chargerFor(g, r) }));
   for (const grid of new Set(g.grids.values())) {
     const parts = grid.ids.map(id => byId.get(id)).filter(b => !!b && b.built >= 1) as Building[], ship = grid.ids.includes(SHIP), banks = parts.filter(b => b.kind === 'battery');
@@ -107,7 +107,7 @@ export function runPower(g: Game, d: number, sun: number, working: (b: Building)
     grid.stored = full * grid.size;
     if (ship) s.power = full * TUNE.basePower;
     for (const b of banks) b.charge = full * bankSize(b);
-    for (const { r } of waiting) r.charge = Math.min(1, r.charge + out.charging / waiting.length * d / HOUR / cell);
+    for (const { r } of waiting) r.charge = Math.min(1, r.charge + out.charging / waiting.length * d / HOUR / cellOf(s.upgrades, r));
   }
 }
 
@@ -120,7 +120,7 @@ export function powerList(g: Game, id: number, sun: number): { name: string; cou
     if (b.built < 1 || b.kind === 'battery' || !grid.ids.includes(b.id)) continue;
     add(BLD[b.kind].name, BLD[b.kind].power > 0 ? makes(b, sun) : -usesNow(g, b));
   }
-  if (grid.charging) add('Rovers charging', -grid.charging, 0);
+  if (grid.charging) add('Vehicles charging', -grid.charging, 0);
   return [...list.values()].sort((a, b) => Math.sign(b.amount) - Math.sign(a.amount) || Math.abs(b.amount) - Math.abs(a.amount));
 }
 const wantsWork = (g: Game) => (b: Building) => b.jobs.some(j => j.paid) || rigBusy(g, b);

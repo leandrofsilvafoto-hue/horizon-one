@@ -7,13 +7,14 @@ import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { buildingById } from './power.ts';
-import { act, closeSheet, deck, gem, openSheet, tool } from './sheets.ts';
+import { act, closeSheet, deck, gem, meter, openSheet, tool } from './sheets.ts';
 import { clearSite, refill, startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { span } from './story.ts';
 import { SHIP, isSite, levelOf, siteNeeds, type Building } from './state.ts';
 import { symbol } from './symbols.ts';
 import { rigProblem } from './underground.ts';
+import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 
 type Side = 'mine' | 'theirs';
 /** What is picked, and how many of it. Kept until it is moved or the page is left. */
@@ -42,7 +43,7 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   if (!again) {
     picks = { side: 'mine', count: new Map() };
     holder = 0;
-    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : 'rover', b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
+    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b) } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack });
   }
   // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
   const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);
@@ -50,9 +51,10 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   for (const [k, n] of picks.count) { const most = (picks.side === 'mine' ? me : theirs).things()[k]; if (!most) picks.count.delete(k); else if (n > most) picks.count.set(k, most); }
   const tabs = own.length > 1 ? `<div class="pick">${own.map((o, i) => `<button data-id="with:${i}" aria-pressed="${o.name === me.name}">${o.name}</button>`).join('')}</div>` : '';
   const chest = place.at === 'building' && !!place.station, note = place.at === 'ship' ? 'The hold has room for everything. Buildings can’t reach it, so carry them what they need.'
-    : chest ? 'Things put away here are kept aside.' : b && hasTray(b.kind) ? `Uses ${ITEMS.filter(k => usedAt(b.kind, k)).map(k => RES[k].name.toLowerCase()).join(', ')}.` : b ? rigProblem(g, b) : 'Load it here, or straight from any building it is parked beside.';
-  const air = place.at === 'ship' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '';
-  openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? 'Rover' : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
+    : chest ? 'Things put away here are kept aside.' : b && hasTray(b.kind) ? `Uses ${ITEMS.filter(k => usedAt(b.kind, k)).map(k => RES[k].name.toLowerCase()).join(', ')}.` : b?.kind === 'quarry' ? [rigProblem(g, b), 'Takes the stone and sand your excavator brings.'].filter(Boolean).join('. ') : b ? rigProblem(g, b) : 'Load it here, or straight from any building it is parked beside.';
+  const parked = place.at === 'rover' ? g.s.rover! : null, tank = !!parked && vehicleOf(parked).air > 0;
+  const air = (tank ? meter('Its own air tank', `${Math.round(airOf(parked) * 100)}%`, airOf(parked)) : '') + ((place.at === 'ship' || tank) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '');
+  openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? vehicleOf(g.s.rover!).name : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
     deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '')), tap => {
       const [what, which, item] = tap.split(':') as [string, Side, ItemKind];
       if (what === 'air') { refill(g); return closeSheet(); }

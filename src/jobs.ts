@@ -2,6 +2,7 @@
 import type { Level } from './levels.ts';
 import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import { canAfford, pace, pay, rovers, type Game } from './game.ts';
+import { kindOf } from './vehicles.ts';
 import { buildingById, canWork, whyOff } from './power.ts';
 import { rigProblem } from './underground.ts';
 import { levelOf, trayOf, type Building, type Job, type MakeId } from './state.ts';
@@ -25,7 +26,9 @@ export const makesAt = (kind: BuildingKind): MakeId[] => [...Object.keys(RECIPES
 export const recipeFor = (item: ItemKind): RecipeId | null => (Object.keys(RECIPES) as RecipeId[]).find(id => RECIPES[id].gives[item]) ?? null;
 
 const has = (g: Game, id: MakeId) => isUpgrade(id) ? !!g.s.upgrades[id] : id === 'signal' && g.s.called;
-/** Rovers the depots have room for. */
+/** How many vehicles need a bay. The light rover stands anywhere. */
+export const housed = (g: Game) => rovers(g.s).filter(r => kindOf(r) !== 'light').length + (queued(g, 'digger') ? 1 : 0) + (queued(g, 'spare') ? 1 : 0);
+/** Vehicles the depots have room for. */
 export const bays = (g: Game) => g.s.buildings.reduce((n, b) => n + (b.kind === 'depot' && b.built >= 1 ? GAIN.bays[levelOf(b) - 1] : 0), 0);
 const queued = (g: Game, id: MakeId) => g.s.buildings.some(b => b.jobs.some(j => j.make === id));
 
@@ -38,7 +41,7 @@ export function whyNot(g: Game, b: Building, id: MakeId): string {
   if (m.once && queued(g, id)) return 'Already on the list';
   if (m.needs && !g.s.upgrades[m.needs]) return `Needs the ${UPG[m.needs].name.toLowerCase()}`;
   if (m.level && levelOf(b) < m.level) return `Needs a level ${m.level} depot`;
-  if (id === 'spare' && rovers(g.s).length >= bays(g)) return 'Every bay is taken. Improve a depot';
+  if ((id === 'spare' || id === 'digger') && housed(g) >= bays(g)) return 'Every bay is taken. Improve a depot';
   if (b.jobs.length >= TUNE.queue) return 'The list is full';
   if (!canAfford(b.tray, m.takes)) return 'Bring the materials first';
   return '';

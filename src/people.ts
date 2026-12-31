@@ -35,7 +35,7 @@ export const placeName = (g: Game, id: number): string => {
   const b = buildingById(g.s, id);
   if (!b) return 'Ship';
   const same = g.s.buildings.filter(o => o.kind === b.kind);
-  return BLD[b.kind].name + (isMachine(b.kind) ? `, ${RES[seamOf(b)!.kind].name.toLowerCase()}` : '') + (same.length > 1 ? ` ${same.indexOf(b) + 1}` : '');
+  return BLD[b.kind].name + (isMachine(b.kind) && b.kind !== 'quarry' ? `, ${RES[seamOf(b)!.kind].name.toLowerCase()}` : '') + (same.length > 1 ? ` ${same.indexOf(b) + 1}` : '');
 };
 const low = (text: string) => text[0].toLowerCase() + text.slice(1);
 const the = (g: Game, id: number) => 'the ' + low(placeName(g, id));
@@ -67,7 +67,7 @@ export const canHelp = (b: Building): boolean => b.built < 1 || b.improving !== 
 /** Can things be fetched from here? */
 export const canFetch = (b: Building): boolean => outputs(b).length > 0;
 /** What can be fetched from a building: what it gathers or makes and has no use for itself, and whatever else lies ready. */
-export const outputs = (b: Building): ItemKind[] => b.built < 1 ? [] : ITEMS.filter(k => (isMachine(b.kind) && seamOf(b)?.kind === k) || (!usedAt(b.kind, k) && (!!b.tray?.[k] || Object.values(RECIPES).some(r => r.at === b.kind && r.gives[k]))));
+export const outputs = (b: Building): ItemKind[] => b.built < 1 ? [] : ITEMS.filter(k => (isMachine(b.kind) && seamOf(b)?.kind === k) || (b.kind === 'quarry' && k === 'sand') || (!usedAt(b.kind, k) && (!!b.tray?.[k] || Object.values(RECIPES).some(r => r.at === b.kind && r.gives[k]))));
 /** Can this item be put away here at all, now or later? */
 export function takes(g: Game, id: number, k: ItemKind): boolean {
   if (id === SHIP) return true;
@@ -91,7 +91,7 @@ export function orderText(g: Game, o: Order | null): string {
 /** How good somebody is at this, as a multiple. Everyone has one thing they are better at. */
 const GROW: BuildingKind[] = ['hydro', 'habitat', 'collector', 'well', 'oxygen'];
 const skill = (p: Person, what: 'dig' | 'build' | 'grow' | 'craft') => (tradeOf(p).good === what ? CREW.better : 1) * (p.rest <= 0 ? 0.5 : 1);
-const workKind = (b: Building) => b.built < 1 || b.improving !== undefined ? 'build' : b.kind === 'rig' ? 'dig' : GROW.includes(b.kind) ? 'grow' : 'craft';
+const workKind = (b: Building) => b.built < 1 || b.improving !== undefined ? 'build' : b.kind === 'rig' || b.kind === 'quarry' ? 'dig' : GROW.includes(b.kind) ? 'grow' : 'craft';
 
 /* ---------- Places ---------- */
 
@@ -163,10 +163,10 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
   return {
     key: 'get' + o.from, ...go(g, o.from, i), text: `Fetching ${picks.map(([k]) => low(RES[k].name)).join(', ')} from ${source}`, seconds: CREW.handle,
     done: () => {
-      const b = buildingById(g.s, o.from);
+      const b = buildingById(g.s, o.from), bin = b && isMachine(b.kind) && b.kind !== 'quarry' ? b : null; // a quarry keeps its stone and sand apart
       for (const [k, n] of toFetch(g, o)) {
-        const got = b && isMachine(b.kind) ? emptyBin(b, n)?.count ?? 0 : n;
-        if (!(b && isMachine(b.kind))) (b ? b.tray! : g.s.stores)[k] -= n;
+        const got = bin ? emptyBin(bin, n)?.count ?? 0 : n;
+        if (!bin) (b ? b.tray! : g.s.stores)[k] -= n;
         if (got) p.load[k] = (p.load[k] ?? 0) + got;
       }
     },
