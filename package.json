@@ -8,6 +8,7 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "build": "tsc --noEmit && vite build",
+    "test:hud": "vite build && node test/hud.mjs",
     "test:browser": "vite build && node test/browser.mjs",
     "preview": "vite preview"
   },

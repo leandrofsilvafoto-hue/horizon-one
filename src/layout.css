@@ -56,7 +56,7 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 [data-fit^=phone] #actions button { --a: calc(-6deg + var(--turn) * var(--slot)); font-size: 12px; } [data-fit^=phone] #actions button::before { width: 20px; height: 20px; margin-bottom: 1px; }
 [data-fit^=phone] #actions #action { font-size: 12px; } [data-fit^=phone] #actions #action::before { width: 30px; height: 30px; }
 [data-fit^=phone] #stores { --count: 13px; padding: 4px 2px 5px; } [data-fit^=phone] #stores:not(.tucked) div { flex: 1; max-width: 56px; grid-template-columns: auto; justify-items: center; min-width: 0; padding: 1px 2px; row-gap: 2px; } [data-fit^=phone] #stores span { display: none; } [data-fit^=phone] #stores .symbol { width: 18px; height: 18px; } [data-fit^=phone] #stores #tuck { width: 34px; }
-[data-fit^=phone] #left { bottom: auto; width: 262px; gap: 10px; }
+[data-fit^=phone] #left { bottom: auto; width: min(262px, 100vw - 148px); gap: 10px; }
 [data-fit^=phone] #topLeft { grid-template-columns: 44px 1fr; gap: 10px; align-items: start; } [data-fit^=phone] #commander { min-height: 44px; } [data-fit^=phone] #commander span { display: none; } [data-fit^=phone] #face { width: 44px; height: 44px; }
 [data-fit^=phone] #goal { pointer-events: auto; padding-left: 10px; min-height: 44px; } [data-fit^=phone] #goal > b { font-size: 13px; margin-top: 2px; } [data-fit^=phone] #goal > span { font-size: 13px; }
 [data-fit^=phone] #goal > small::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
@@ -64,9 +64,9 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 /* Folded, the objective shows a symbol and a number for each thing it needs */
 [data-fit^=phone] .needs { grid-template-columns: 1fr; gap: 2px; margin-top: 5px; width: 170px; max-width: 100%; } [data-fit^=phone] .needs div, [data-fit^=phone] .needs b { font-size: 12px; } [data-fit^=phone] .needs .symbol { width: 15px; height: 15px; margin-right: 5px; }
 [data-fit^=phone] :is(#goal.brief, #hud:has(#radio:not(.hide)) #goal) .needs:has(.symbol) { width: auto; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 12px; } [data-fit^=phone] :is(#goal.brief, #hud:has(#radio:not(.hide)) #goal) .needs div:has(.symbol) span { display: none; }
-[data-fit^=phone] #vitals { gap: 14px; } [data-fit^=phone] #suit { width: 104px; } [data-fit^=phone] #arcs { width: 104px; height: 104px; } [data-fit^=phone] #body { width: 112px; margin: 0 -4px 0; } [data-fit^=phone] #body b { font-size: 15px; } [data-fit^=phone] #hud #body small { font-size: 11px; } [data-fit^=phone] #body small::before { display: none; }
+[data-fit^=phone] #vitals { gap: 14px; width: 100%; } [data-fit^=phone] #suit { width: 104px; } [data-fit^=phone] #arcs { width: 104px; height: 104px; } [data-fit^=phone] #body { width: 112px; margin: 0 -4px 0; } [data-fit^=phone] #body b { font-size: 15px; } [data-fit^=phone] #hud #body small { font-size: 11px; } [data-fit^=phone] #body small::before { display: none; }
 [data-fit^=phone] #air { width: 80px; height: 80px; margin: 12px; } [data-fit^=phone] #air b { font-size: 20px; } [data-fit^=phone] #hud #air small, [data-fit^=phone] #air span { font-size: 10px; margin: 0; }
-[data-fit^=phone] #lines { width: 140px; gap: 5px; } [data-fit^=phone] .line, [data-fit^=phone] .line b { font-size: 12px; } [data-fit^=phone] .line { row-gap: 3px; } [data-fit^=phone] .line span { font-size: 0; }
+[data-fit^=phone] #lines { flex: 1; min-width: 0; max-width: 140px; gap: 5px; } [data-fit^=phone] .line, [data-fit^=phone] .line b { font-size: 12px; } [data-fit^=phone] .line { row-gap: 3px; } [data-fit^=phone] .line span { font-size: 0; } [data-fit^=phone] .line span::before { width: 16px; height: 16px; margin: 0; }
 [data-fit^=phone] #stick { width: 108px; height: 108px; margin: -54px 0 0 -54px; } [data-fit^=phone] #stick i { left: 30px; top: 30px; }
 [data-fit^=phone] #bodyNote { font-size: 13px; padding: 5px 16px 5px 9px; }
 [data-fit^=phone] #topRight { grid-template-columns: auto; justify-items: center; right: calc(var(--right) + 2px); gap: 6px; } [data-fit^=phone] #topRight > * { grid-column: 1; grid-row: auto; } [data-fit^=phone] #menu { width: 44px; height: 44px; min-height: 0; } [data-fit^=phone] #bearing { font-size: 12px; gap: 8px; padding: 3px 6px; }
@@ -85,3 +85,8 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 [data-fit=phone-sideways] #toast { max-width: calc(100% - 74px); padding: 5px 14px; }
 /* A small one: the stores get a row of their own */
 @media (max-width: 800px) { [data-fit=phone-sideways] #stores { left: 0; right: 0; } [data-fit=phone-sideways] #left, [data-fit=phone-sideways] #topRight { top: 50px; } [data-fit=phone-sideways] #hud { --map: 78px; } }
+/* Little height, such as a browser with its bars showing: one message at a time, and a warning takes the place of what the objective needs */
+@media (max-height: 850px) { [data-fit=phone-upright] #middle:has(#toast:not(.hide)) #radio { display: none; } }
+@media (max-height: 700px) { [data-fit=phone-upright] #radio { font-size: 13px; padding-block: 6px; } [data-fit=phone-upright] #hud:has(#radio:not(.hide)) .needs { display: none; } }
+@media (max-height: 400px) { [data-fit=phone-sideways] #radio, [data-fit=phone-sideways] #toast { font-size: 13px; padding-block: 5px; line-height: 1.35; } [data-fit=phone-sideways] #middle:has(#toast:not(.hide)) #radio { display: none; } [data-fit=phone-sideways] #hud:has(#bodyNote:not(.hide)) .needs { display: none; } }
+@media (max-width: 420px) { [data-fit=phone-upright] #hud { --map: 88px; } [data-fit=phone-upright] #left { width: calc(100vw - 122px); } [data-fit=phone-upright] #vitals { gap: 8px; } [data-fit=phone-upright] #bearing span { display: none; } }
