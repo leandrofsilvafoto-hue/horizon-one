@@ -200,7 +200,7 @@ export function showHud(g: Game, d: number): void {
   el('air').classList.toggle('low', low);
   const o = s.body!, body = el('body').children, arcs = el('arcs').children, weak = o.health < 0.3, hot = o.dose >= BODY.high, more = g.exposed > 0.0008 && g.exposed > o.dose / BODY.fades;
   write(body[0].children[1], String(Math.ceil(o.health * 100)));
-  write(body[1].children[1], String(round(o.dose * 100)) + (more ? '↑' : ''));
+  write(body[1].children[1], (more ? '↑' : '') + round(o.dose * 100));
   (arcs[1] as SVGElement).style.strokeDashoffset = String(100 - round(o.health * 100));
   (arcs[4] as SVGElement).style.strokeDashoffset = String(100 - round(o.dose * 100));
   for (const e of [body[0], arcs[1]]) e.classList.toggle('low', weak);

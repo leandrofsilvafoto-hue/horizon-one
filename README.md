@@ -27,6 +27,8 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | The room behind the menus | `src/stage.ts` |
 | Costs, speeds, names, descriptions | `src/data.ts` |
 | Story steps and radio lines | `src/story.ts` |
+| Health, radiation, sickness and treatment (storms go in `exposure`, wounds call `hurt`) | `src/body.ts` |
+| The tour of the screen on a new planet | `src/tour.ts` |
 | Rules | `src/simulation.ts` |
 | What a save contains, and upgrading old saves | `src/state.ts` |
 
