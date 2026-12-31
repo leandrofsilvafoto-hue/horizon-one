@@ -84,7 +84,7 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 [data-fit=phone-sideways] #middle { top: 56px; bottom: calc(env(safe-area-inset-bottom) + 50px); left: calc(var(--left) + 276px); right: calc(var(--right) + 122px); width: auto; transform: none; align-items: flex-start; }
 [data-fit=phone-sideways] #toast { max-width: calc(100% - 74px); padding: 5px 14px; }
 /* A small one: the stores get a row of their own */
-@media (max-width: 800px) { [data-fit=phone-sideways] #stores { left: 0; right: 0; } [data-fit=phone-sideways] #left, [data-fit=phone-sideways] #topRight { top: 50px; } [data-fit=phone-sideways] #hud { --map: 78px; } }
+@media (max-width: 800px) { [data-fit=phone-sideways] #stores { left: 0; right: 0; } [data-fit=phone-sideways] #left, [data-fit=phone-sideways] #topRight { top: 50px; } [data-fit=phone-sideways] #hud { --map: 78px; }  [data-fit=phone-sideways] #topRight { grid-template-columns: auto auto; } [data-fit=phone-sideways] #topRight > * { grid-column: 2; } [data-fit=phone-sideways] #menu { grid-column: 1; grid-row: 1; } [data-fit=phone-sideways] #middle { right: calc(var(--right) + 144px); } }
 /* Little height, such as a browser with its bars showing: one message at a time, and a warning takes the place of what the objective needs */
 @media (max-height: 850px) { [data-fit=phone-upright] #middle:has(#toast:not(.hide)) #radio { display: none; } }
 @media (max-height: 700px) { [data-fit=phone-upright] #radio { font-size: 13px; padding-block: 6px; } [data-fit=phone-upright] #hud:has(#radio:not(.hide)) .needs { display: none; } }
