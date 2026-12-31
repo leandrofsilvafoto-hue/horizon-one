@@ -108,7 +108,7 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (can ? 'Ready to build' : buildProblem(g, k) || 'Needs materials') + (n ? `, ${n} online` : ''), k === seen, can); });
   setStage(seen);
   openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
-    + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} power` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} power`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
+    + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} kW` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} kW`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
     + costList(g, b.cost) + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
@@ -120,10 +120,12 @@ const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
   ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
+  ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],
   ['Air', 'The ship, an oxygen plant and the rover cabin all keep you breathing. Progress saves by itself.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
-const toggle = (id: string, name: string, text: string, on: boolean) => `<button class="toggle" data-id="${id}" role="switch" aria-checked="${on}"><span><b>${name}</b>${text}</span><i></i></button>`;
+/** A switch for something that is on or off. */
+export const toggle = (id: string, name: string, text: string, on: boolean) => `<button class="toggle" data-id="${id}" role="switch" aria-checked="${on}"><span><b>${name}</b>${text}</span><i></i></button>`;
 const switches = (s: Settings) => toggle('sound', 'Sound effects', 'Engines, drills, machines and the planet', !s.muted) + toggle('music', 'Music', 'The score of the opening, and slow music while you play', s.music) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', s.showFps);
 
 export function openMenu(settings: Settings, tap: (id: string) => void): void {

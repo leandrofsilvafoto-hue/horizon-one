@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, DAY, RECIPES, TUNE } from '../src/data.ts';
+import { BLD, BUILDINGS, DAY, HOUR, RECIPES, TUNE } from '../src/data.ts';
 import { makeGame, stateToSave, total } from '../src/game.ts';
 import { depositSpots } from '../src/planet.ts';
 import { cancelJob, startJob, whyNot, workOf } from '../src/jobs.ts';
@@ -87,8 +87,8 @@ test('a version 2 base loads wired up, with its power kept', () => {
   const g = makeGame(s);
   begin(g);
   assert.equal(gridOf(g, 0).ids.length, 5);
-  assert.equal(Math.round(gridOf(g, 0).stored), 200);
-  assert.equal(gridOf(g, 0).size, 260);
+  assert.equal(Math.round(gridOf(g, 0).stored), 124); // both as full as they were
+  assert.equal(gridOf(g, 0).size, 160);
   assert.ok(g.s.buildings.every(b => isPowered(g, b)));
   const saved = stateToSave(g);
   assert.deepEqual(readSave(saved), saved);
@@ -142,18 +142,18 @@ test('a repeating job stops when the ore runs out and picks up again', () => {
 test('batteries only help what they are connected to, and carry it through the night', () => {
   for (const wired of [true, false]) {
     const g = base(['oxygen', 'battery'], wired, { time: DAY * 0.55, power: 0 });
-    g.s.buildings[1].charge = 100;
+    g.s.buildings[1].charge = 60;
     g.s.cables = wired ? g.s.cables : [{ a: 0, b: 1 }];
     g.s.buildings.push(newBuilding(3, 'habitat', 0, 60, 0, 1), newBuilding(4, 'habitat', 0, 90, 0, 1));
     g.s.nextId = 5;
     g.s.cables.push({ a: 0, b: 3 }, { a: 0, b: 4 });
-    run(g, 100);
-    assert.equal(isPowered(g, g.s.buildings[0]), wired);
+    run(g, 9 * HOUR);
+    assert.equal(isPowered(g, g.s.buildings[3]), wired);
   }
 });
 
 test('machines stop before the air does', () => {
-  const g = base(['oxygen', 'foundry'], true, { time: DAY * 0.55, power: 1 });
+  const g = base(['oxygen', 'foundry'], true, { time: DAY * 0.55, power: 10 });
   g.s.cables = [{ a: 0, b: 1 }];
   g.s.buildings[1].built = 1;
   g.s.stores.ice = 2;

@@ -8,7 +8,7 @@ import { clamp, distance, smooth, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { crewScore, playMood, playScore, stopScore } from './music.ts';
 import { portShip } from './port.ts';
-import { gridOf, isPowered } from './power.ts';
+import { canWork, isPowered } from './power.ts';
 import { anyOf, hum, type How } from './sound.ts';
 import type { Building } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
@@ -80,7 +80,7 @@ function work(g: Game, here: Building | null): void {
     }
     const w = WORK[b.kind], reach = indoors ? 60 : 38;
     if (!w || !isPowered(g, b)) continue;
-    const busy = !!activeJob(b) && gridOf(g, b.id).level === 0;
+    const busy = !!activeJob(b) && canWork(g, b);
     for (const [name, level, rate] of w.idle ?? []) ask(name, b, reach, level * (indoors ? 1.5 : 1), { rate }, indoors);
     if (busy) for (const [name, level, rate] of w.work ?? []) ask(name, b, reach, level * (indoors ? 1.25 : 1), { rate }, indoors);
     if (w.tools && w.every && (busy || !w.work) && nowAndThen('work' + b.id, ...w.every)) once(w.tools[0], b, reach, w.tools[1], { rate: w.tools[2], wet: indoors ? 0.4 : 0.2 }, indoors);
