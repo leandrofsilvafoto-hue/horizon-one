@@ -6,8 +6,8 @@ import { recipeFor } from './jobs.ts';
 import { feed, feedAll, gainsOf, inReach, reachOf, topLevel, upgradeOf, type Upgrade } from './levels.ts';
 import { LOOK } from './look.ts';
 import { distance } from './maths.ts';
-import { buildingById } from './power.ts';
-import { act, closeSheet, deck, facts, item, meter, openSheet, photo, wire } from './sheets.ts';
+import { buildingById, flip, uses } from './power.ts';
+import { act, closeSheet, deck, facts, item, meter, openSheet, photo, toggle, wire } from './sheets.ts';
 import { startCable } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { levelOf, type Building } from './state.ts';
@@ -34,10 +34,11 @@ export function openCenter(g: Game, c: Building, seen = c.id): void {
   // Number the buildings of one kind, in the order they were built, so two of them can be told apart.
   const name = (o: Building) => { const same = g.s.buildings.filter(p => p.kind === o.kind); return BLD[o.kind].name + (same.length > 1 ? ` ${same.indexOf(o) + 1}` : ''); };
   const line = (o: Building) => { const text = note(g, o); return item(String(o.id), photo(thumbs[o.kind]), name(o) + marks(o), text, o === b, text === 'Ready to improve'); };
-  const left = `<h4>Within ${reachOf(c)} m</h4>` + near.map(line).join('') + (far.length ? '<h4>Too far away</h4>' + far.map(line).join('') : '') + wire('To power the command center');
+  const left = `<h4>Within ${reachOf(c)} m</h4>` + near.map(line).join('') + (far.length ? '<h4>Too far away</h4>' + far.map(line).join('') : '') + toggle('flip', 'Power', c.off ? 'Switched off' : `${uses(c, false)} kW all the time`, !c.off) + wire('To power the command center');
   openSheet('Command center', deck(left, page(g, b, name(b))), tap => {
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, c.id); }
+    if (what === 'flip') { flip(g, c); return show(b.id); }
     if (what === 'see') return show(+which);
     if (what === 'feed') feed(g, b, which as ItemKind); else feedAll(g, b);
     show(b.id);

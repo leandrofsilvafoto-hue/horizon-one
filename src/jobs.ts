@@ -2,7 +2,7 @@
 import type { Level } from './levels.ts';
 import { GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
 import { canAfford, pay, rovers, type Game } from './game.ts';
-import { buildingById, gridOf, whyOff } from './power.ts';
+import { buildingById, canWork, whyOff } from './power.ts';
 import { rigProblem } from './underground.ts';
 import { levelOf, type Building, type Job, type MakeId } from './state.ts';
 
@@ -87,7 +87,7 @@ export function readyJobs(g: Game): void {
 export function runJobs(g: Game, d: number, done: (b: Building, id: MakeId) => void): void {
   for (const b of g.s.buildings) {
     const job = activeJob(b);
-    if (!job || gridOf(g, b.id).level > 0 || (job.left -= d) > 0) continue;
+    if (!job || !canWork(g, b) || (job.left -= d) > 0) continue;
     const m = making(job.make, levelOf(b));
     b.jobs.splice(b.jobs.indexOf(job), 1);
     for (const k of ITEMS) { const n = m.gives[k] ?? 0; g.s.stores[k] += n; g.s.made[k] += n; }

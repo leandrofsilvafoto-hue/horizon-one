@@ -196,7 +196,7 @@ export class Bot {
     this.goHome();
     this.wait(BLD[kind].time + 1);
     if (!isOnline(g, kind)) throw new Error(kind + ' did not come online');
-    for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 400) throw new Error(kind + ' never got power'); }
+    for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 1500) throw new Error(kind + ' never got power'); }
   }
 
   /** Scan until something turns up under the ground, always from full air. */

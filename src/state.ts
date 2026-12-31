@@ -6,13 +6,13 @@ import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
 import { BLD, CORPS, DAY, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 8;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
 export type Job = { make: MakeId; left: number; paid: boolean; again: boolean };
-/** built: 0 to 1. fed: materials given towards the next level. improving: seconds until it is reached. charge: power stored, for battery banks. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
-export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number; seam?: number; ore?: number };
+/** built: 0 to 1. fed: materials given towards the next level. improving: seconds until it is reached. charge: kWh stored, for battery banks. off: switched off by the player. chests: what is put away inside, by station. shipDown: a ship stands on this spaceport. */
+export type Building = { id: number; kind: BuildingKind; x: number; z: number; angle: number; built: number; charge: number; jobs: Job[]; chests?: Record<string, Stock>; shipDown?: boolean; level?: 2 | 3; fed?: Stock; improving?: number; seam?: number; ore?: number; off?: true };
 /** A building that was never improved is level 1. */
 export const levelOf = (b: { level?: number }): 1 | 2 | 3 => (b.level ?? 1) as 1 | 2 | 3;
 /** A cable between two buildings, by id. The ship is SHIP. */
@@ -30,7 +30,8 @@ export type State = {
   x: number; z: number; heading: number; oxygen: number; inRover: boolean;
   stores: Stock; pack: Stock;
   mined: Stock; made: Stock; // totals since landing
-  power: number; // stored in the ship itself; battery banks keep their own
+  power: number; // kWh stored in the ship itself; battery banks keep their own
+  reserve: number; // share of the batteries kept back for air and lights, 0 to 1
   nextId: number; // for the next building or road
   cables: Cable[];
   buildings: Building[];
@@ -57,7 +58,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 30, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, world: 2,
+  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, world: 2,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -105,6 +106,16 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
     for (const b of s.buildings) { more(b.fed); Object.values(b.chests ?? {}).forEach(more); }
     return s;
   },
+  // Version 7 belongs to the storage rules.
+  6: old => ({ ...old, version: 7 }),
+  // Version 8 counts power in kilowatt hours and has longer days. The sol, the hour and how full each battery is stay the same.
+  7: old => {
+    const full = [60, 120, 210];
+    return {
+      ...old, version: 8, time: old.time / 420 * 1440, power: Math.min(1, old.power / 60) * 40, reserve: 0.25,
+      buildings: old.buildings.map((b: any) => b.kind === 'battery' ? { ...b, charge: Math.min(1, b.charge / [100, 200, 350][(b.level ?? 1) - 1]) * full[(b.level ?? 1) - 1] } : b),
+    };
+  },
 };
 
 /** The shortest set of cables that reaches every building from the ship. */
@@ -144,7 +155,7 @@ function check(s: State): void {
   const number = (...v: unknown[]) => need(v.every(n => typeof n === 'number' && Number.isFinite(n)));
   const items = (m: Stock) => { number(...ITEMS.map(k => m[k])); need(ITEMS.every(k => m[k] >= 0)); };
   need(Object.hasOwn(CORPS, s.corp));
-  number(s.time, s.played, s.savedAt, s.x, s.z, s.heading, s.oxygen, s.power, s.crew, s.nextId, s.mealTimer);
+  number(s.time, s.played, s.savedAt, s.x, s.z, s.heading, s.oxygen, s.power, s.reserve, s.crew, s.nextId, s.mealTimer);
   need(STEP_IDS.includes(s.step));
   need(typeof s.inRover === 'boolean' && typeof s.foundZero === 'boolean' && typeof s.called === 'boolean' && typeof s.hungry === 'boolean');
   [s.stores, s.pack, s.mined, s.made].forEach(items);
@@ -153,7 +164,7 @@ function check(s: State): void {
     need(Object.hasOwn(BLD, b.kind)); number(b.x, b.z, b.angle, b.built, b.charge);
     need(Number.isInteger(b.id) && b.id > SHIP && b.id < s.nextId && Array.isArray(b.jobs) && b.jobs.length <= 50);
     for (const j of b.jobs) { need((Object.hasOwn(RECIPES, j.make) || Object.hasOwn(UPG, j.make)) && typeof j.paid === 'boolean' && typeof j.again === 'boolean'); number(j.left); }
-    need([1, 2, 3].includes(b.level ?? 1));
+    need([1, 2, 3].includes(b.level ?? 1) && (b.off === undefined || b.off === true));
     if (b.improving !== undefined) number(b.improving);
     if (b.ore !== undefined) number(b.ore);
     need(!isMachine(b.kind) || spotsFor(b.kind).some(o => o.id === b.seam));
