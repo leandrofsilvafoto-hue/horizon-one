@@ -9,7 +9,7 @@ import { isBelow } from './mines.ts';
 import { crewScore, playMood, playScore, stopScore } from './music.ts';
 import { portShip } from './port.ts';
 import { canWork, isPowered } from './power.ts';
-import { anyOf, hum, type How } from './sound.ts';
+import { anyOf, hum, shot, type How } from './sound.ts';
 import type { Building } from './state.ts';
 import { isSite } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
@@ -59,6 +59,7 @@ const WORK: Partial<Record<BuildingKind, Work>> = {
   oxygen: { idle: [['pump', 0.1, 0.6]], work: [['pump', 0.32, 0.8], ['water', 0.14]] },
   hydro: { idle: [['water', 0.13]], work: [['water', 0.3], ['pump', 0.08, 0.7]] },
   habitat: { idle: [['hum', 0.08, 1.2]], work: [['kitchen', 0.5]], tools: [['drop', 'tap'], 0.16], every: [3, 8] },
+  medical: { idle: [['hum', 0.1, 1.4]], work: [['pump', 0.1, 0.8]], tools: [['call'], 0.06, 1.6], every: [1.2, 1.3] },
   comms: { idle: [['hum', 0.12, 1.3]], work: [['hum', 0.4, 1.6]], tools: [['call'], 0.2], every: [1.4, 3.4] },
   command: { idle: [['hum', 0.14]], tools: [['call', 'tap'], 0.07], every: [5, 14] },
   reactor: { idle: [['deep', 0.55, 0.9], ['hum', 0.3, 0.6]] },
@@ -133,6 +134,11 @@ function moving(g: Game, d: number, here: Building | null): void {
 
 /* ---------- The planet ---------- */
 
+/** The counter on the suit ticks faster the more radiation comes in. Plain sunlight is silent. */
+function counter(g: Game, d: number): void {
+  const often = max(0, g.exposed - 0.0006) * 1500;
+  if (random() < often * d) shot('tap', { gain: 0.16 + random() * 0.1, rate: 3.1 + random() * 0.5, wet: 0 });
+}
 function planet(g: Game): void {
   if (isBelow(ears)) {
     hum('cave', 0.45);
@@ -181,7 +187,7 @@ export function hear(g: Game, d: number, at: Listening): void {
   } else {
     if (cut?.kind !== 'landing') { stopScore(4); playMood(isBelow(ears) ? 'below' : sunHeight(g.s) > -0.05 ? 'day' : 'night'); }
     if (!cut && (at.playing || at.running)) {
-      if (at.playing) { moving(g, d, at.here); drilling(g); }
+      if (at.playing) { moving(g, d, at.here); drilling(g); counter(g, d); }
       work(g, at.here);
       planet(g);
       const ship = portShip(g), site = landingSite(g);

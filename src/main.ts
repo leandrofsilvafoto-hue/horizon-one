@@ -16,7 +16,7 @@ import { resetCables, showCables } from './cables.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
 import { inside, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
-import { onScreen, radio, refreshHud, resetHud, showHud, toast } from './hud.ts';
+import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
 import { hear, minedSound } from './heard.ts';
@@ -44,6 +44,7 @@ import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
+import { endTour, nextStop, startTour, touring } from './tour.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
 import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
@@ -108,6 +109,7 @@ async function saveGame(): Promise<void> {
 }
 
 async function quit(): Promise<void> {
+  endTour();
   await saveGame();
   game = null;
   showPlacing(null);
@@ -147,6 +149,7 @@ function menu(): void {
   letGo();
   openMenu(settings, id => {
     if (id === 'go') closeSheet();
+    if (id === 'tour') { closeSheet(); startTour(() => {}); }
     if (id === 'quit') { closeSheet(); void quit(); }
     if (change(id)) menu();
   });
@@ -155,6 +158,7 @@ function menu(): void {
 function change(id: string): boolean {
   if (id === 'sound') settings.muted = !settings.muted;
   else if (id === 'music') settings.music = !settings.music;
+  else if (id === 'stores') settings.stores = !settings.stores;
   else if (id === 'fps') settings.showFps = !settings.showFps;
   else return false;
   applySettings();
@@ -162,12 +166,19 @@ function change(id: string): boolean {
   return true;
 }
 function titleSettings(): void { openSettings(settings, id => { if (change(id)) titleSettings(); }); }
-function applySettings(): void { setSound(!settings.muted, settings.music); show(el('fps'), settings.showFps); }
+function applySettings(): void { setSound(!settings.muted, settings.music); show(el('fps'), settings.showFps); tuckStores(settings.stores); }
+/** On a new planet: what everything on the screen is for, once the commander stands on the ground. */
+function showTour(g: Game): void {
+  letGo();
+  startTour(() => { delete g.s.toured; if (g === game) void saveGame(); });
+}
 
-const act = (f: (g: Game) => void) => () => { if (game && !sheetOpen() && !game.cutscene) { f(game); runEvents(); } };
+/** A menu or the tour is open, so nobody walks. */
+const stopped = () => sheetOpen() || touring();
+const act = (f: (g: Game) => void) => () => { if (game && !stopped() && !game.cutscene) { f(game); runEvents(); } };
 const controls: Controls = {
-  playing: () => !!game && !sheetOpen(),
-  action: () => { if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : pressAction(g))(); },
+  playing: () => !!game && !stopped(),
+  action: () => { if (touring()) nextStop(); else if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : pressAction(g))(); },
   second: act(pressSecond),
   third: act(g => {
     if (g.paving) return nextTool();
@@ -179,7 +190,8 @@ const controls: Controls = {
   drawing: () => !!game?.paving,
   draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
   menu: () => {
-    if (sheetOpen()) closeSheet();
+    if (touring()) endTour();
+    else if (sheetOpen()) closeSheet();
     else if (game?.placing || game?.paving) act(pressSecond)();
     else if (game) menu();
   },
@@ -209,10 +221,11 @@ function frame(now: number): void {
   const g = game;
   if (!g) { poseForTitle(); aimTitleCamera(); stopScore(2); playMood('title'); }
   else {
-    const playing = !sheetOpen();
+    if (g.s.toured === false && !g.cutscene && !stopped()) showTour(g);
+    const playing = !stopped();
     if (playing || sheetRuns()) { // the base keeps working behind the menus of its buildings
       owed += d;
-      while (owed >= TICK && game === g && (!sheetOpen() || sheetRuns())) {
+      while (owed >= TICK && game === g && (!stopped() || sheetRuns())) {
         owed -= TICK;
         before = remember(g);
         if (sheetOpen() || g.paving) tickBase(g); // the suit does not use air while you plan
@@ -249,7 +262,7 @@ function frame(now: number): void {
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
   if (g) {
-    const playing = !sheetOpen();
+    const playing = !stopped();
     if (g.cutscene?.kind === 'landing') filmSound(g.cutscene.t, !playing);
     hear(g, d, { here: inside(g), yaw: look.yaw, playing, running: sheetRuns() });
   }
@@ -270,7 +283,7 @@ function leave(): void {
   left ||= Date.now();
   letGo();
   void saveGame();
-  if (game && !sheetOpen()) menu();
+  if (game && !stopped()) menu();
 }
 function comeBack(): void {
   if (left) whileAway(left);
@@ -297,6 +310,7 @@ async function boot(): Promise<void> {
   for (const touch of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(touch, wakeSound, true); // before any button can stop it: the opening starts from one
   addEventListener('click', e => { if ((e.target as Element).closest?.('button')) play('tap'); });
   setTabs(openTab);
+  el('tuck').onclick = () => { change('stores'); };
   setUpRoading(() => game, act(pressSecond));
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));

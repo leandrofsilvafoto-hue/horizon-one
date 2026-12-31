@@ -104,7 +104,7 @@ export const tool = (id: string, icon: string, name: string, note: string) => `<
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
 export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
-const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'depot', 'spaceport', 'comms'];
+const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'medical', 'depot', 'spaceport', 'comms'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = atHand(g, 'cable');
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
@@ -124,15 +124,16 @@ const HOW_TO: [string, string][] = [
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
   ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
+  ['Body', 'Health comes back when you rest indoors. Uranium gives off radiation, also in your backpack, and needs the radiation suit. In the red for three minutes, you get radiation sickness, and only the medical center cures it.'],
   ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 /** A switch for something that is on or off. */
 export const toggle = (id: string, name: string, text: string, on: boolean) => `<button class="toggle" data-id="${id}" role="switch" aria-checked="${on}"><span><b>${name}</b>${text}</span><i></i></button>`;
-const switches = (s: Settings) => toggle('sound', 'Sound effects', 'Engines, drills, machines and the planet', !s.muted) + toggle('music', 'Music', 'The score of the opening, and slow music while you play', s.music) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', s.showFps);
+const switches = (s: Settings) => toggle('sound', 'Sound effects', 'Engines, drills, machines and the planet', !s.muted) + toggle('music', 'Music', 'The score of the opening, and slow music while you play', s.music) + toggle('stores', 'Minerals bar', 'Show what the base has at the top of the screen', s.stores) + toggle('fps', 'Frame rate', 'Show how smoothly the game is running', s.showFps);
 
 export function openMenu(settings: Settings, tap: (id: string) => void): void {
-  openSheet('System', `<div class="pair"><div><h3>Paused</h3>${row(button('go', 'Keep playing', true), button('quit', 'Save and quit to title'))}<h3>Settings</h3>${switches(settings)}</div><div>${howTo}</div></div>`, tap, undefined, 'menu');
+  openSheet('System', `<div class="pair"><div><h3>Paused</h3>${row(button('go', 'Keep playing', true), button('tour', 'Show me the screen'), button('quit', 'Save and quit to title'))}<h3>Settings</h3>${switches(settings)}</div><div>${howTo}</div></div>`, tap, undefined, 'menu');
 }
 export function openSettings(settings: Settings, tap: (id: string) => void): void {
   openSheet('Settings', `<div class="pair"><div>${switches(settings)}<h3>Thanks to</h3>` + story('Poly Haven for the scanned moon ground and rocks, Quaternius for hull details, Tabler for icons, Versilian Studios for the orchestra, the people of OpenGameArt for the sounds, and the makers of Michroma, Geist and Three.js.') + `</div><div>${howTo}</div></div>`, tap);

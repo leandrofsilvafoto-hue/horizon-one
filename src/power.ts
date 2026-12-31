@@ -123,7 +123,7 @@ export function powerList(g: Game, id: number, sun: number): { name: string; cou
   if (grid.charging) add('Rovers charging', -grid.charging, 0);
   return [...list.values()].sort((a, b) => Math.sign(b.amount) - Math.sign(a.amount) || Math.abs(b.amount) - Math.abs(a.amount));
 }
-const wantsWork = (g: Game) => (b: Building) => b.jobs.some(j => j.paid) || rigBusy(g, b);
+const wantsWork = (g: Game) => (b: Building) => b.jobs.some(j => j.paid) || rigBusy(g, b) || g.s.body?.bed === b.id;
 /** Kilowatts a building draws at this moment. */
 export const usesNow = (g: Game, b: Building): number => { const got = gridOf(g, b.id).served.get(b.id) ?? 0; return got ? uses(b, got === 2 && wantsWork(g)(b)) : 0; };
 

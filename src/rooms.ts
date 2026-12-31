@@ -2,7 +2,7 @@
 import * as T from 'three';
 import type { BuildingKind } from './data.ts';
 import { LOOK } from './look.ts';
-import { as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
+import { around, as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
 import { WALL, planOf } from './plans.ts';
 import { garden, plant, sector } from './garden.ts';
 import { strut } from './structures.ts';
@@ -136,6 +136,26 @@ const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
         ...[[0, 0], [0.7, 0], [0.32, 1]].flatMap(([x, k], i) => crate(3 + x * 0.35, k * 0.28 + 0.02, 1.7 + x, i, -1.05)),
         // Water runs in bright channels from the beds to the tree.
         ...[1.57, 3.14, 4.71].map(a => lit(box(0.07, 0.015, 2.6, C.airGlow, sin(a) * 2.7, 0.006, cos(a) * 2.7, 0, a, 0), 1)), ...[2.05, 3.3].map(k => sector([[k, 0.004], [k + 0.05, 0.004]].reverse() as [number, number][], 0, PI * 2, C.band))],
+    };
+  },
+  medical(level) {
+    const bed = (x: number, on: boolean): Part[] => [
+      housing(0.95, 0.4, 2.2, 0.08, C.frame, x, 0.3, -1.45), housing(1.05, 0.16, 2.3, 0.05, C.hull, x, 0.56, -1.45), as([0, 0.9, 0, 0], housing(0.86, 0.1, 2.05, 0.05, '#dfe9ec', x, 0.67, -1.4)), as([0, 0.9, 0, 0], housing(0.6, 0.12, 0.36, 0.05, C.airGlow, x, 0.75, -2.2)), lit(box(1.07, 0.03, 2.2, C.airGlow, x, 0.46, -1.45), 1.5),
+      // The scanner: a wide ring that rides along the bed on two rails.
+      ...[-0.6, 0.6].map(k => box(0.06, 0.05, 2.3, C.metal, x + k, 0.1, -1.45)), hoop(0.72, 0.1, C.hull, x, 0.86, on ? -1.75 : -2.35, 0), lit(hoop(0.62, 0.02, on ? LOOK.accent : C.airGlow, x, 0.86, on ? -1.69 : -2.29, 0), 3), housing(0.4, 0.2, 0.26, 0.04, C.dark, x, 1.63, on ? -1.75 : -2.35),
+      // A drip on a stand.
+      tube(0.018, 0.018, 1.7, 6, C.metal, x - 0.66, 0.85, -0.75), tube(0.16, 0.18, 0.05, 12, C.dark, x - 0.66, 0.03, -0.75), as([0, 0.2, 0, 0.8], limbShape(0.07, 0.16, on ? C.statusOk : C.airGlow, x - 0.66, 1.58, -0.75)), pipe(0.01, C.paint, [x - 0.66, 1.45, -0.75], [x - 0.6, 0.95, -0.85], [x - 0.4, 0.75, -1])];
+    const screen = (x: number, y: number, w: number, h: number): Part[] => [housing(w, h, 0.08, 0.03, C.dark, x, y, 0.08), lit(box(w * 0.9, h * 0.86, 0.02, C.screen, x, y, 0.13), 0.6), ...Array.from({ length: 11 }, (_, i) => lit(box(w * 0.07, 0.025 + (i === 4 ? h * 0.5 : i === 5 ? h * 0.26 : 0), 0.02, C.statusOk, x + (i - 5) * w * 0.078, y + 0.05, 0.145), 2)), lit(box(w * 0.5, 0.03, 0.02, LOOK.accent, x - w * 0.15, y - h * 0.3, 0.145), 2)];
+    const pod: Part[] = [tube(0.55, 0.6, 0.16, 28, C.dark, 3.05, 0.08, 2), tube(0.6, 0.55, 0.16, 28, C.hull, 3.05, 2.3, 2), ...around(8, (_, x, z) => [tube(0.02, 0.02, 2.1, 6, C.metal, 3.05 + x * 0.52, 1.2, 2 + z * 0.52)]), lit(hoop(0.4, 0.03, C.airGlow, 3.05, 2.2, 2), 3), lit(hoop(0.5, 0.02, LOOK.accent, 3.05, 0.18, 2), 2)];
+    return {
+      floor: [...bed(-2.35, true), ...bed(2.35, level > 1),
+        // Medicine and instruments along the back.
+        housing(2.1, 0.9, 0.52, 0.04, C.hull, 0, 0.46, -2.42), box(2.14, 0.05, 0.56, C.metal, 0, 0.93, -2.42), ...[-0.68, 0, 0.68].flatMap(x => [box(0.6, 0.02, 0.03, C.dark, x, 0.64, -2.15), box(0.16, 0.03, 0.04, C.metal, x, 0.76, -2.14)]), ...Array.from({ length: 9 }, (_, i) => as([0, 0.3, 0, 0.3], tube(0.045, 0.045, 0.14 + (i % 3) * 0.05, 10, [C.airGlow, LOOK.accent, C.paint, C.statusOk][i % 4], -0.85 + i * 0.13, 1.05, -2.45 + (i % 2) * 0.12))), housing(0.4, 0.3, 0.3, 0.03, C.frame, 0.72, 1.1, -2.42), lit(box(0.3, 0.12, 0.02, C.airGlow, 0.72, 1.14, -2.26), 1),
+        // The doctor's desk, a stool, and a shower that washes dust off a suit.
+        ...desk(-3.1, 1.7, PI / 2, 1.4), tube(0.24, 0.26, 0.08, 18, C.band, -2.25, 0.56, 1.7), tube(0.04, 0.04, 0.5, 8, C.metal, -2.25, 0.28, 1.7), tube(0.22, 0.26, 0.05, 18, C.dark, -2.25, 0.03, 1.7), ...pod,
+        ...[0, 1].map(k => lit(box(k ? 0.42 : 1.3, 0.012, k ? 1.3 : 0.42, LOOK.accent, 0, 0.006, 0.7), 0.7)), ...(level > 2 ? robot(0, -1.55, 0).map(p => p) : [])],
+      back: [...screen(-2.35, 2.05, 1.3, 0.6), ...screen(2.35, 2.05, 1.3, 0.6), box(1.9, 0.75, 0.24, C.hull, 0, 1.95, 0.12), ...[-0.62, 0, 0.62].map(x => as([0, 0.15, 0, 0.25], box(0.54, 0.6, 0.02, C.airGlow, x, 1.95, 0.25)))],
+      left: [box(1.5, 0.05, 0.3, C.hull, -0.9, 1.75, 0.15), ...[0, 1, 2, 3, 4].map(i => housing(0.2, 0.18, 0.2, 0.03, i % 2 ? C.hull : LOOK.accent, -1.4 + i * 0.26, 1.87, 0.16))],
     };
   },
   command(level) {

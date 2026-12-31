@@ -43,7 +43,7 @@ test('running out of oxygen costs the cargo and nothing else', () => {
   g.s.pack.iron = 9;
   g.s.stores.iron = 20;
   begin(g);
-  for (let i = 0; i < 60 * 5; i++) tick(g);
+  for (let i = 0; i < 60 * 24; i++) tick(g);
   assert.equal(total(g.s.pack), 0);
   assert.equal(g.s.stores.iron, 20);
   assert.deepEqual([g.s.x, g.s.z], [5, 9]);

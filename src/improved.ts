@@ -39,6 +39,11 @@ export const ADDED: Partial<Record<BuildingKind, Record<2 | 3, (accent: string) 
     2: accent => [...[-1, 1].flatMap(s => [box(0.18, 4.4, 0.18, C.frame, s * 3.85, 2.2, 1.7), box(0.18, 4.4, 0.18, C.frame, s * 3.85, 2.2, -2.1), box(0.18, 0.18, 4.1, C.frame, s * 3.85, 4.4, -0.2)]), housing(8, 0.3, 0.4, 0.05, accent, 0, 4.62, 0.4), housing(0.7, 0.42, 0.7, 0.05, C.dark, 1.3, 4.5, 0.4), tube(0.02, 0.02, 0.5, 6, C.metal, 1.3, 4.1, 0.4), hoop(0.1, 0.03, C.metal, 1.3, 3.8, 0.4, 0)],
     3: accent => [...cooler(0.2, 3.75, -1.9, 1, 1), housing(1, 1.9, 2.6, 0.08, C.hull, -4, 1, -0.4), box(0.06, 0.7, 2.2, C.dark, -4.5, 1.4, -0.4), lit(box(0.04, 0.5, 2, C.airGlow, -4.53, 1.4, -0.4), 1.1), box(1.04, 0.08, 2.64, C.band, -4, 1.98, -0.4), ...[-0.5, 0.5].map(z => limbShape(0.2, 0.7, z > 0 ? accent : C.hull, -4.05, 2.4, -0.4 + z)), ...aerial(3.2, 3.3, -2.3, 2)],
   },
+  medical: {
+    // A glazed ward on the roof, then a round isolation pod on each side of it.
+    2: accent => [housing(3.6, 1.3, 3.2, 0.25, C.hull, 0, 4.75, -0.5), box(3.66, 0.5, 2.6, C.dark, 0, 4.85, -0.5), lit(box(3.7, 0.36, 2.4, C.airGlow, 0, 4.85, -0.5), 1.1), housing(3.2, 0.14, 2.8, 0.05, C.band, 0, 5.45, -0.5), box(0.5, 0.03, 0.16, accent, 0, 5.54, -0.5), box(0.16, 0.03, 0.5, accent, 0, 5.54, -0.5), ...cooler(-2.7, 3.35, 1.1, 0.9, 1)],
+    3: accent => [...[-1, 1].flatMap(s => [turned([[0, 3.2], [0.95, 3.25], [1.05, 3.7], [0.9, 4.4], [0.5, 4.85], [0, 5]], 28, C.hull, s * 2.75, 0, -1.4), lit(turned([[1.06, 3.72], [1.07, 3.8], [0.98, 4.15], [0.96, 4.18]], 28, C.airGlow, s * 2.75, 0, -1.4), 1.6), hoop(1.03, 0.05, accent, s * 2.75, 3.5, -1.4)]), ...aerial(1.3, 5.5, -1.6, 1.5)],
+  },
   comms: {
     // A ring of panel aerials, then a second ring and a server cabin.
     2: () => [turned([[1.5, 9.05], [1.55, 9.1], [1.55, 9.2], [1.5, 9.25]], 24, C.hull, 0, 0, -0.6), ...around(6, (a, x, z) => [strut([0, 9.15, -0.6], [x * 1.5, 9.15, z * 1.5 - 0.6], 0.035, C.metal, 4), housing(0.42, 1.1, 0.14, 0.03, C.hull, x * 1.6, 9.2, z * 1.6 - 0.6, 0, a, 0)]), ...cooler(2.2, 2.52, 1.4, 0.9, 0.7)],

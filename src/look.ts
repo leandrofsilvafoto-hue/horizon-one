@@ -16,6 +16,7 @@ export const LOOK = {
     barFill: '#34566b',
     warnText: '#ff8a6b',
     shade: '#020305',
+    dose: '#c6f04a',
   },
 
   // HELIX is white and graphite. This orange is only for small touches.

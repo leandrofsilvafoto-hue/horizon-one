@@ -162,7 +162,7 @@ export function readController(c: Controls, d: number): void {
 }
 
 function moveFocus(by: number): void {
-  const sheet = el('sheet'), root = sheet.classList.contains('hide') ? el('title') : sheet;
+  const sheet = el('sheet'), tour = el('tour'), root = !tour.classList.contains('hide') ? tour : sheet.classList.contains('hide') ? el('title') : sheet;
   const all = [...root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLButtonElement);
   all[i < 0 ? 0 : (i + by + all.length) % all.length]?.focus({ focusVisible: true } as FocusOptions);
 }

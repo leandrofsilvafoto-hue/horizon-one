@@ -7,7 +7,8 @@ import { park, type Circle } from './flight.ts';
 import { roomAt } from './plans.ts';
 import type { Joint, Road } from './roads.ts';
 import { isPowered, type Grid } from './power.ts';
-import { SHIP, levelOf, type Building, type RoverState, type State } from './state.ts';
+import { pace, type Harm } from './body.ts';
+import { SHIP, levelOf, newBody, type Building, type RoverState, type State } from './state.ts';
 
 export type Deposit = DepositSpot & { amount: number };
 
@@ -24,10 +25,10 @@ export type GameEvent =
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
   | { type: 'round'; dx: number; dz: number } // over the line where the map joins up: everything near the camera moves along by this much
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'touchdown' | 'scan' | 'alarm';
 
 /** A short moment the player watches rather than plays. */
-export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
+export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
 export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined };
@@ -60,6 +61,9 @@ export type Game = {
   portFlight: { up: boolean; t: number } | null; // the crew ship on its way up or down
   canPark: boolean; // at the wheel, inside a garage
   mining: boolean;
+  exposed: number; // radiation taken in each second
+  harm: Harm | null; // what is taking health away right now
+  choking: boolean; hot: boolean; // to say it once
   speed: number; // rover, metres per second
   mineTimer: number;
   walked: number; // drives the walking animation
@@ -75,11 +79,12 @@ export type Game = {
 const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.deposits || distance(d, { x: 0, z: 0 }) < 60 || s.buildings.some(b => distance(b, d) < 40)).map(d => d.id);
 
 export function makeGame(s: State): Game {
+  s.body ??= newBody();
   return {
     s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
-    target: null, use: null, canBoard: false, refilling: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, use: null, canBoard: false, refilling: false, canPark: false, portFlight: null, mining: false, exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -133,8 +138,9 @@ export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)):
 export const skillOf = (s: State) => SKILL.filter(n => total(s.mined) >= n).length;
 /** Why you cannot dig this mineral the way you are now, in words for the player, or ''. */
 export function digProblem(g: Game, kind: DepositKind): string {
-  const { hand, rover, skill } = DIG[kind], tool = g.s.inRover ? rover : hand, up = g.s.upgrades;
+  const { hand, rover, skill, suit } = DIG[kind], tool = g.s.inRover ? rover : hand, up = g.s.upgrades;
   if (tool && !up[tool]) return !g.s.inRover && up[rover] ? 'Too hard by hand. Use the rover' : `Needs the ${(kind === 'titan' ? 'rover drill arm' : UPG[tool].name).toLowerCase()}`;
+  if (suit && !up[suit]) return `Needs the ${UPG[suit].name.toLowerCase()}`;
   return skill && skillOf(g.s) < skill ? `Needs mining skill ${skill}` : '';
 }
 export const canMine = (g: Game) => !!g.target && !bagFull(g) && !digProblem(g, g.target.kind);
@@ -149,7 +155,7 @@ export function airHere(g: Game): number {
   return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, 1e9) % 1e9;
 }
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
+export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s)) / (g.s.inRover ? 1 : pace(g));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 /** Every rover there is. The first is the one last driven. */

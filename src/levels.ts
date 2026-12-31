@@ -4,6 +4,7 @@ import { BLD, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type C
 import type { Game } from './game.ts';
 import { distance } from './maths.ts';
 import { isPowered, whyOff } from './power.ts';
+import { span } from './time.ts';
 import { atHand, useUp } from './hands.ts';
 import { roomToGrow } from './roads.ts';
 import { levelOf, stock, type Building } from './state.ts';
@@ -79,6 +80,7 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'battery': return [pair('Power stored', i => `${TUNE.batteryPower * GAIN.battery[i]} kWh`)];
     case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), ...batches];
     case 'habitat': return [pair('Beds', i => 4 * (i + 1)), pair('Minerals per round from the crew', i => i + 1), ...batches];
+    case 'medical': return [pair('Cures radiation sickness in', i => span(GAIN.cure[i]))];
     case 'workshop': return [speed];
     case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];

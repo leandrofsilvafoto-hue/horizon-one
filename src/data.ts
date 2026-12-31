@@ -7,8 +7,8 @@ export type ItemKind = DepositKind | GoodsKind;
 export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
-export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell';
+export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical';
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'shield';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare';
 
 /** Every item. raw: it comes out of the ground. */
@@ -64,7 +64,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   battery: { name: 'Battery bank', text: 'Stores 60 kWh for everything on the same cables: enough for 5 kW through a whole night.', cost: { ironBar: 10, powerCell: 2 }, time: 25 * min, radius: 2.2, power: 0, height: 2.4 },
   oxygen: { name: 'Oxygen plant', text: 'Makes air while it has power. Walk up to it to fill your suit. It also melts ice into water.', cost: { iron: 20, ice: 20 }, time: 15 * min, radius: 3.2, power: -2, work: 3, height: 3.9 },
   foundry: { name: 'Foundry', text: 'Furnaces that melt ore into bars, plate, glass and cable. Carry the ore in, and carry the bars out.', cost: { iron: 36, silica: 24 }, time: 40 * min, radius: 6, power: -1, work: 8, height: 7 },
-  habitat: { name: 'Living quarters', text: 'Beds, medbay and a galley for four crew. The galley cooks meals, and the crew eat what is kept here.', cost: { ironBar: 24, glass: 14 }, time: 1.5 * hour, radius: 5.4, power: -2, work: 1, height: 4.8 },
+  habitat: { name: 'Living quarters', text: 'Beds and a galley for four crew. The galley cooks meals, and the crew eat what is kept here.', cost: { ironBar: 24, glass: 14 }, time: 1.5 * hour, radius: 5.4, power: -2, work: 1, height: 4.8 },
   workshop: { name: 'Workshop', text: 'Make tools, circuits and power cells from what you carry in.', cost: { ironBar: 20, copper: 16 }, time: hour, radius: 4.6, power: -1, work: 4, height: 3.6 },
   hydro: { name: 'Hydroponics', text: 'A hall of growing racks. Turns water and light into organics to feed the crew.', cost: { ironBar: 26, glass: 30, water: 20 }, time: 4 * hour, radius: 7, power: -3, work: 4, height: 5 },
   depot: { name: 'Vehicle depot', text: 'Build the rover here, then fit it with equipment.', cost: { ironBar: 36, glass: 10, copper: 10 }, time: 5 * hour, radius: 6, power: -1, work: 5, height: 5.1 },
@@ -76,6 +76,7 @@ export const BLD: Record<BuildingKind, BuildingInfo> = {
   rig: { name: 'Mining rig', text: 'Stands on an underground deposit and digs day and night. Its ore collects in a bin, so come by to load up. Reaches titanium at level 2, uranium and iridium at level 3.', cost: { ironBar: 30, copper: 16, circuit: 5, powerCell: 2 }, time: 2.5 * hour, radius: 5, power: 0, work: 8, height: 11 },
   collector: { name: 'Organic collector', text: 'Stands on a warm vent and skims the living mats for organics. It never runs out.', cost: { ironBar: 24, glass: 20, circuit: 4 }, time: 3 * hour, radius: 4, power: 0, work: 4, height: 6 },
   well: { name: 'Water collector', text: 'Stands on a frozen spring, melts the ice as it forms and keeps the water in its tank. It never runs out.', cost: { ironBar: 16, glass: 8, copper: 8 }, time: 45 * min, radius: 4, power: 0, work: 4, height: 6 },
+  medical: { name: 'Medical center', text: 'Treats wounds, washes out radiation, and is the only cure for radiation sickness. That takes an hour in bed, and you can do nothing else meanwhile.', cost: { ironBar: 28, glass: 18, circuit: 6, water: 10 }, time: 3 * hour, radius: 5, power: -1, work: 6, height: 4.6 },
 };
 export const BUILDINGS = Object.keys(BLD) as BuildingKind[];
 
@@ -95,6 +96,7 @@ export const LEVELS: Partial<Record<BuildingKind, [Step, Step]>> = {
   rig: [{ cost: { ironBar: 24, circuit: 8, powerCell: 6 }, time: 2.5 * hour }, { cost: { titanBar: 20, circuit: 12, powerCell: 4, iridium: 8 }, time: 7 * hour }],
   collector: [{ cost: { ironBar: 16, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 12, glass: 24, circuit: 10, iridium: 6 }, time: 6 * hour }],
   well: [{ cost: { ironBar: 12, glass: 12, powerCell: 4 }, time: 1.5 * hour }, { cost: { titanBar: 8, glass: 16, circuit: 8, iridium: 4 }, time: 5 * hour }],
+  medical: [{ cost: { ironBar: 20, glass: 16, circuit: 6, powerCell: 2 }, time: 2 * hour }, { cost: { titanBar: 14, glass: 20, circuit: 10, iridium: 8 }, time: 6 * hour }],
   command: [{ cost: { ironBar: 40, glass: 20, circuit: 12, powerCell: 4 }, time: 3 * hour }, { cost: { titanBar: 32, circuit: 24, powerCell: 12, iridium: 16 }, time: 10 * hour }],
 };
 /** What levels 1, 2 and 3 give. output: times as much per batch, or as fast for things made one at a time. upkeep: times the power used. */
@@ -110,6 +112,8 @@ export const GAIN = {
   battery: [1, 2, 3.5],
   air: [16, 10, 6], // seconds an oxygen plant takes to fill an empty suit
   bays: [1, 2, 3], // rovers a depot has room for
+  cure: [60 * min, 40 * min, 25 * min], // in bed with radiation sickness
+  mend: [5 * min, 3 * min, 2 * min], // in bed with the gauge full of radiation, or with no health left. Less for less
   survey: [1, 1.5, 2], // how fast deposits refill
 };
 
@@ -135,6 +139,7 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
   pack: { at: 'workshop', name: 'Freight pack', text: 'Carry 40 units instead of 20.', cost: { ironBar: 12 }, time: 15 * min },
   tank: { at: 'workshop', name: 'Twin air tank', text: 'Double your suit oxygen.', cost: { ironBar: 10, glass: 6 }, time: 20 * min },
   scanner: { at: 'workshop', name: 'Deep scan upgrade', text: 'Improves the scanner you already have. Scan then also looks under the ground, for large deposits that only a mining rig can reach.', cost: { ironBar: 10, glass: 6, circuit: 4 }, time: 30 * min },
+  shield: { at: 'workshop', name: 'Radiation suit', text: 'Heavy plate under the armour that stops nearly all radiation. Without it uranium cannot be mined, not even from the rover.', cost: { titanBar: 10, glass: 6, circuit: 4 }, time: hour },
   rover: { at: 'depot', name: 'Rover', text: 'Six wheels and a sealed cabin. No suit oxygen used inside. Carries 60 units.', cost: { ironBar: 30, glass: 12, powerCell: 3 }, time: 3 * hour },
   arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time. Lithium too.', cost: { ironBar: 20, copper: 14 }, time: 2 * hour, needs: 'rover' },
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
@@ -143,26 +148,27 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot'; name: string; te
 };
 
 /** What the commander wears and carries. Each slot starts with something basic, and some have a better one to make. */
-export type SlotId = 'tool' | 'pack' | 'air' | 'primary' | 'sidearm';
+export type SlotId = 'tool' | 'pack' | 'air' | 'suit' | 'primary' | 'sidearm';
 export type Slot = { label: string; name: string; text: string; upgrade?: UpgradeId; weapon?: true };
 export const SLOTS: Record<SlotId, Slot> = {
   tool: { label: 'Tool', name: 'Hand cutter', text: 'Cuts iron, silica, ice and copper. Anything harder needs a better tool.', upgrade: 'drill' },
   pack: { label: 'Backpack', name: 'Field pack', text: 'Carry 20 units before you have to put them away.', upgrade: 'pack' },
   air: { label: 'Life support', name: 'Single air tank', text: 'Lasts about eight minutes. Fill it at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it.', upgrade: 'tank' },
+  suit: { label: 'Suit', name: 'Field suit', text: 'Good against cold, dust and sunlight. It does little against uranium, so keep your distance.', upgrade: 'shield' },
   primary: { label: 'Primary weapon', name: 'No weapon yet', text: 'The suit has a mount for a rifle. Nothing on Veyra needs one so far.', weapon: true },
   sidearm: { label: 'Sidearm', name: 'No sidearm yet', text: 'The holster is empty. Nothing on Veyra needs one so far.', weapon: true },
 };
 
 /**
  * What it takes to dig each mineral. tier: 1 easy to 4 hardest. hand and rover: the equipment that breaks it, on foot and at the wheel.
- * skill: the mining skill you need, which grows with every unit you dig.
+ * skill: the mining skill you need, which grows with every unit you dig. suit: what you must wear, at the wheel too.
  */
-export type Dig = { tier: 1 | 2 | 3 | 4; hand?: UpgradeId; rover: UpgradeId; skill?: number };
+export type Dig = { tier: 1 | 2 | 3 | 4; hand?: UpgradeId; rover: UpgradeId; skill?: number; suit?: UpgradeId };
 export const DIG: Record<DepositKind, Dig> = {
   iron: { tier: 1, rover: 'arm' }, silica: { tier: 1, rover: 'arm' }, ice: { tier: 1, rover: 'arm' }, copper: { tier: 1, rover: 'arm' },
   lithium: { tier: 2, hand: 'drill', rover: 'arm' },
   titan: { tier: 3, hand: 'core', rover: 'arm' },
-  uranium: { tier: 4, hand: 'core', rover: 'core', skill: 3 },
+  uranium: { tier: 4, hand: 'core', rover: 'core', skill: 3, suit: 'shield' },
   iridium: { tier: 4, hand: 'core', rover: 'core', skill: 4 },
 };
 /** Units dug in all to reach mining skill 1, 2, 3 and so on. Each one also digs a tenth faster. */
@@ -173,7 +179,7 @@ export const HOUR = 60;
 export const DAY = 24 * HOUR; // seconds in one Veyra day: half of it light, half dark
 
 /** Who gets power first when there is not enough for everyone: air, then shelter, food and the rest. The ones that only make or store it are left out. */
-export const POWER_ORDER: BuildingKind[] = ['oxygen', 'habitat', 'command', 'hydro', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'well', 'collector', 'rig'];
+export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'habitat', 'command', 'hydro', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'depot', 'well', 'collector', 'rig'];
 
 export const TUNE = {
   walkSpeed: 7,

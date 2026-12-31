@@ -168,6 +168,8 @@ export type Man = {
   move(m: Mood, d: number, walkSpeed?: number): void;
   /** Draw the finer or the simpler body. */
   close(near: boolean): void;
+  /** Flat on the back, feet at the group's place and the head behind them. */
+  lie(d: number): void;
   /** Stand still in a natural way. */
   rest(time: number): void;
   discard(): void;
@@ -177,7 +179,9 @@ const DEG = PI / 180;
 
 /** portrait: a much finer body for a menu, too heavy for the base. The first one takes a moment to work out. */
 export function makeMan(accent: string, seed = 0, portrait = false): Man {
-  const group = new T.Group(), bones = Object.fromEntries(NAMES.map(n => [n, new T.Bone()])) as Record<Joint, T.Bone>;
+  const group = new T.Group();
+  group.rotation.order = 'YXZ';
+  const bones = Object.fromEntries(NAMES.map(n => [n, new T.Bone()])) as Record<Joint, T.Bone>;
   for (const n of NAMES) {
     const [parent] = JOINTS[n], [x, y, z] = at(n), from = parent ? at(parent) : [0, 0, 0];
     bones[n].position.set(x - from[0], y - from[1], z - from[2]);
@@ -279,8 +283,9 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       pose(d);
       group.position.x = m.x;
       group.position.z = m.z;
-      group.rotation.y = m.heading;
+      group.rotation.set(0, m.heading, 0);
     },
+    lie(d) { going = running = working = leanSide = leanAhead = 0; pose(d); group.rotation.x = -PI / 2; },
     close(near) { levels[0].visible = near; levels[1].visible = !near; },
     rest(now) { going = running = working = leanSide = leanAhead = 0; const d = clamp(now - time, 0, 0.1); time = now - d; high = 0; pose(d); high = 1.03; pose(1); time = now; },
     discard() { group.removeFromParent(); extras.forEach(g => g.dispose()); skeleton.dispose(); },

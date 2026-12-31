@@ -71,7 +71,7 @@ test('air runs out in a mine, and a save made down there loads there', () => {
   tick(again);
   assert.equal(mineAt(again.s), mines[1]);
   g.s.oxygen = 0.001;
-  for (let i = 0; i < 200; i++) tick(g);
+  for (let i = 0; i < 60 * 24; i++) tick(g);
   assert.deepEqual([g.s.x, g.s.z], [5, 9]);
 });
 

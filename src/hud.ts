@@ -3,6 +3,7 @@ import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf 
 import * as T from 'three';
 import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
 import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
+import { BODY, inTreatment, sickbed } from './body.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
@@ -13,7 +14,7 @@ import { LOOK } from './look.ts';
 import { clamp, distance, near, type Point } from './maths.ts';
 import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
-import { buildingById, gridOf, placeOf } from './power.ts';
+import { buildingById, canWork, gridOf, placeOf } from './power.ts';
 import { groundAt } from './planet.ts';
 import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
@@ -30,12 +31,29 @@ const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
 export { clock, span };
 
-el('stores').innerHTML = COUNTED.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('');
+el('stores').innerHTML = COUNTED.map(k => `<div style="--mineral:${LOOK.mineral[k]}">${symbol(k)}<b>0</b><span>${RES[k].name}</span></div>`).join('') + '<button id="tuck"></button>';
+/** Fold the bar of minerals away, or bring it back. */
+export function tuckStores(open: boolean): void {
+  el('stores').classList.toggle('tucked', !open);
+  const b = el('tuck');
+  b.dataset.is = open ? 'Tuck' : 'Untuck';
+  b.textContent = open ? '' : 'Minerals';
+  b.setAttribute('aria-label', open ? 'Hide the minerals' : 'Show the minerals');
+  drawFrame();
+}
 el('face').innerHTML = helixEmblem('badge');
-el('vitals').innerHTML = `<div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div>`
+// Health and radiation are two arcs around the oxygen, each with its number above its own side.
+const ARC = 'pathLength="100" d="M';
+el('vitals').innerHTML = `<div id="suit"><div id="body">${['Health', 'Radiation'].map(n => `<div><small data-is="${n}">${n}</small><b></b></div>`).join('')}</div><svg id="arcs" viewBox="0 0 160 160" aria-hidden="true"><path class="track" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="fill" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="track" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/><path class="limit" d="${limitMark()}"/><path class="fill dose" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/></svg><div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div></div>`
   + `<div id="lines">${['Power', 'Cargo', 'Rover'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
 const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
 el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
+
+/** A small line across the radiation arc where the harm begins. */
+function limitMark(): string {
+  const a = (163 * BODY.high - 81.5) * Math.PI / 180, at = (r: number) => `${(80 + r * Math.cos(a)).toFixed(1)} ${(80 - r * Math.sin(a)).toFixed(1)}`;
+  return `M${at(69)}L${at(79)}`;
+}
 
 let radioLeft = 0, toastLeft = 0, wait = 0;
 export function radio(text: string): void {
@@ -86,6 +104,8 @@ type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; 
 function noteworthy(g: Game): Note | null {
   const s = g.s, p = me(g), t = g.target;
   if (g.cutscene) return null;
+  const bed = sickbed(g), o = s.body!;
+  if (bed) return { at: p, up: 3, name: o.sick ? 'Curing radiation sickness' : 'Treatment', text: canWork(g, bed) ? `${clock(Math.ceil(o.treat!))} left. Goes on while the game is closed` : 'Waiting for power', bad: !canWork(g, bed), progress: 1 - o.treat! / o.whole! };
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
   if (g.paving) return roadNote(g);
   if (g.cabling) {
@@ -178,7 +198,17 @@ export function showHud(g: Game, d: number): void {
   write(air[1], String(round(s.oxygen * 100)));
   write(air[3], g.refilling ? 'Filling' : breathing ? 'Suit resting' : `${clock(s.oxygen * suitAir(g))} left`);
   el('air').classList.toggle('low', low);
-  el('hud').classList.toggle('danger', low && !breathing);
+  const o = s.body!, body = el('body').children, arcs = el('arcs').children, weak = o.health < 0.3, hot = o.dose >= BODY.high, more = g.exposed > 0.0008 && g.exposed > o.dose / BODY.fades;
+  write(body[0].children[1], String(Math.ceil(o.health * 100)));
+  write(body[1].children[1], String(round(o.dose * 100)) + (more ? '↑' : ''));
+  (arcs[1] as SVGElement).style.strokeDashoffset = String(100 - round(o.health * 100));
+  (arcs[4] as SVGElement).style.strokeDashoffset = String(100 - round(o.dose * 100));
+  for (const e of [body[0], arcs[1]]) e.classList.toggle('low', weak);
+  for (const e of [body[1], arcs[4]]) e.classList.toggle('low', hot);
+  const word = g.cutscene || inTreatment(g) ? '' : g.harm === 'air' ? 'No air. Your health is falling' : g.harm === 'heat' ? 'Burning. Step away from the lava' : hot && !o.sick ? `Radiation sickness in ${clock(Math.ceil((BODY.sickAfter - o.over) / (o.dose >= 0.999 ? 2 : 1)))}` : o.sick ? inside(g)?.kind === 'medical' ? 'Radiation sickness. Lie down in the bed' : s.buildings.some(b => b.kind === 'medical' && b.built >= 1) ? 'Radiation sickness. Go to the medical center' : 'Radiation sickness. Build a medical center' : '';
+  show(el('bodyNote'), !!word);
+  write(el('bodyNote'), word);
+  el('hud').classList.toggle('danger', (low && !breathing) || weak || hot || !!g.harm);
   const grid = gridOf(g, 0);
   line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)} kWh  ${grid.net >= 0 ? '+' : '−'}${round(abs(grid.net))} kW`, grid.level === 2 || grid.stored < grid.size * 0.1);
   line(1, ITEMS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
@@ -200,7 +230,7 @@ export function showHud(g: Game, d: number): void {
   write(el('bearing').children[0], room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
-  const free = !g.cutscene && !g.placing && !g.cabling && !g.paving && !room;
+  const lying = inTreatment(g), free = !g.cutscene && !lying && !g.placing && !g.cabling && !g.paving && !room;
   show(el('scan'), free);
   (el('scan') as HTMLButtonElement).disabled = !!g.pulse && g.pulse.t < TUNE.scan.rest;
 
@@ -208,6 +238,7 @@ export function showHud(g: Game, d: number): void {
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
+  else if (lying) { label('action', ''); label('second', 'Get up'); label('third', ''); }
   else {
     label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
     label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');

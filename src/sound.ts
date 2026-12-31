@@ -121,7 +121,7 @@ export function shot(name: string, { gain = 1, rate = 1, pan = 0, wet = 0.12, wa
 export const anyOf = (names: string[], how: How = {}) => shot(names[Math.floor(random() * names.length)], { ...how, rate: (how.rate ?? 1) * (0.93 + random() * 0.14) });
 
 /** A clean tone from the suit's own computer. */
-function tone(from: number, to: number, time: number, gain: number, wait = 0): void {
+function tone(from: number, to: number, time: number, gain: number, wait = 0, bus: Bus = 'near'): void {
   if (!desk || !sounds) return;
   const { on } = desk, o = on.createOscillator(), g = on.createGain(), w = on.createGain(), at = clock() + wait;
   o.type = 'sine';
@@ -131,7 +131,7 @@ function tone(from: number, to: number, time: number, gain: number, wait = 0): v
   g.gain.exponentialRampToValueAtTime(gain, at + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, at + time);
   w.gain.value = 0.9;
-  o.connect(g).connect(desk.bus.near);
+  o.connect(g).connect(desk.bus[bus]);
   g.connect(w).connect(desk.echo);
   o.start(at);
   o.stop(at + time + 0.05);
@@ -206,6 +206,7 @@ const SOUNDS: Record<SoundName | 'radio' | 'tap', () => void> = {
   enter: () => { shot('air', { gain: 0.28, rate: 0.8 }); shot('door', { gain: 0.45, wait: 0.12 }); },
   exit: () => { shot('door', { gain: 0.4, rate: 1.1 }); shot('air', { gain: 0.22, wait: 0.08 }); },
   touchdown: () => { shot('thud', { gain: 0.9, rate: 0.7, wet: 0.35 }); shot('boom', { gain: 0.8, wet: 0.2 }); shot('clank', { gain: 0.35, rate: 0.6, wait: 0.12, wet: 0.3 }); },
+  alarm: () => { duckFor(2.4); for (const k of [0, 1, 2]) { tone(880, 660, 0.42, 0.2, k * 0.62, 'alert'); tone(440, 330, 0.42, 0.12, k * 0.62, 'alert'); } },
   radio: () => { shot('call', { gain: 0.3, rate: 1.05 }); },
   tap: () => shot('tap', { gain: 0.35, rate: 1.25 + random() * 0.1, wet: 0 }),
 };

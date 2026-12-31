@@ -18,7 +18,7 @@ let batches = new Map<string, Batch>();
 const accent = LOOK.accent;
 let shown = '', plotted = '';
 /** The colour each building's lights throw on the ground at night. */
-const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
+const POOL: Partial<Record<BuildingKind, string>> = { battery: LOOK.model.statusOk, medical: LOOK.model.airGlow, oxygen: LOOK.model.airGlow, habitat: LOOK.light.pool, workshop: LOOK.light.pool, depot: LOOK.light.pool, pad: LOOK.model.lamp };
 
 function makeBatch(kind: BuildingKind, level: 1 | 2 | 3, room: number): Batch {
   const m = buildingModel[kind](accent, level), meshes: T.InstancedMesh[] = [], batch: Batch = { meshes, room };

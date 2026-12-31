@@ -52,6 +52,12 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="System"] { --icon: url("./icons/adjustments-horizontal.svg"); }
 [data-is="tool"] { --icon: url("./icons/pick.svg"); }
 [data-is="pack"] { --icon: url("./icons/backpack.svg"); }
+[data-is="suit"] { --icon: url("./icons/shield.svg"); }
+[data-is="Health"] { --icon: url("./icons/heartbeat.svg"); }
+[data-is="Radiation"] { --icon: url("./icons/radioactive.svg"); }
+[data-is="Get up"] { --icon: url("./icons/bed.svg"); }
+[data-is="Tuck"] { --icon: url("./icons/chevron-up.svg"); }
+[data-is="Untuck"] { --icon: url("./icons/chevron-down.svg"); }
 [data-is="air"] { --icon: url("./icons/cylinder.svg"); }
 [data-is="primary"], [data-is="sidearm"] { --icon: url("./icons/lock.svg"); }
 [data-is="Control"] { --icon: url("./icons/broadcast.svg"); }

@@ -1,5 +1,6 @@
 // The commander menu: who you are, what you carry, and the gear on the suit, with a line from each piece to where it sits.
 import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, type SlotId } from './data.ts';
+import { bodyOf, isSick, pace } from './body.ts';
 import { bag, bagSize, digProblem, skillOf, suitAir, total, type Game } from './game.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
@@ -21,14 +22,14 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   const skill = skillOf(s), next = SKILL[skill];
   /** What sits in a slot right now. */
   const worn = (id: SlotId) => { const slot = SLOTS[id], u = slot.upgrade && up[slot.upgrade] ? UPG[slot.upgrade] : null; return u ?? slot; };
-  const mark = (id: SlotId) => id === 'tool' ? `${Math.round(60 / (up.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) * corp.mining)} / min` : id === 'pack' ? `${TUNE.packSize[up.pack ? 1 : 0]} units` : id === 'air' ? `${clock(suitAir(g))} of air` : 'Locked';
+  const mark = (id: SlotId) => id === 'tool' ? `${Math.round(60 / (up.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) * corp.mining)} / min` : id === 'pack' ? `${TUNE.packSize[up.pack ? 1 : 0]} units` : id === 'air' ? `${clock(suitAir(g))} of air` : id === 'suit' ? up.shield ? 'Shielded' : 'No shield' : 'Locked';
   const slot = (id: SlotId) => `<button class="slot${SLOTS[id].weapon ? ' locked' : ''}" data-id="${id}" aria-pressed="${id === seen}"><i data-is="${id}"></i><span><small>${SLOTS[id].label}</small><b>${worn(id).name}</b></span><em>${mark(id)}</em></button>`;
 
   const cells = ITEMS.flatMap(k => Array.from({ length: load[k] }, () => `<i style="--mineral:${LOOK.mineral[k]}"></i>`)), carried = ITEMS.filter(k => load[k]);
   const many = Math.min(size, 60), each = size / many; // the rover carries too much for one square each
   const hold = Array.from({ length: many }, (_, i) => cells[Math.floor(i * each)] ?? '<i></i>').join('');
   const identity = `<small class="cap">Veyra, sol ${sol(s)}</small><h3>${corp.name} expedition</h3>`
-    + facts(['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Mining skill', `${skill}${next ? `, next in ${next - total(s.mined)} units` : ', the highest'}`], ['Crew on Veyra', String(s.crew)])
+    + facts(['Health', `${Math.round(bodyOf(g).health * 100)}%${isSick(g) ? ', radiation sickness' : ''}`], ['Radiation', `${Math.round(bodyOf(g).dose * 100)}%`], ['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed * pace(g)).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Mining skill', `${skill}${next ? `, next in ${next - total(s.mined)} units` : ', the highest'}`], ['Crew on Veyra', String(s.crew)])
     + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `<span>${symbol(k)}${RES[k].name} ${load[k]}</span>`).join('') : 'Empty. What you mine goes here until you put it away.'}</p></div>`;
 
   let detail = '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';

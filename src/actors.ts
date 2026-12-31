@@ -12,7 +12,8 @@ import { LANDED, RAMP, RAMP_SLOPE, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
 import { berth, portShip } from './port.ts';
-import { floorUnder, roomAt } from './plans.ts';
+import { sickbed } from './body.ts';
+import { BED, floorUnder, fromPlan, planOf, roomAt } from './plans.ts';
 import { bareGround } from './roads.ts';
 import { softSpot } from './surfaces.ts';
 import { landingDust, settleDust } from './dust.ts';
@@ -168,6 +169,14 @@ const floorAt = (g: Game, m: { x: number; z: number }): number => groundAt(m.x, 
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
   man.group.position.y = floorAt(g, m) + lift;
+  const b = sickbed(g);
+  if (b) {
+    const at = fromPlan(b, BED);
+    man.lie(d);
+    man.group.position.set(at.x, groundAt(b.x, b.z) + planOf(b)!.floor + BED.y, at.z);
+    man.group.rotation.y = b.angle;
+    return;
+  }
   if (!g.s.inRover && !lift) leaveTracks(man, 'foot', m.x, m.z, m.heading, bare(g));
 }
 

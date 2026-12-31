@@ -2,7 +2,7 @@
 import { readSave, type State } from './state.ts';
 
 export const SLOTS = 3;
-export type Settings = { muted: boolean; music: boolean; showFps: boolean };
+export type Settings = { muted: boolean; music: boolean; showFps: boolean; stores: boolean };
 
 let db: IDBDatabase | null = null;
 const finished = <R>(r: IDBRequest<R>) => new Promise<R>((ok, fail) => { r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
@@ -47,7 +47,7 @@ export const eraseSlot = (slot: number) => write('slots', store => store.delete(
 export async function readSettings(): Promise<Settings> {
   let saved: Partial<Settings> = {};
   try { saved = (db && await finished(db.transaction('settings').objectStore('settings').get('all'))) || {}; } catch { /* use the defaults */ }
-  return { muted: false, music: true, showFps: false, ...saved };
+  return { muted: false, music: true, showFps: false, stores: true, ...saved };
 }
 export const writeSettings = (s: Settings) => write('settings', store => store.put({ ...s }, 'all')).catch(() => {});
 

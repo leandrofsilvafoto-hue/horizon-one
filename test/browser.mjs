@@ -62,6 +62,20 @@ async function newGame() {
   await shot(page, '3-landing');
   await page.tap('#skip');
   await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  // The tour of the screen starts by itself, stops time, and comes only once.
+  await page.waitForSelector('#tour:not(.hide)');
+  const still = (await state(page)).time;
+  await shot(page, '3b-tour');
+  assert.match(await page.textContent('#tourCard'), /1 of 10.*Your objective/s);
+  for (let i = 0; i < 10; i++) await page.tap('#tourNext');
+  assert.equal(await page.locator('#tour:not(.hide)').count(), 0, 'the tour ends');
+  assert.ok((await state(page)).time - still < 2, 'the tour stops time');
+  assert.equal((await state(page)).toured, undefined);
+  // The minerals fold away and come back.
+  await page.tap('#tuck');
+  assert.equal(await page.locator('#stores [data-res=iron]:visible, #stores > div:visible').count(), 0);
+  await page.tap('#tuck');
+  assert.ok(await page.locator('#stores > div:visible').count() >= 6);
   const touch = await context.newCDPSession(page);
   const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y, id]) => ({ x, y, id })) });
   const start = await state(page);
@@ -154,7 +168,7 @@ async function savesAndOffline() {
 
   // The commander menu: every slot shows, a tap picks one, and the tabs lead to the other menus.
   await page.tap('#commander');
-  assert.equal(await page.locator('.slot').count(), 5);
+  assert.equal(await page.locator('.slot').count(), 6);
   await page.tap('[data-id=pack]');
   assert.equal(await page.getAttribute('[data-id=pack]', 'aria-pressed'), 'true');
   await page.waitForTimeout(1500);
@@ -193,6 +207,18 @@ async function savesAndOffline() {
   await page.tap('[data-id="go:theirs"]');
   assert.match(await page.textContent('.detail'), /Empty/);
   await page.tap('#shut');
+
+  // Radiation sickness: the bed in the medical center, and getting up too early.
+  const spot = await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'), spot = { x: g.s.x, z: g.s.z }; b.kind = 'medical'; Object.assign(g.s, { x: b.x, z: b.z, power: 40 }); Object.assign(g.s.body, { health: 0.4, sick: true }); return spot; });
+  await page.waitForFunction(() => /Lie down/.test(document.querySelector('#bodyNote').textContent));
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'medical'); g.events.push({ type: 'open', at: b.kind, building: b.id, station: 'bed' }); });
+  await page.tap('[data-id=treat]');
+  await page.waitForFunction(() => /Curing radiation sickness/.test(document.querySelector('#callout').textContent) && document.querySelector('#second').textContent === 'Get up');
+  await shot(page, '9f-treatment');
+  await page.tap('#second');
+  await page.waitForFunction(() => window.horizon.game.s.body.treat === undefined);
+  assert.equal((await state(page)).body.sick, true, 'getting up early cures nothing');
+  await page.evaluate(spot => { const g = window.horizon.game; g.s.buildings.find(b => b.kind === 'medical').kind = 'workshop'; Object.assign(g.s, spot); g.s.body.health = 1; delete g.s.body.sick; }, spot);
 
   // Build a foundry and drive.
   await page.tap('#third');
@@ -363,6 +389,7 @@ async function roadsAndLevels() {
   await page.waitForTimeout(1500);
   await page.tap('#skip');
   await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.tap('#tourSkip');
   await page.evaluate(() => { const g = window.horizon.game; for (const k in g.s.stores) g.s.stores[k] = 100; g.deposits.forEach(d => { d.amount = 0; }); });
   const touch = await context.newCDPSession(page);
   const finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });

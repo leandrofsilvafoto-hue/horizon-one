@@ -26,6 +26,9 @@ export const SHIP = 0;
 export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
+/** The commander. health and dose, which is radiation: 0 to 1. over: seconds of harmful radiation so far. treat: seconds left in bed, of whole, in the building bed. */
+export type Body = { health: number; dose: number; over: number; sick?: boolean; treat?: number; whole?: number; bed?: number };
+export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
 export type State = {
   version: number;
   corp: CorpId;
@@ -53,6 +56,8 @@ export type State = {
   hungry: boolean;
   crew: number;
   foundZero: boolean;
+  body?: Body; // missing in saves from before: in good health
+  toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -63,7 +68,7 @@ export const newState = (corp: CorpId): State => ({
   version: SAVE_VERSION, corp, time: 0.12 * DAY, played: 0, savedAt: 0,
   x: 5, z: 9, heading: 0, oxygen: 1, inRover: false,
   stores: stock({ cable: TUNE.startCable }), pack: stock(), mined: stock(), made: stock(),
-  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, world: 2,
+  power: 20, reserve: 0.25, nextId: 1, cables: [], buildings: [], roads: [], upgrades: {}, rover: null, deposits: {}, found: [], step: 'sample', called: false, mealTimer: TUNE.mealEvery, hungry: false, crew: 0, foundZero: false, body: newBody(), toured: false, world: 2,
 });
 
 /** Each entry turns a save of that version into the next one. Add to this list, never edit an old entry. */
@@ -195,5 +200,10 @@ function check(s: State): void {
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
   need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits), ...Object.values(s.seams ?? {}));
+  if (s.body) {
+    const b = s.body;
+    number(b.health, b.dose, b.over); need(b.health >= 0 && b.health <= 1 && b.dose >= 0 && b.dose <= 1 && (b.sick === undefined || typeof b.sick === 'boolean'));
+    if (b.treat !== undefined) { number(b.treat, b.whole); need(s.buildings.some(o => o.id === b.bed && o.kind === 'medical') && !s.inRover); }
+  }
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }

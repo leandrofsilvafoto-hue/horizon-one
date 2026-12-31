@@ -117,6 +117,21 @@ const SHAPES: Record<BuildingKind, Maker> = {
     p.push(...around(8, (a, x, z) => [box(0.22, 2.2, 0.35, C.frame, x * 4.12, 1.9, z * 4.12, 0, a, 0), tube(0.34, 0.42, 0.45, 14, C.dark, x * 4.3, 0.2, z * 4.3)], PI / 8));
     return model(p, [...[-1, 1].map(s => decal('HELIX', 1.3, 0.34, [s * 1.215, 1.3, 4.3], 0, s * PI / 2, C.dark)), decal('@', 0.9, 1.4, [0, 5.1, 0], -PI / 2, 0, C.dark), decal('HELIX', 0.9, 0.2, [0, 2.72, 5.37], 0, 0, C.dark)], 1.2);
   },
+  medical(accent) {
+    // A low ward with rounded shoulders: white shell, a band of cool light, and the cross in HELIX orange over the door.
+    const outer: [number, number][] = [[-4.05, 0.25], [-4.1, 2.3], [-3.75, 3.05], [-2.9, 3.5], [2.9, 3.5], [3.75, 3.05], [4.1, 2.3], [4.05, 0.25]], inner: [number, number][] = [[-3.72, 0.25], [-3.75, 2.25], [-3.45, 2.85], [-2.75, 3.2], [2.75, 3.2], [3.45, 2.85], [3.75, 2.25], [3.72, 0.25]];
+    const d = doorway('medical', accent, 4, '09'), cross = (x: number, y: number, z: number, size: number, flat = false): Part[] => [0, 1].map(k => lit(flat ? box(size * (k ? 0.32 : 1), 0.05, size * (k ? 1 : 0.32), accent, x, y, z) : box(size * (k ? 0.32 : 1), size * (k ? 1 : 0.32), 0.06, accent, x, y, z), 2.2));
+    return { ...model([
+      housing(8.5, 0.42, 6.3, 0.08, C.dark, 0, 0.08, 0), prism(shell(outer, inner), 5.2, 0.04, C.hull, 0, 0, 0), prism(outer, 0.24, 0.04, C.hull, 0, 0, -2.75), prism(gate(outer, -1.1, 1.1, 2.76), 0.26, 0.04, C.hull, 0, 0, 2.75), ...d.frame,
+      // Ribs over the shell, the band of light along the sides, and the windows of the front.
+      ...[-2.3, -0.75, 0.8].map(z => prism(shell(outer.map(([x, y]) => [x * 1.02, y + 0.07]), outer), 0.22, 0.02, C.band, 0, 0, z)),
+      ...[-1, 1].flatMap(s => [box(0.1, 0.62, 5, C.dark, s * 4.07, 1.85, 0), ...[-1.5, 0.03, 1.7].map(z => lit(box(0.05, 0.4, 1.1, C.airGlow, s * 4.12, 1.85, z), 1.3)), box(0.12, 0.8, 5.2, C.band, s * 4.08, 0.7, 0), housing(1.6, 0.9, 0.12, 0.05, C.dark, s * 2.6, 1.9, 2.86), lit(box(1.35, 0.62, 0.05, C.airGlow, s * 2.6, 1.9, 2.92), 0.9), box(1.7, 0.7, 0.1, C.band, s * 2.6, 0.72, 2.87)]),
+      housing(1.15, 1.15, 0.12, 0.05, C.dark, 2.6, 2.92, 2.88), ...cross(2.6, 2.92, 2.96, 0.8),
+      // On the roof: a large cross to find from the air, air filters and tanks at the back.
+      housing(2.2, 0.1, 2.2, 0.04, C.dark, 1.5, 3.54, -0.75), ...cross(1.5, 3.6, -0.75, 1.7, true), ...cooler(-1.9, 3.5, -1.5, 1.1, 1.1),
+      ...[-0.5, 0.5].flatMap(k => [limbShape(0.32, 1.3, k > 0 ? C.hull : C.metal, -2.4 + k * 0.8, 1.2, -3.02), hoop(0.33, 0.03, k > 0 ? C.airGlow : accent, -2.4 + k * 0.8, 1.5, -3.02)]), pipe(0.07, C.metal, [-2, 2.1, -3.02], [-1.6, 2.6, -3.02], [-1.4, 3.3, -2.8], [-1.6, 3.6, -2]),
+    ], [...d.decals, decal('@HELIX', 1.5, 0.39, [-2.6, 2.78, 2.885], 0, 0, C.dark), ...[-1, 1].map(s => decal('MEDICAL', 2, 0.44, [s * 4.1, 2.55, 0], 0, s * PI / 2, C.dark))], 0.7), door: d.leaf };
+  },
   workshop(accent) {
     // A machine shop under a saw-tooth roof, with north-facing glass in every tooth.
     const lean = (x: number) => { const k = ((x + 3.63) / 2.42) % 1; return 3.86 - k * 0.96; };

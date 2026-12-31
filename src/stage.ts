@@ -72,6 +72,7 @@ const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
   tool: { yaw: -0.75, pitch: 0.1, y: 1.2, size: 1.65, at: [-0.25, 1.12, 0.42] },
   pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.3] },
   air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.2, 1.46, -0.2] },
+  suit: { yaw: 0.3, pitch: 0.08, y: 1.3, size: 1.5, at: [0.1, 1.5, 0.14] },
   primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [-0.2, 1.62, -0.12] },
   sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.17, 0.98, 0.02] },
 };

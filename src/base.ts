@@ -5,6 +5,7 @@ import { airHere, countOnline, rovers, sunShare, type Game } from './game.ts';
 import { atBase, atHand, carriers, hasTray, moveThings, putIn, spotOf, usedAt, whereIs } from './hands.ts';
 import { openStorage } from './storage.ts';
 import { clock, span } from './hud.ts';
+import { BODY, bodyOf, startTreatment, treatProblem, treatmentTime } from './body.ts';
 import { bays, cancelJob, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
 import { openCenter } from './center.ts';
 import { topLevel } from './levels.ts';
@@ -73,6 +74,11 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
     return meter(name, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Left in the ground', `${leftIn(g.s, seam)} of ${seam.full}`], ['Digs', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]);
   }).join('') + `<p class="hint">Walk or drive up and take out the ore. ${g.s.crew ? 'Your crew hauls it home too.' : 'Once your crew has landed, they haul it home too.'}</p>`,
   command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
+  medical: (g, mine) => {
+    const o = bodyOf(g), quickest = Math.min(...mine.map(b => GAIN.cure[levelOf(b) - 1]));
+    return meter('Your health', `${round(o.health * 100)}%`, o.health) + meter('Your radiation', `${round(o.dose * 100)}%`, o.dose) + facts(['Condition', o.sick ? 'Radiation sickness' : o.dose >= BODY.high ? 'Too much radiation' : o.health < 0.98 ? 'Hurt' : 'In good health'], ['Radiation sickness takes', span(quickest)])
+      + (o.treat !== undefined ? meter('Treatment', `${clock(ceil(o.treat))} left`, 1 - o.treat / o.whole!) : '');
+  },
   comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
 };
 const timeLeft = (l: Grid): [string, string] => { const time = batteryTime(l); return [l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty']; };
@@ -133,7 +139,7 @@ function stores(g: Game): string {
   return `<h3>Stores</h3><p>Everything at the base and where it lies. Buildings only use what you carry to them.</p><h4>Out of the ground</h4><div class="goods">${ITEMS.filter(k => RES[k].raw).map(card).join('')}</div><h4>Made at the base</h4><div class="goods">${ITEMS.filter(k => !RES[k].raw).map(card).join('')}</div>`;
 }
 
-const GEAR = { drill: 'tool', pack: 'pack', tank: 'air' } as const;
+const GEAR = { drill: 'tool', pack: 'pack', tank: 'air', shield: 'suit' } as const;
 /** The menu of one building: what it can make, what it is making, and what it is connected to. */
 export function openBuilding(g: Game, id: number, seen?: MakeId, again = false): void {
   const b = buildingById(g.s, id);
@@ -160,13 +166,14 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     + makes.map(m => item(m, isUpgrade(m) || m === 'signal' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, note(m), m === now, !whyNot(g, b, m))).join('')
     + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
     + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
-  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : '')), tap => {
+  openSheet(info.name, deck(left, now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '')), tap => {
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
     if (what === 'open') return openStorage(g, { at: 'building', id });
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
     if (what === 'flip') { flip(g, b); return show(now, true); }
+    if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);
     if (what === 'drop') cancelJob(g, id, +which);
@@ -186,6 +193,10 @@ function makePage(g: Game, b: Building, id: MakeId): string {
     + facts(['Takes', span(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`)
     + (ready ? `<button class="big again" data-id="take">Take what is ready, ${ready}</button>` : '');
+}
+function treatButton(g: Game, b: Building): string {
+  const time = treatmentTime(g, b), problem = treatProblem(g, b);
+  return `<p class="hint">You lie still until it is over. The base works on, and so does the treatment while the game is closed. Getting up early means starting over.</p>` + act('treat', !problem, problem || `${bodyOf(g).sick ? 'Start the cure' : 'Lie down'}, ${span(time)}`);
 }
 /** What a building still lacks for so many batches. */
 const lacks = (b: Building, takes: Cost, batches: number): Cost => Object.fromEntries((Object.entries(takes) as [ItemKind, number][]).map(([k, n]) => [k, max(0, n * batches - (b.tray?.[k] ?? 0))]));

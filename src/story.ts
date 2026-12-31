@@ -1,5 +1,6 @@
 // The story, one step at a time. Radio lines are one to three sentences.
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
+import type { Harm } from './body.ts';
 import type { Point } from './maths.ts';
 import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, type Game } from './game.ts';
 import { center, upgradeOf } from './levels.ts';
@@ -8,8 +9,10 @@ import { atBase, atHand, roomLeft, whereIs } from './hands.ts';
 import { mineAt } from './mines.ts';
 import { gridOf, isPowered } from './power.ts';
 import { nearestSeam, seamsKnown } from './underground.ts';
+import { clock, span } from './time.ts';
 import { SHIP, isSite, levelOf, type Building, type MakeId, type State, type StepId } from './state.ts';
 
+export { clock, span };
 export type Step = {
   id: StepId;
   title: string;
@@ -55,10 +58,6 @@ function source(g: Game, cost: Cost, have: Readonly<Cost>, to: (Point & { id?: n
   return source(g, RECIPES[id].takes, maker.tray ?? {}, maker, depth + 1) ?? maker;
 }
 
-/** A length of time: 4:05, or 2 h 14 min once it is over an hour. */
-export const clock = (seconds: number) => seconds >= 3600 ? `${Math.floor(seconds / 3600)} h ${Math.floor(seconds / 60) % 60} min` : `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-/** How long something takes, in words: 40 min, 6 h. */
-export const span = (seconds: number) => seconds < 60 ? `${Math.ceil(seconds)} s` : seconds < 3600 ? `${Math.ceil(seconds / 60)} min` : clock(seconds).replace(' 0 min', '');
 const levelOfCenter = (g: Game) => { const c = center(g); return c ? levelOf(c) : 0; };
 const joined = (g: Game, kind: BuildingKind) => g.s.buildings.some(b => b.kind === kind && gridOf(g, SHIP).ids.includes(b.id));
 
@@ -147,7 +146,13 @@ export const stepWait = (g: Game) => currentStep(g.s).wait?.(g) ?? null;
 export const RADIO = {
   dark: 'The base just went dark. No power means no air from the plant. Add solar arrays, and a battery bank to ride out the night.',
   hungry: 'Your crew missed a meal, and nobody hauls ore on an empty stomach. Grow organics, and cook them in the living quarters. Leave the meals there.',
-  blackout: (lost: boolean) => `You blacked out, and the suit walked you home.${lost ? ' You dropped what you were carrying.' : ''} Watch your oxygen, Commander.`,
+  blackout: (lost: boolean, why: Harm) => `You blacked out, and the suit walked you home.${lost ? ' You dropped what you were carrying.' : ''} ${{ air: 'Watch your oxygen', radiation: 'Stay away from radiation', sick: 'You are sick, and it will not pass by itself. Get to a medical center', heat: 'Lava is not a campfire', wound: 'Rest inside until you have healed' }[why]}, Commander.`,
+  radiationFirst: 'Your radiation is in the red. Get away from the source and rest inside, right now. A few minutes like this will make you truly sick, and only a medical center can treat that. You don’t have one yet.',
+  radiation: 'Your radiation is in the red. Get away from the source and rest inside. Stay in the red for a few minutes, and you are looking at a very long time in bed.',
+  sick: 'Commander, your blood count is falling. That is radiation sickness. You will be slow and weak, and it won’t pass by itself. Get to a bed in a medical center. The cure is long, so set the base to work first.',
+  cured: 'Your blood count is back to normal, Commander. Welcome back on your feet. Please don’t do that again.',
+  mended: 'You are patched up, Commander. All readings are normal.',
+  bedDark: 'The medical center has lost its power, and your suit is running low on air. Get up. The treatment has to start over.',
   back: (title: string) => `Welcome back, Commander. ${title}.`,
 };
 

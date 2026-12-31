@@ -19,6 +19,7 @@ import {
   LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
   me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
+import { BODY, bodyOf, inTreatment, leaveBed, pace, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
@@ -42,7 +43,9 @@ export function tick(g: Game): void {
   g.s.played += TICK;
   if (g.cutscene) return stepCutscene(g, TICK);
   g.s.time += TICK;
+  if (inTreatment(g)) { g.input = { x: 0, z: 0, mine: false }; liesIn(g); }
   if (g.s.inRover) drive(g, TICK); else walk(g, TICK);
+  live(g, TICK);
   if (g.cutscene) return; // blacked out
   goRound(g);
   park(g, TICK);
@@ -67,14 +70,15 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b));
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || inTreatment(g);
 /** Let the base work on for the time the game was closed: building, making, digging and power, but no air used and nobody hungry. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called;
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called, lay = inTreatment(g);
   g.events = [];
   // Long enough steps to be quick, short enough to follow the sun.
+  if (!inTreatment(g)) recover(g, time);
   for (let left = time, step = clamp(time / 20000, 5, 15); left > 0; left -= step) {
     const d = min(step, left);
     s.time += d;
@@ -84,7 +88,7 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
   return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
@@ -159,7 +163,7 @@ function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const v = TUNE.walkSpeed * push * CORPS[s.corp].speed;
+    const v = TUNE.walkSpeed * push * CORPS[s.corp].speed * pace(g);
     const slope = groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
@@ -175,9 +179,23 @@ function walk(g: Game, d: number): void {
     if (s.oxygen === 1) { g.refilling = false; toast(g, 'Suit full'); sound(g, 'online'); }
   } else {
     if (g.refilling) { g.refilling = false; toast(g, 'The air hose came off'); }
-    if (!sheltered(g)) s.oxygen -= d / suitAir(g);
+    if (!sheltered(g)) s.oxygen = max(0, s.oxygen - d / suitAir(g));
   }
-  if (s.oxygen <= 0) blackout(g);
+}
+
+/** Health and radiation, and what they do to the commander. */
+function live(g: Game, d: number): void {
+  runBody(g, d, what => {
+    if (what === 'high') { radio(g, g.s.buildings.some(b => b.kind === 'medical') ? RADIO.radiation : RADIO.radiationFirst); if (total(g.s.pack) && g.s.pack.uranium) toast(g, 'The uranium you carry gives off radiation. Put it away', 6); sound(g, 'alarm'); }
+    else if (what === 'sick') { radio(g, RADIO.sick); sound(g, 'alarm'); save(g); }
+    else { toast(g, what === 'air' ? 'Out of air. Get to the ship, a room with power or the rover' : 'Too hot. Step away from the lava', 4); sound(g, 'refuse'); }
+  });
+  if (bodyOf(g).health <= 0) blackout(g);
+}
+/** Without power the bed does nothing, and once the air runs low the commander gets up. */
+function liesIn(g: Game): void {
+  const b = sickbed(g);
+  if (b && !isPowered(g, b) && g.s.oxygen < 0.35) { leaveBed(g); radio(g, RADIO.bedDark); }
 }
 
 /** Walking into the mouth of a mine, or back out of one. */
@@ -309,7 +327,7 @@ function regrow(g: Game, d: number): void {
 
 /* ---------- The base ---------- */
 
-const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b);
+const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b) || sickbed(g) === b;
 
 /** One step of everything that goes on without the player. away: the game is closed, so the crew rest. */
 function runBase(g: Game, d: number, away = false): void {
@@ -334,6 +352,7 @@ function runBase(g: Game, d: number, away = false): void {
   runJobs(g, d, (b, id) => finishJob(g, b, id));
   runRigs(g, d);
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
+  runTreatment(g, d, wasSick => { radio(g, wasSick ? RADIO.cured : RADIO.mended); sound(g, 'online'); });
   if (s.crew && !away) runCrew(g, d);
   regrow(g, d);
 }
@@ -389,6 +408,7 @@ export function pressAction(g: Game): void {
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
+  if (inTreatment(g)) return;
   const u = g.use;
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if (g.target && !canMine(g)) toast(g, bagFull(g) ? fullText : digProblem(g, g.target.kind) + '.');
@@ -403,6 +423,7 @@ export function pressSecond(g: Game): void {
   if (g.placing) { g.placing = null; return; }
   if (g.cabling) { g.cabling = null; return; }
   if (g.paving) { g.paving = null; return; }
+  if (inTreatment(g)) { leaveBed(g); toast(g, 'You got up too early. Treatment starts over next time', 4); return; }
   if (s.inRover && r) {
     s.inRover = false;
     // Out on the side with the most room, so nobody ends up squeezed in between the rover and a wall.
@@ -432,7 +453,7 @@ export function buildProblem(g: Game, kind: BuildingKind): string {
 export const canBuild = (g: Game, kind: BuildingKind) => !buildProblem(g, kind);
 
 export function startPlacing(g: Game, kind: BuildingKind): void {
-  if (g.s.inRover || g.cutscene || isBelow(g.s) || !canBuild(g, kind)) return;
+  if (g.s.inRover || g.cutscene || inTreatment(g) || isBelow(g.s) || !canBuild(g, kind)) return;
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
@@ -515,7 +536,7 @@ export function clearSite(g: Game, id: number): string {
 
 /** Start laying roads. aimRoad says where, pressAction starts and lays, pressSecond finishes. */
 export function startRoad(g: Game): void {
-  if (g.cutscene) return;
+  if (g.cutscene || inTreatment(g)) return;
   g.placing = g.cabling = null;
   g.paving = { from: null, near: null, piece: null, problem: '', laid: [] };
 }
@@ -573,7 +594,7 @@ export function takeUpRoad(g: Game, p: Point): string {
 
 /** Start running a cable, from a building or from wherever the player goes first. */
 export function startCable(g: Game, from: number | null = null): void {
-  if (g.s.inRover || g.cutscene) return;
+  if (g.s.inRover || g.cutscene || inTreatment(g)) return;
   g.placing = g.paving = null;
   g.cabling = { from, to: null, pieces: 0, joined: false, problem: '' };
   moveCable(g);
@@ -633,12 +654,17 @@ function crewDown(g: Game): void {
 }
 
 function blackout(g: Game): void {
+  const body = bodyOf(g), why = g.harm ?? 'air';
   g.s.oxygen = 1;
+  body.health = body.sick ? BODY.wakesSick : BODY.wakes;
+  body.dose = min(body.dose, BODY.high * 0.7);
+  if (inTreatment(g)) leaveBed(g);
+  g.choking = false;
   const lost = total(g.s.pack) > 0;
   g.s.pack = stock();
   g.placing = g.cabling = g.paving = null;
   g.mining = g.refilling = false;
-  g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost };
+  g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };
 }
 
 /** Go straight to the first step on the ground. */
@@ -653,7 +679,7 @@ function stepCutscene(g: Game, d: number): void {
   g.cutscene = null;
   if (c.kind === 'blackout') {
     Object.assign(g.s, { x: 5, z: 9, heading: 0 });
-    radio(g, RADIO.blackout(!!c.lost));
+    radio(g, RADIO.blackout(!!c.lost, c.why ?? 'air'));
     return;
   }
   if (c.kind === 'landing') {

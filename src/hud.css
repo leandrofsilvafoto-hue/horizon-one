@@ -30,6 +30,9 @@
 /* The rare ones squeeze in beside the menu button. */
 @media (min-width: 1001px) and (max-width: 1360px) { #stores:has(> :nth-child(7):not(.hide), > :nth-child(8):not(.hide)) div { min-width: 66px; padding: 3px 4px; } }
 
+#stores #tuck { min-height: 0; width: 44px; padding: 0; background: none; border-left: 1px solid var(--hair); display: grid; place-items: center; } #stores #tuck::before { margin: 0; opacity: .75; }
+#stores.tucked { padding: 0; } #stores.tucked > div { display: none; } #stores.tucked #tuck { width: auto; height: 38px; padding: 0 16px; border: 0; display: flex; align-items: center; gap: 8px; font: 500 13px/1 var(--body); color: var(--muted); }
+
 /* Top left: who you are and what to do */
 #topLeft { position: absolute; left: calc(var(--left) + 14px); top: calc(var(--top) + 14px); width: min(300px, 50vw); text-shadow: var(--soft); }
 #commander { display: flex; align-items: center; gap: 12px; padding: 0; background: none; text-align: left; min-height: 52px; }
@@ -65,7 +68,16 @@
 
 /* Bottom left: the suit, the base and the rover */
 #vitals { position: absolute; left: calc(var(--left) + 14px); bottom: calc(var(--bottom) + 12px); display: flex; align-items: center; gap: 20px; text-shadow: var(--soft); }
-#air { position: relative; width: 128px; height: 128px; display: grid; align-content: center; justify-items: center; }
+#suit { position: relative; width: 168px; display: grid; justify-items: center; }
+#body { display: flex; justify-content: space-between; width: 188px; margin: 0 -10px 5px; }
+#body > div { display: grid; } #body > div + div { justify-items: end; }
+#hud #body small { letter-spacing: 0; text-transform: none; font: 500 12px/1.3 var(--body); } #body small::before { width: 14px; height: 14px; margin-right: 4px; }
+#body b { font: 400 21px/1.15 var(--mono); } #body b::after { content: '%'; font-size: .62em; opacity: .7; }
+#body .low, #hud #body .low small { color: var(--warn-text); }
+#arcs { position: absolute; left: 0; bottom: 0; width: 168px; height: 168px; }
+#arcs path { fill: none; stroke: var(--hair); stroke-width: 5; } #arcs .fill { stroke: var(--text); stroke-dasharray: 100; } #arcs .dose { stroke: var(--dose); } #arcs .limit { stroke: var(--text); stroke-width: 1.5; } #arcs .low { stroke: var(--action); }
+#bodyNote { position: absolute; left: calc(var(--left) + 14px); bottom: calc(var(--bottom) + 244px); margin: 0; padding: 7px 26px 7px 12px; font: 500 14px/1.35 var(--body); color: var(--warn-text); border-left: 3px solid var(--action); background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 78%, transparent), transparent); }
+#air { position: relative; margin: 20px; width: 128px; height: 128px; display: grid; align-content: center; justify-items: center; }
 #air svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 #air circle { fill: none; stroke: var(--hair); }
 #air .ticks { stroke-width: 4; stroke-dasharray: .5 1.5; stroke: color-mix(in srgb, var(--text) 45%, transparent); }
@@ -105,7 +117,7 @@
 #actions #action.off { color: var(--text); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--panel) 85%, transparent) 78%, transparent 79%); }
 
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
-#hud.laying :is(#timers, #topLeft, #vitals, #actions, #marker, #place) { display: none; }
+#hud.laying :is(#timers, #topLeft, #vitals, #bodyNote, #actions, #marker, #place) { display: none; }
 #hud.laying #toast { bottom: calc(126px + var(--bottom)); }
 #roadTools { position: absolute; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 96vw; }
 #roadTools p { margin: 0; font-size: 14px; text-shadow: var(--soft); text-align: center; }
@@ -153,10 +165,10 @@
   #hud::before { background: linear-gradient(color-mix(in srgb, var(--shade) 78%, transparent) 90px, transparent 330px), linear-gradient(0deg, color-mix(in srgb, var(--shade) 80%, transparent) 60px, transparent 260px); }
   #stores { left: 0; right: 0; transform: none; justify-content: center; }
   #topLeft { top: calc(env(safe-area-inset-top) + 72px); } #topRight { top: calc(env(safe-area-inset-top) + 66px); }
-  #radio { top: auto; bottom: 236px; width: min(460px, 88vw); }
+  #radio { top: auto; bottom: 342px; width: min(460px, 88vw); }
   #toast { bottom: 188px; max-width: 86vw; }
   #place { transform: translateX(-50%); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
-  #vitals { bottom: calc(var(--bottom) + 52px); } #actions { bottom: calc(var(--bottom) + 52px); }
+  #vitals { bottom: calc(var(--bottom) + 52px); } #bodyNote { bottom: calc(var(--bottom) + 284px); } #actions { bottom: calc(var(--bottom) + 52px); }
 }
 @media (max-width: 1000px) and (min-width: 700px) { #place div:nth-child(n) { display: block; } }
 @media (max-width: 600px) {
@@ -165,16 +177,25 @@
   #topLeft { width: 52vw; left: calc(var(--left) + 6px); } #goal > b { font-size: 14px; } #goal > span { font-size: 13px; }
   #topRight { grid-template-columns: auto; } #topRight > * { grid-column: 1; justify-self: end; } #menu { grid-row: auto; } #dial { width: 126px; height: 126px; } #bearing { justify-self: center; }
   #place { left: 0; right: 0; transform: none; justify-content: center; } #place div:nth-child(4) { display: none; }
-  #vitals { flex-direction: column; align-items: flex-start; gap: 8px; left: calc(var(--left) + 4px); } #air { width: 92px; height: 92px; } #air b { font-size: 21px; } #hud #air small, #air span { font-size: 10px; } #lines { width: 174px; gap: 7px; } .line, .line b { font-size: 12px; }
+  #vitals { flex-direction: column; align-items: flex-start; gap: 8px; left: calc(var(--left) + 4px); } #suit { width: 120px; } #arcs { width: 120px; height: 120px; } #body { width: 132px; margin: 0 -6px 2px; } #body b { font-size: 16px; } #hud #body small { font-size: 10px; } #body small::before { display: none; } #air { margin: 14px; } #bodyNote { bottom: calc(var(--bottom) + 330px); font-size: 12px; } #air { width: 92px; height: 92px; } #air b { font-size: 21px; } #hud #air small, #air span { font-size: 10px; } #lines { width: 174px; gap: 7px; } .line, .line b { font-size: 12px; }
   #actions { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 250px; gap: 8px; right: calc(var(--right) + 4px); } #actions #action { width: 100px; height: 100px; } #actions button { width: 64px; height: 64px; font-size: 12px; } #actions button::before { width: 22px; height: 22px; margin-bottom: 2px; }
-  #radio { bottom: 300px; } #toast { bottom: 262px; }
+  #radio { bottom: 384px; } #toast { bottom: 262px; }
 }
 @media (max-height: 480px) {
   #stores { left: 50%; right: auto; transform: translateX(-50%); padding: 2px 4px 5px; } #stores div { min-width: 60px; padding: 1px 4px; column-gap: 4px; } #stores b { font-size: 15px; } #stores span { font-size: 11px; }
   #topLeft { top: 14px; width: 210px; left: calc(var(--left) + 8px); } #commander span { display: none; } #commander { position: absolute; left: 218px; top: 40px; } #face { width: 44px; height: 44px; } #goal { margin-top: 4px; } #goal > b { font-size: 13px; } #goal > span { font-size: 12px; }
   #topRight { top: 12px; } #dial { width: 112px; height: 112px; }
   #place { display: none; }
-  #vitals, #actions { bottom: calc(var(--bottom) + 4px); } #air { width: 88px; height: 88px; } #air b { font-size: 20px; } #hud #air small, #air span { font-size: 10px; } #vitals { gap: 12px; } #lines { width: 174px; gap: 6px; } .line, .line b { font-size: 12px; }
+  #stores #tuck { width: 30px; }
+  #vitals, #actions { bottom: calc(var(--bottom) + 4px); } #suit { width: 116px; } #arcs { width: 116px; height: 116px; } #body { width: 128px; margin: 0 -6px 0; } #body b { font-size: 16px; } #hud #body small { font-size: 10px; } #body small::before { display: none; } #air { margin: 14px; } #bodyNote { bottom: calc(var(--bottom) + 164px); font-size: 12px; } #air { width: 88px; height: 88px; } #air b { font-size: 20px; } #hud #air small, #air span { font-size: 10px; } #vitals { gap: 12px; } #lines { width: 174px; gap: 6px; } .line, .line b { font-size: 12px; }
   #actions #action { width: 96px; height: 96px; } #actions button { width: 68px; height: 68px; }
   #radio { top: 62px; bottom: auto; left: calc(50% + 34px); width: min(320px, calc(100vw - 470px)); font-size: 13px; } #toast { bottom: 22px; max-width: 300px; }
 }
+
+/* The tour on a new planet: everything dark but one part, and a card beside it */
+#tour { position: fixed; inset: 0; overflow: hidden; }
+#lens { position: absolute; border: 1px solid var(--text); box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--shade) 76%, transparent); transition: left .28s, top .28s, width .28s, height .28s; pointer-events: none; }
+#lens::before { content: ''; position: absolute; inset: -5px; border: 3px solid var(--action); -webkit-mask: conic-gradient(at 18px 18px, transparent 75%, #000 0) 0 0 / calc(100% - 18px) calc(100% - 18px); mask: conic-gradient(at 18px 18px, transparent 75%, #000 0) 0 0 / calc(100% - 18px) calc(100% - 18px); }
+#tourCard { position: absolute; width: min(370px, calc(100vw - 20px)); padding: 16px 18px 18px; background: color-mix(in srgb, var(--panel) 95%, transparent); border: 1px solid var(--hair); border-top: 3px solid var(--action); }
+#tourCard small { font: 500 12px/1.3 var(--mono); color: var(--muted); } #tourCard b { display: block; margin: 5px 0 7px; font: 400 17px/1.35 var(--display); } #tourCard p { margin: 0 0 16px; font-size: 15px; line-height: 1.45; }
+#tourCard div { display: flex; justify-content: space-between; gap: 10px; } #tourCard button { min-width: 104px; } #tourSkip { background: none; color: var(--muted); }
