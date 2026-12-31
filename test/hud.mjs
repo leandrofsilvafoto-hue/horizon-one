@@ -1,12 +1,12 @@
 // Puts the screen in play through its hardest moments on every device it should fit, and fails when two parts touch or one leaves the screen.
-// Run after a build: npm run build && node test/hud.mjs [folder for screenshots] [devices, such as phone,mac]
+// Run after a build: npm run build && node test/hud.mjs [folder for screenshots] [devices, such as phone,mac] [moments, such as full,armed]
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const shots = process.argv[2], only = process.argv[3]?.split(',');
+const shots = process.argv[2], only = process.argv[3]?.split(','), some = process.argv[4]?.split(',');
 if (shots) mkdirSync(shots, { recursive: true });
 // The part of the screen the page gets, in points, and what the notch and the home bar take from it: top, right, bottom, left.
 const DEVICES = [
@@ -68,6 +68,7 @@ const clashes = () => {
   add('callout', document.querySelector('#callout > div')); add('marker', document.getElementById('marker'));
   for (const e of document.querySelectorAll('#actions button')) add('button ' + e.id, e);
   for (const e of document.querySelectorAll('#timers > div')) add('sign', e);
+  for (const e of document.querySelectorAll('.line')) if (e.checkVisibility() && parseFloat(getComputedStyle(e.children[0], '::before').width) < 10) out.push(`no symbol: ${e.textContent}`);
   // Words within one line must not run into each other either.
   const out = [], ink = e => { const w = document.createRange(); w.selectNodeContents(e); return w.getBoundingClientRect(); };
   for (const l of document.querySelectorAll('.line, .needs div')) { const a = l.querySelector('span'), b = l.querySelector('b'); if (a?.checkVisibility() && b.checkVisibility() && ink(a).right > ink(b).left && ink(a).width > 0) out.push(`words run together: ${l.textContent}`); }
@@ -99,7 +100,7 @@ const talk = words => {
   document.getElementById('goal').classList.remove('brief');
 };
 const wait = ms => page.waitForTimeout(ms);
-const settle = async () => { await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 200))))); await wait(250); };
+const settle = async () => { await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 300))))); };
 const failed = [];
 async function look(device, moment) {
   const found = await page.evaluate(clashes);
@@ -114,6 +115,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
+    if (some && !some.includes(moment)) continue;
     await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
@@ -127,6 +129,23 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
   }
+}
+// The tour lights up every part, and its card stays on the screen, on all of them.
+for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
+  if ((only && !only.some(o => name.startsWith(o))) || some) continue;
+  await page.setViewportSize({ width, height });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
+  await page.evaluate(([touch, s]) => { window.horizon.hand(touch); const g = window.horizon.game; Object.assign(g.s, s, { toured: false }); g.placing = g.paving = g.cabling = null; }, [!name.startsWith('mac'), start]);
+  await page.waitForSelector('#tour:not(.hide)');
+  await settle();
+  const bad = [], count = +/of (\d+)/.exec(await page.textContent('#tourCard'))[1];
+  if (count < 10) bad.push(`only ${count} stops`);
+  for (let i = 0; i < count; i++) {
+    const off = await page.evaluate(() => { const r = document.getElementById('tourCard').getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; });
+    if (off) bad.push(`the card of stop ${i + 1} leaves the screen`);
+    await page.click('#tourNext');
+  }
+  if (bad.length) failed.push(`${name}, tour: ${bad.join(', ')}`);
 }
 await browser.close();
 files.close();
