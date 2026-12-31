@@ -3,7 +3,7 @@ import * as T from 'three';
 import { LOOK } from './look.ts';
 import { near, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
-import { scene } from './world.ts';
+import { groundTurn, scene } from './world.ts';
 
 const { sin, cos, abs, hypot, floor, max, min } = Math;
 
@@ -107,8 +107,10 @@ export function leaveTracks(who: object, kind: Kind, x: number, z: number, headi
   w.x = x; w.z = z;
 }
 /** Footprints are too small to see from high up. */
+let turnThen = 0;
 export function showTracks(distance: number, at: Point): void {
   strips.foot.mesh.visible = distance < 60;
+  if (groundTurn !== turnThen) { turnThen = groundTurn; strips.wheel.again(); strips.foot.again(); } // somebody dug under them
   const moved = near(laidFrom, at);
   if (Math.abs(at.x) < 4000 && (Math.abs(at.x - laidFrom.x) > 600 || Math.abs(at.z - laidFrom.z) > 600 || moved.x !== at.x || moved.z !== at.z)) { laidFrom = { x: at.x, z: at.z }; strips.wheel.again(); strips.foot.again(); }
 }

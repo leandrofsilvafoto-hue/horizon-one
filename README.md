@@ -18,7 +18,10 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | --- | --- |
 | Colours, light, sky | `src/look.ts` |
 | Shapes of ships and buildings | `src/models.ts` |
-| Shape of the rover | `tools/blender/rover.py`, which writes `src/scans/rover.bin` (how to run it is at the top); its colours are in `src/rover.ts` |
+| Shapes of the vehicles | `tools/blender/light.py`, `rover.py` and `digger.py`, which share `kit.py` and write to `src/scans/` (how to run them is at the top of each); colours and the excavator's arm are in `src/rover.ts` |
+| What each vehicle can do: speed, range, load, air | `src/vehicles.ts` |
+| Digging, holes and rock pillars | `src/digging.ts` and `src/pillars.ts`, with the numbers under `dig` in `src/data.ts` |
+| Shape and movement of the quarry | `src/quarry.ts` and `src/quarries.ts` |
 | What rock, hull and crystal look like up close | `src/surfaces.ts` |
 | Glow, contrast, grain | `src/look.ts` (`picture`), drawn by `src/picture.ts` |
 | Page layout and type sizes | `src/style.css` (basics, title, film), `src/hud.css` (in play), `src/console.css` (menus) |

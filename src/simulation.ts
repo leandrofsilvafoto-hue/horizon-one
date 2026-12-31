@@ -12,15 +12,18 @@ import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, 
 import { ROAD, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
-import { emptyBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
+import { emptyBin, inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State } from './state.ts';
 import {
-  LANDER, airHere, atShip, bag, bagFull, canMine, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  LANDER, airHere, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
+  airRover, drills, me, others, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { BODY, bodyOf, inTreatment, leaveBed, pace, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
+import { dig, digAhead, inPit } from './digging.ts';
+import { TO_PIT } from './pillars.ts';
+import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
@@ -75,7 +78,7 @@ const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) ||
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0), worked = busy(g), called = s.called, lay = inTreatment(g);
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, lay = inTreatment(g);
   g.events = [];
   // Long enough steps to be quick, short enough to follow the sun.
   if (!inTreatment(g)) recover(g, time);
@@ -87,7 +90,7 @@ export function catchUp(g: Game, seconds: number): string {
   g.events = events;
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
-  const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + (b.ore ?? 0), 0) - bins;
+  const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
   const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug ? [`${dug} units wait in the bins`] : [])];
   return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}`;
 }
@@ -118,33 +121,34 @@ function goRound(g: Game): void {
 
 function drive(g: Game, d: number): void {
   const r = g.s.rover!, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
-  const top = (r.charge > 0 ? TUNE.roverSpeed : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
+  const v = vehicleOf(r), top = (r.charge > 0 ? v.speed : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
   if (push > 0.08) {
     const off = angleBetween(r.heading, heading);
-    r.heading += clamp(off, -1, 1) * d * 2.3 * min(1, 0.35 + g.speed / 8);
-    g.speed = lerp(g.speed, top * push * max(0.25, cos(off)), min(1, d * 1.6));
+    r.heading += clamp(off, -1, 1) * d * v.turn * min(1, 0.35 + g.speed / 8);
+    g.speed = lerp(g.speed, top * push * max(0.25, cos(off)), min(1, d * v.pull));
   } else g.speed = lerp(g.speed, 0, min(1, d * 3));
   const before = { x: r.x, z: r.z }, sx = sin(r.heading), cz = cos(r.heading);
   const slope = (groundAt(r.x + sx * 2, r.z + cz * 2) - groundAt(r.x, r.z)) / 2, grip = clamp(1 - slope * 0.7, 0.25, 1.2);
   r.x += sx * g.speed * grip * d;
   r.z += cz * g.speed * grip * d;
-  keepClear(g, r, 1.9);
+  keepClear(g, r, v.wide);
   for (const o of others(g.s)) keepOffRover(o, r);
   const went = distance(r, before);
   r.charge = max(0, r.charge - went / roverRange(g));
   g.wheel += went / 0.72;
   g.s.x = r.x; g.s.z = r.z;
   g.stride = 0;
+  if (!sheltered(g) && (g.s.oxygen -= d / suitAir(g)) <= 0) blackout(g); // an open seat
 }
 
-/** The rover is long and narrow, so it is three circles in a row. */
+/** Vehicles are long and narrow, so they are a few circles in a row. */
 function keepOffRover(r: RoverState, p: Point): void {
-  for (const k of [-2, 0, 2]) pushOut(p, { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, 2.2);
+  for (const k of vehicleOf(r).body) pushOut(p, { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, vehicleOf(r).r);
 }
 
 /** Hook the suit up to the ship or an oxygen plant. It fills while the commander stays there. Returns why not, or ''. */
 export function refill(g: Game): string {
-  if (!airHere(g)) return 'Stand beside the ship or an oxygen plant with power';
+  if (!airHere(g)) return 'Stand beside the ship, the heavy rover or an oxygen plant with power';
   if (g.s.oxygen > 0.995) return 'Your suit is full';
   g.refilling = true;
   sound(g, 'enter');
@@ -175,7 +179,10 @@ function walk(g: Game, d: number): void {
   passage(g);
   const air = g.refilling ? airHere(g) : 0;
   if (air) {
-    s.oxygen = min(1, s.oxygen + d / air);
+    // From the rover's own tank only when nothing better is near.
+    const from = air === TUNE.roverAir ? airRover(g) : null, got = min(d / air, 1 - s.oxygen);
+    if (from) from.air = max(0, airOf(from) - got * suitAir(g) / vehicleOf(from).air);
+    s.oxygen = min(1, s.oxygen + got + 1e-9);
     if (s.oxygen === 1) { g.refilling = false; toast(g, 'Suit full'); sound(g, 'online'); }
   } else {
     if (g.refilling) { g.refilling = false; toast(g, 'The air hose came off'); }
@@ -263,16 +270,17 @@ function keepClear(g: Game, p: Point, radius: number): void {
 
 function lookAround(g: Game): void {
   const p = me(g), s = g.s;
-  g.target = g.use = null;
+  g.target = g.use = g.dig = null;
   g.canBoard = false;
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) {
-    if (!s.upgrades.arm) g.target = null;
+    if (!drills(g)) g.target = null;
     if (g.target) return;
     // From the seat you reach the ship's hold, the bins of machines and building sites.
     const b = s.buildings.find(b => (isSite(b) || (b.built >= 1 && isMachine(b.kind))) && distance(b, p) - radiusOf(b) < 5);
     g.use = b ? { kind: b.kind, building: b.id } : atShip(g, 5) ? { kind: 'ship' } : null;
+    if (!g.use && kindOf(s.rover!) === 'digger' && !garage(g)) g.dig = digAhead(g);
     return;
   }
   // Every finished building can be opened. Where you make things comes first; the others give way to a deposit that is closer.
@@ -296,23 +304,24 @@ function lookAround(g: Game): void {
 }
 
 function mine(g: Game, d: number): void {
-  const s = g.s, t = g.target;
+  const s = g.s, t = g.target ?? g.dig;
   g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
   g.mineTimer += d;
   if (g.mineTimer < unitTime(g)) return;
   g.mineTimer = 0;
-  t.amount--;
-  bag(g)[t.kind]++;
+  const got = g.target ? g.target.kind : dig(g, g.dig!);
+  if (g.target) g.target.amount--;
+  bag(g)[got]++;
   const skill = skillOf(s);
-  s.mined[t.kind]++;
+  s.mined[got]++;
   if (skillOf(s) > skill) {
     const now = skillOf(s), opens = MINERALS.filter(k => DIG[k].skill === now).map(k => RES[k].name.toLowerCase());
     toast(g, `Mining skill ${now}. You dig faster${opens.length ? `, and know how to work ${opens.join(' and ')}` : ''}.`, 6);
     sound(g, 'online');
   }
-  g.events.push({ type: 'mined', deposit: t });
+  g.events.push({ type: 'mined', deposit: { x: t.x, z: t.z, kind: got } });
   sound(g, s.inRover ? 'mineRover' : 'mineHand');
   if (bagFull(g)) toast(g, fullText);
 }
@@ -353,15 +362,22 @@ function runBase(g: Game, d: number, away = false): void {
   runRigs(g, d);
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   runTreatment(g, d, wasSick => { radio(g, wasSick ? RADIO.cured : RADIO.mended); sound(g, 'online'); });
+  for (const r of rovers(s)) if (vehicleOf(r).air && airOf(r) < 1 && chargerFor(g, r) !== null) r.air = min(1, airOf(r) + d / TUNE.roverAirFills);
   if (s.crew && !away) runCrew(g, d);
   regrow(g, d);
 }
 
 /** A new rover, in a free bay with its nose to the door, or outside when all are taken. */
-function newRover(g: Game, b: Building): RoverState {
+function newRover(g: Game, b: Building, kind?: 'light' | 'digger'): RoverState {
   const spots = [...(planOf(b)?.bays ?? []), ...[0, 1, 2, 3, 4, 5].flatMap(k => [{ x: -3 - k * 5, z: 10.5 }, { x: 3 + k * 5, z: 10.5 }])].map(p => fromPlan(b, p));
   const free = spots.find(p => !rovers(g.s).some(r => distance(r, p) < 4.6) && !g.s.buildings.some(o => o !== b && distance(o, p) < radiusOf(o) + 2) && !g.deposits.some(o => hasOre(o) && distance(o, p) < 3)) ?? spots[spots.length - 1];
-  return { ...free, heading: b.angle, charge: 1, cargo: stock() };
+  return { x: free.x, z: free.z, heading: b.angle, charge: 1, cargo: stock(), ...(kind && { kind }) };
+}
+/** It joins the others. The first one ever, or a new one while you are on foot, becomes the one the map and the counters show. */
+function addRover(g: Game, r: RoverState): void {
+  const s = g.s;
+  if (s.rover) (s.others ??= []).push(s.inRover ? r : s.rover);
+  if (!s.inRover) s.rover = r;
 }
 
 function finishJob(g: Game, b: Building, id: MakeId): void {
@@ -369,9 +385,11 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   if (isUpgrade(id)) s.upgrades[id] = true;
   if (id === 'signal') s.called = true;
   if (id === 'tank') s.oxygen = 1;
-  if (id === 'rover') s.rover = newRover(g, b);
-  if (id === 'spare') { (s.others ??= []).push(newRover(g, b)); toast(g, 'Another rover is ready at the depot.', 4); }
-  else if (id === 'rover') toast(g, 'The rover is ready in the garage.', 4);
+  if (id === 'rover' || id === 'spare') addRover(g, newRover(g, b));
+  if (id === 'light' || id === 'digger') addRover(g, newRover(g, b, id));
+  if (id === 'spare') toast(g, 'Another heavy rover is ready at the depot.', 4);
+  else if (id === 'rover' || id === 'digger') toast(g, `The ${id === 'rover' ? 'heavy rover' : 'excavator'} is ready in the garage.`, 4);
+  else if (id === 'light') toast(g, 'The light rover is ready outside the workshop.', 4);
   else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
   else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} ready to collect at the ${BLD[b.kind].name.toLowerCase()}`);
   sound(g, 'craft');
@@ -395,7 +413,7 @@ function runCrew(g: Game, d: number): void {
   if (s.hungry || !homes || (g.crewTimer += d) <= TUNE.crewGatherEvery) return;
   g.crewTimer = 0;
   // The crew haul to the ship from the fullest rig. Without one they scratch about by hand.
-  const rig = s.buildings.filter(b => isMachine(b.kind) && (b.ore ?? 0) >= 5).sort((a, b) => b.ore! - a.ore!)[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
+  const rig = s.buildings.filter(b => isMachine(b.kind) && inBin(b) >= 5).sort((a, b) => inBin(b) - inBin(a))[0], got = rig && emptyBin(rig, TUNE.crewLoad * homes);
   if (got) s.stores[got.kind] += got.count;
   else s.stores[(['iron', 'silica', 'ice', 'copper'] as const)[g.crewNext++ % 4]] += homes;
 }
@@ -411,7 +429,7 @@ export function pressAction(g: Game): void {
   if (inTreatment(g)) return;
   const u = g.use;
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
-  if (g.target && !canMine(g)) toast(g, bagFull(g) ? fullText : digProblem(g, g.target.kind) + '.');
+  if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');
 }
 
 /** Offer air here? Not while there is a rover to get into, unless the suit is running low. */
@@ -428,8 +446,8 @@ export function pressSecond(g: Game): void {
     s.inRover = false;
     // Out on the side with the most room, so nobody ends up squeezed in between the rover and a wall.
     const beside = (side: number, far: number): Point => ({ x: r.x + cos(r.heading) * side * far, z: r.z - sin(r.heading) * side * far });
-    const side = [1.2, 0.6].flatMap(room => [1, -1].map(k => ({ k, room }))).find(o => !blocked(g, beside(o.k, 2.25 + o.room), o.room, true))?.k ?? 1;
-    Object.assign(s, beside(side, 2.4));
+    const out = vehicleOf(r).wide + 0.35, side = [1.2, 0.6].flatMap(room => [1, -1].map(k => ({ k, room }))).find(o => !blocked(g, beside(o.k, out + o.room), o.room, true))?.k ?? 1;
+    Object.assign(s, beside(side, out + 0.15));
     g.speed = 0;
     sound(g, 'exit');
     g.events.push({ type: 'zoom', inRover: false });
@@ -447,6 +465,7 @@ export function buildProblem(g: Game, kind: BuildingKind): string {
   const { one, needs } = BLD[kind], c = center(g);
   if (one && findBuilding(g, kind)) return 'You have one';
   if ((kind === 'collector' || kind === 'well') && !spotsFor(kind).some(o => isFree(g, o))) return kind === 'well' ? 'Find a frozen spring first' : 'Find a thermal field first';
+  if (kind === 'quarry' && !spotsFor(kind).some(o => isFree(g, o))) return 'Every pillar is in use';
   if (kind === 'rig' && !seams.some(o => isFree(g, o))) return g.s.upgrades.scanner ? 'Find an underground deposit first' : 'Make the deep scan upgrade first';
   return needs && (!c || levelOf(c) < needs) ? `Needs a level ${needs} command center` : '';
 }
@@ -457,7 +476,7 @@ export function startPlacing(g: Game, kind: BuildingKind): void {
   g.cabling = g.paving = null;
   g.placing = { kind, turn: 0, x: 0, z: 0, angle: 0, problem: '' };
   movePlacing(g);
-  toast(g, kind === 'collector' ? 'Walk to a warm vent, then tap Place.' : kind === 'well' ? 'Walk to a frozen spring, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
+  toast(g, kind === 'quarry' ? 'Walk to a stand of rock pillars, then tap Place.' : kind === 'collector' ? 'Walk to a warm vent, then tap Place.' : kind === 'well' ? 'Walk to a frozen spring, then tap Place.' : kind === 'rig' ? 'Walk to an underground deposit, then tap Place.' : g.s.roads.length ? 'Walk along a road to choose the place, then tap Place.' : 'Lay a road first. Buildings stand beside one.');
 }
 
 export function rotatePlacing(g: Game): void {
@@ -481,9 +500,9 @@ function movePlacing(g: Game): void {
 
 /** A machine needs no road. It goes right on top of a deposit you have found, and faces the ship. */
 function moveMachine(g: Game, kind: Machine): void {
-  const p = g.placing!, { x, z, heading } = g.s, seam = nearestSeam(g, g.s, kind === 'rig' ? 16 : 9, kind);
-  if (!seam) { Object.assign(p, { x: x + sin(heading) * 8, z: z + cos(heading) * 8, angle: heading + Math.PI, problem: kind === 'rig' ? 'Needs an underground deposit' : kind === 'well' ? 'Needs a frozen spring' : 'Needs a warm vent' }); return; }
-  Object.assign(p, { x: seam.x, z: seam.z, angle: atan2(-seam.x, -seam.z) });
+  const p = g.placing!, { x, z, heading } = g.s, seam = nearestSeam(g, g.s, kind === 'rig' ? 16 : kind === 'quarry' ? 24 : 9, kind);
+  if (!seam) { Object.assign(p, { x: x + sin(heading) * 8, z: z + cos(heading) * 8, angle: heading + Math.PI, problem: kind === 'rig' ? 'Needs an underground deposit' : kind === 'quarry' ? 'Needs a stand of rock pillars' : kind === 'well' ? 'Needs a frozen spring' : 'Needs a warm vent' }); return; }
+  Object.assign(p, { x: seam.x, z: seam.z, angle: seam.angle ?? atan2(-seam.x, -seam.z) });
   p.problem = placingProblem(g, kind, p, p.angle);
 }
 
@@ -500,6 +519,11 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (toLava(at) < radius + 0.5) return 'Lava is in the way';
   if (kind !== 'collector' && kind !== 'well' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
+  if (inPit(g, at, FOOT[kind].side)) return 'Too close to a quarry';
+  if (kind === 'quarry') {
+    const pit = { x: at.x + sin(angle) * TO_PIT, z: at.z + cos(angle) * TO_PIT };
+    if (others.some(b => toFoot(b, pit) < 9) || g.s.roads.some(r => distance(r.c, pit) < 80 && roadSpots(r).some(p => distance(p, pit) < 11))) return 'No room for its pit';
+  }
   return '';
 }
 
@@ -655,6 +679,8 @@ function crewDown(g: Game): void {
 
 function blackout(g: Game): void {
   const body = bodyOf(g), why = g.harm ?? 'air';
+  g.s.inRover = false; // from the open seat of the light rover, which stays where it is
+  g.speed = 0;
   g.s.oxygen = 1;
   body.health = body.sick ? BODY.wakesSick : BODY.wakes;
   body.dose = min(body.dose, BODY.high * 0.7);

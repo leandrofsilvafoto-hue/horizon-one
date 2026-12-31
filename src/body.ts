@@ -1,7 +1,7 @@
 // The commander's body: health, radiation, radiation sickness and the bed in the medical center. No drawing here.
 // Every number is a guess, made to be changed after playing. Times are in seconds.
 import { GAIN, type UpgradeId } from './data.ts';
-import { atShip, bag, hasOre, inside, me, sheltered, sunShare, type Game } from './game.ts';
+import { atShip, bag, hasOre, inside, me, sealed, sheltered, sunShare, type Game } from './game.ts';
 import { clamp, distance } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { canWork } from './power.ts';
@@ -43,15 +43,15 @@ export function exposure(g: Game): number {
   let ore = 0;
   for (const d of g.deposits) if (d.kind === 'uranium' && hasOre(d)) { const m = distance(d, p); if (m < BODY.oreReach) ore = Math.max(ore, BODY.ore * (1 - m / BODY.oreReach) ** 0.7); }
   ore += BODY.carried * Math.min(3, bag(g).uranium / 20);
-  if (s.inRover) ore *= BODY.cabin;
+  if (sealed(g)) ore *= BODY.cabin;
   const sun = below || cover ? 0 : BODY.sun * sunShare(s);
   return (ore + sun) * (s.upgrades[SUIT] ? BODY.suit : 1);
 }
 
-/** Take health away. The caller of tick notices when none is left. In the rover the cabin keeps the commander alive. */
+/** Take health away. The caller of tick notices when none is left. A closed cabin keeps the commander alive. */
 export function hurt(g: Game, amount: number, why: Harm): void {
   const b = bodyOf(g);
-  b.health = Math.max(g.s.inRover ? Math.min(b.health, 0.05) : 0, b.health - amount);
+  b.health = Math.max(sealed(g) ? Math.min(b.health, 0.05) : 0, b.health - amount);
   g.harm = why;
 }
 

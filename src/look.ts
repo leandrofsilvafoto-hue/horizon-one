@@ -22,7 +22,7 @@ export const LOOK = {
   // HELIX is white and graphite. This orange is only for small touches.
   accent: '#ff5a24',
 
-  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff', copper: '#4fd6a0', lithium: '#ff8fc0', uranium: '#c6f04a', iridium: '#dfe9ff', ironBar: '#aab6bf', glass: '#cfe6ee', cable: '#e0a06a', titanBar: '#9fa8d8', circuit: '#7dffc4', powerCell: '#ffd35c', water: '#5aa9ff', organics: '#9be36a', meals: '#ffcf9a' } as Record<ItemKind, string>,
+  mineral: { iron: '#ff6a3d', silica: '#f0d890', ice: '#74dcf2', titan: '#a493ff', copper: '#4fd6a0', lithium: '#ff8fc0', uranium: '#c6f04a', iridium: '#dfe9ff', stone: '#b3a898', sand: '#dbb277', ironBar: '#aab6bf', glass: '#cfe6ee', cable: '#e0a06a', titanBar: '#9fa8d8', circuit: '#7dffc4', powerCell: '#ffd35c', water: '#5aa9ff', organics: '#9be36a', meals: '#ffcf9a' } as Record<ItemKind, string>,
 
   model: {
     hull: '#c2c7ca',

@@ -170,6 +170,8 @@ export type Man = {
   close(near: boolean): void;
   /** Flat on the back, feet at the group's place and the head behind them. */
   lie(d: number): void;
+  /** At the wheel of an open vehicle. The hips are at the height of the seat, in the group's own space. steer: -1 to 1. */
+  sit(seat: number, steer: number, d: number): void;
   /** Stand still in a natural way. */
   rest(time: number): void;
   discard(): void;
@@ -283,10 +285,20 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       pose(d);
       group.position.x = m.x;
       group.position.z = m.z;
-      group.rotation.set(0, m.heading, 0);
+      group.rotation.set(0, m.heading, 0); // it may have been leaning with a vehicle
     },
     lie(d) { going = running = working = leanSide = leanAhead = 0; pose(d); group.rotation.x = -PI / 2; },
     close(near) { levels[0].visible = near; levels[1].visible = !near; },
+    sit(seat, steer, d) {
+      going = running = working = leanSide = leanAhead = 0; heading = NaN; high = seat; time += d; tool.visible = false;
+      const breath = sin(time * 1.5);
+      bones.hips.position.set(0, seat, 0); bones.hips.rotation.set(-0.12, 0, 0); bones.waist.rotation.set(0.04, 0, 0); bones.chest.rotation.set(0.1 - breath * 0.012, steer * 0.08, 0); bones.head.rotation.set(0.02, steer * 0.35, 0);
+      (['L', 'R'] as const).forEach((s, i) => {
+        const k = i ? -1 : 1;
+        bones[`leg${s}`].rotation.set(-78 * DEG, 0, k * 0.1); bones[`knee${s}`].rotation.x = 62 * DEG; bones[`foot${s}`].rotation.x = 8 * DEG;
+        swingArm(s, 37 + k * steer * 9, 6, 34, 12);
+      });
+    },
     rest(now) { going = running = working = leanSide = leanAhead = 0; const d = clamp(now - time, 0, 0.1); time = now - d; high = 0; pose(d); high = 1.03; pose(1); time = now; },
     discard() { group.removeFromParent(); extras.forEach(g => g.dispose()); skeleton.dispose(); },
   };

@@ -84,6 +84,19 @@ const plainCorner = (i: number, j: number): number => {
   plainHeights[q] = exactHeight(around(i) * CELL - HALF, around(j) * CELL - HALF);
   return plainHeights[q]; // as it was stored, so that asking twice gives the same
 };
+/** Holes dug by the player: metres below the natural ground, by corner number. Below 0: thrown up around a hole. Set through digging.ts. */
+const holes = new Map<number, number>();
+/** Corners whose height changed, for whoever draws the ground. */
+export const changedCorners = new Set<number>();
+export function setHole(q: number, deep: number): void {
+  if ((holes.get(q) ?? 0) === deep) return;
+  if (deep) holes.set(q, deep); else holes.delete(q);
+  heights[q] = NaN;
+  changedCorners.add(q);
+}
+export const holeAtCorner = (i: number, j: number): number => holes.get(around(j) * CELLS + around(i)) ?? 0;
+/** How deep the ground is dug out at a place, by its nearest corner. */
+export const holeAt = (p: { x: number; z: number }): number => holes.size ? holeAtCorner(Math.round((p.x + HALF) / CELL), Math.round((p.z + HALF) / CELL)) : 0;
 /** The height of one corner of the ground. Corner 0, 0 lies at -HALF, -HALF. */
 export const cornerAt = (i: number, j: number): number => {
   const q = around(j) * CELLS + around(i);
@@ -98,7 +111,7 @@ export const cornerAt = (i: number, j: number): number => {
     const out = dx * sin(m.angle) + dz * cos(m.angle), side = Math.abs(dx * cos(m.angle) - dz * sin(m.angle));
     if (out > -10 && out < 11 && side < 8) h = lerp(between(m.x, m.z, plainCorner), h, smooth(5, 11, out));
   }
-  heights[q] = h;
+  heights[q] = h - (holes.get(q) ?? 0);
   return heights[q];
 };
 const between = (x: number, z: number, corner: (i: number, j: number) => number) => {
@@ -187,9 +200,9 @@ for (const [kind, turn] of [['uranium', 0.4], ['iridium', 1.2]] as [DepositKind,
 }
 
 // Minerals are scarce: only some of the clusters above are real. The nearest of each kind always is, so nobody gets stuck.
-const KEEP: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 3, copper: 3, lithium: 3, uranium: 1, iridium: 1 }; // one cluster in this many
+const KEEP: Record<DepositKind, number> = { iron: 3, silica: 2, ice: 4, titan: 3, copper: 3, lithium: 3, uranium: 1, iridium: 1, stone: 1, sand: 1 }; // one cluster in this many
 /** Since the map grew: fewer still near the base, and rich fields far away instead. */
-const KEEP_NOW: Record<DepositKind, number> = { iron: 6, silica: 3, ice: 4, titan: 6, copper: 6, lithium: 6, uranium: 2, iridium: 1 };
+const KEEP_NOW: Record<DepositKind, number> = { iron: 6, silica: 3, ice: 4, titan: 6, copper: 6, lithium: 6, uranium: 2, iridium: 1, stone: 1, sand: 1 };
 for (const kind of Object.keys(KEEP) as DepositKind[]) {
   const clusters: DepositSpot[][] = [];
   for (const d of depositSpots) {

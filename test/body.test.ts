@@ -45,6 +45,11 @@ test('uranium in the pack counts, and a cabin only halves it', () => {
   assert.equal(exposure(g), 0);
   g.s.pack.uranium = 20;
   assert.ok(exposure(g) > 0.007);
+  const open = exposure(g), cargo = stock(); cargo.uranium = 20;
+  Object.assign(g.s, { pack: stock(), inRover: true, rover: { x: 60, z: 0, heading: 0, charge: 1, cargo, kind: 'light' } });
+  assert.equal(exposure(g), open, 'the light rover has no cabin');
+  delete g.s.rover!.kind;
+  assert.ok(Math.abs(exposure(g) - open / 2) < 1e-9);
 });
 
 test('uranium needs the radiation suit, on foot and in the rover', () => {

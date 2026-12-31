@@ -14,6 +14,7 @@ import type { Building } from './state.ts';
 import { isSite } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
 import { fields, lava } from './vents.ts';
+import { kindOf, vehicleOf } from './vehicles.ts';
 
 const { sin, cos, min, max, random, floor, PI } = Math;
 const takes = (name: string, many: number) => Array.from({ length: many }, (_, i) => name + i);
@@ -76,7 +77,8 @@ function work(g: Game, here: Building | null): void {
     const indoors = b === here;
     if (isMachine(b.kind)) {
       if (!rigWorking(g, b)) continue;
-      if (b.kind === 'rig') { ask('rig', b, 70, 0.6, { rate: 0.8 }); ask('deep', b, 45, 0.4); if (nowAndThen('rig' + b.id, 2, 5)) once([...ROCK, 'clank'], b, 50, 0.4, { rate: 0.7 }); }
+      if (b.kind === 'quarry') { ask('hammerDrill', b, 80, 0.42, { rate: 0.42 }); ask('gravel', b, 60, 0.35, { rate: 0.5 }); ask('deep', b, 60, 0.45, { rate: 0.8 }); if (nowAndThen('yard' + b.id, 1.5, 4)) once([...ROCK, 'clatter'], b, 60, 0.45, { rate: 0.6 }); }
+      else if (b.kind === 'rig') { ask('rig', b, 70, 0.6, { rate: 0.8 }); ask('deep', b, 45, 0.4); if (nowAndThen('rig' + b.id, 2, 5)) once([...ROCK, 'clank'], b, 50, 0.4, { rate: 0.7 }); }
       else ask('pump', b, 40, 0.26, { rate: 0.65 });
       continue;
     }
@@ -94,9 +96,16 @@ function work(g: Game, here: Building | null): void {
 /* ---------- Drilling ---------- */
 
 /** Hard rock slows a drill down, so it growls deeper. */
-const HARD: Record<DepositKind, number> = { ice: 1.18, silica: 1.08, copper: 1.02, iron: 1, lithium: 0.95, titan: 0.84, uranium: 0.78, iridium: 0.74 };
+const HARD: Record<DepositKind, number> = { ice: 1.18, sand: 1.2, silica: 1.08, stone: 0.9, copper: 1.02, iron: 1, lithium: 0.95, titan: 0.84, uranium: 0.78, iridium: 0.74 };
 /** Every tool has a voice of its own. */
 function drilling(g: Game): void {
+  if (g.mining && g.dig) { // the excavator: a breaker on rock, a bucket through sand, and its engine under load
+    const rock = g.dig.kind === 'stone', slow = 1 + 0.05 * sin(time * 2.4);
+    hum('diesel', 0.62, { rate: 0.62 * slow, bus: 'near', key: 'tool diesel' });
+    hum('pump', 0.24, { rate: 0.8 * slow, bus: 'near', key: 'tool pump' });
+    if (rock) hum('hammerDrill', 0.5, { rate: 0.5, bus: 'near', key: 'tool hammerDrill' }); else hum('gravel', 0.45 + 0.3 * sin(time * 2.4), { rate: 0.55, cut: 3200, bus: 'near', key: 'tool gravel' });
+    return;
+  }
   if (!g.mining || !g.target) return;
   const k = HARD[g.target.kind] * (1 + 0.03 * sin(time * 9) + 0.02 * sin(time * 23)), up = g.s.upgrades, tough = g.target.kind === 'uranium' || g.target.kind === 'iridium', wet = isBelow(ears) ? 0.35 : 0.08;
   const run = (name: string, level: number, rate: number) => hum(name, level, { rate: rate * k, wet, bus: 'near', key: 'tool ' + name });
@@ -111,7 +120,7 @@ function drilling(g: Game): void {
 export function minedSound(kind: DepositKind, inRover: boolean): void {
   const wet = isBelow(ears) ? 0.4 : 0.12, rate = inRover ? 0.75 : 1;
   if (kind === 'ice') anyOf(ICE, { gain: 0.5, rate, wet });
-  else { anyOf(ROCK, { gain: inRover ? 0.7 : 0.55, rate, wet }); if (kind !== 'silica') anyOf(ORE, { gain: 0.16, rate: rate * 1.25, wet }); }
+  else { anyOf(ROCK, { gain: inRover ? 0.7 : 0.55, rate, wet }); if (kind !== 'silica' && kind !== 'stone' && kind !== 'sand') anyOf(ORE, { gain: 0.16, rate: rate * 1.25, wet }); }
 }
 
 /* ---------- Moving ---------- */
@@ -119,10 +128,13 @@ export function minedSound(kind: DepositKind, inRover: boolean): void {
 let stepped = 0, speedWas = 0, pull = 0;
 function moving(g: Game, d: number, here: Building | null): void {
   if (g.s.inRover) {
-    const v = clamp(g.speed / 19, 0, 1.2);
+    const kind = kindOf(g.s.rover!), v = clamp(g.speed / vehicleOf(g.s.rover!).speed, 0, 1.2);
     pull += (clamp((g.speed - speedWas) / max(d, 0.001) / 9, 0, 1) - pull) * min(1, d * 5); // pulling away is louder than rolling
-    hum('motor', 0.08 + 0.34 * v + 0.2 * pull, { rate: 0.55 + v * 0.85 + pull * 0.12, bus: 'near' });
-    hum('diesel', 0.26 + 0.22 * v + 0.2 * pull, { rate: 0.8 + v * 0.6, bus: 'near' });
+    // The light one is all electric and whines, the excavator growls and clatters on its tracks.
+    const [whine, growl, pitch] = { light: [1.25, 0, 1.35], heavy: [1, 1, 1], digger: [0.45, 1.45, 0.72] }[kind];
+    hum('motor', (0.08 + 0.34 * v + 0.2 * pull) * whine, { rate: (0.55 + v * 0.85 + pull * 0.12) * pitch, bus: 'near' });
+    if (growl) hum('diesel', (0.26 + 0.22 * v + 0.2 * pull) * growl, { rate: (0.8 + v * 0.6) * pitch, bus: 'near' });
+    if (kind === 'digger' && v > 0.08 && nowAndThen('track', 0.1 / v, 0.16 / v)) once(['clank'], ears, 10, 0.1, { rate: 1.5, bus: 'near' });
     hum('gravel', 0.42 * v ** 0.8, { rate: 0.65 + v * 0.5, cut: 1500 + 5000 * v, bus: 'near' });
     if (v > 0.35 && nowAndThen('bump', 0.4, 1.8)) anyOf([...ROCK, 'thud'], { gain: 0.13 * v, rate: 0.6, pan: random() - 0.5 });
   }

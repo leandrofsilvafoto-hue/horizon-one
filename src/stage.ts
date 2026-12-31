@@ -6,13 +6,15 @@ import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
 import { LANDED, makeShip } from './ship.ts';
 import { buildingModel, discard, meshes } from './models.ts';
-import { makeRover } from './rover.ts';
+import { stillQuarry } from './quarries.ts';
+import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
+import type { VehicleKind } from './vehicles.ts';
 import { el } from './page.ts';
 import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
-export type Subject = 'commander' | 'rover' | 'ship' | BuildingKind;
+export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind;
 type Fit = { level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
@@ -80,6 +82,9 @@ const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
 const FRONT: Partial<Record<SlotId, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
 const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
+const SIZE: Record<string, number> = { light: 2, heavy: 3.7, digger: 4.4 };
+const drives = (to: string): to is VehicleKind => to in SIZE;
+let vehicle: VehicleMesh | null = null;
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
 let level: 1 | 2 | 3 = 1;
 let gear: SlotId | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
@@ -90,18 +95,18 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
   if (!same) {
     clear();
     clear = () => {};
-    thing = man = null;
+    thing = man = vehicle = null;
     subject = to;
     level = fit.level ?? 1;
     if (!to) { camera.clearViewOffset(); return; }
     if (to === 'commander') { const m = man = makeMan(LOOK.accent, 1, true); thing = m.group; clear = () => m.discard(); }
     else if (to === 'ship') { const s = makeShip(LOOK.accent); s.pose(LANDED); thing = s.group; clear = () => s.discard(); }
-    else { const group = thing = to === 'rover' ? makeRover().group : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
+    else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
-    const r = to === 'commander' ? 1.05 : to === 'rover' ? 3.7 : to === 'ship' ? 8.5 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: to === 'rover' ? 1.7 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * max(r * 2.75, to === 'rover' ? 0 : BLD[to].height * 1.4) };
+    const r = to === 'commander' ? 1.05 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : BLD[to].radius;
+    view = to === 'commander' ? WHOLE : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;
@@ -113,7 +118,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     key.shadow.camera.updateProjectionMatrix();
     left.position.set(-5, 3.4, -5); right.position.set(6, 2, -4);
   }
-  if (to === 'rover' && thing) { const [arm, rack] = thing.children[0].children.slice(-2); arm.visible = !!fit.arm; rack.visible = !!fit.rack; }
+  if (vehicle) fitOut(vehicle, !!fit.arm, !!fit.rack);
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */
 export function showGear(slot: SlotId | null): void { gear = slot; spun = 0; }

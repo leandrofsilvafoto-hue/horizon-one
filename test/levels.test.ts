@@ -70,8 +70,8 @@ test('improving goes one at a time, needs power and reach, and survives a save',
 
 test('a depot has room for one, two, then three rovers, and its level unlocks equipment', () => {
   const g = base('depot', 'battery'), d = of(g, 'depot');
-  assert.equal(whyNot(g, d, 'spare'), 'Needs the rover');
-  putIn(g, spotOf(g, { at: 'building', id: d.id })!, { ironBar: 100, glass: 40, powerCell: 20, titanBar: 20 });
+  assert.equal(whyNot(g, d, 'spare'), 'Needs the heavy rover');
+  putIn(g, spotOf(g, { at: 'building', id: d.id })!, { ironBar: 100, glass: 40, powerCell: 20, titanBar: 20, circuit: 20 });
   assert.equal(startJob(g, d.id, 'rover'), '');
   run(g, making('rover').time + 1);
   assert.equal(rovers(g.s).length, 1);
