@@ -5,8 +5,11 @@ import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
 import { park, type Circle } from './flight.ts';
 import { roomAt } from './plans.ts';
+import type { Dig } from './digging.ts';
+import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
 import { isPowered, type Grid } from './power.ts';
+import { setDug } from './digging.ts';
 import { SHIP, levelOf, type Building, type RoverState, type State } from './state.ts';
 
 export type Deposit = DepositSpot & { amount: number };
@@ -16,7 +19,7 @@ export type GameEvent =
   | { type: 'toast'; text: string; time?: number }
   | { type: 'radio'; text: string }
   | { type: 'sound'; name: SoundName }
-  | { type: 'mined'; deposit: Deposit }
+  | { type: 'mined'; deposit: Point & { kind: DepositKind } }
   | { type: 'open'; at: BuildingKind; building: number; station?: string }
   | { type: 'openShip' } | { type: 'openRover' }
   | { type: 'readLog' }
@@ -54,6 +57,8 @@ export type Game = {
   rigTimers: Map<number, number>; // seconds each rig has been at its next unit
   pulse: { t: number; x: number; z: number; reach: number } | null; // the last scan. t: seconds ago
   target: Deposit | null; // in reach to mine
+  dig: Dig | null; // at the wheel of the excavator: what the bucket reaches
+  dugUnits: number; // buckets since the game was opened
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
   refilling: boolean; // the suit is hooked up to air
@@ -75,11 +80,12 @@ export type Game = {
 const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.deposits || distance(d, { x: 0, z: 0 }) < 60 || s.buildings.some(b => distance(b, d) < 40)).map(d => d.id);
 
 export function makeGame(s: State): Game {
+  setDug(s);
   return {
     s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
-    target: null, use: null, canBoard: false, refilling: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, refilling: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -100,11 +106,14 @@ export const total = (m: Stock) => ITEMS.reduce((n, k) => n + m[k], 0);
 export const me = (g: Game): Point => g.s.inRover ? g.s.rover! : g.s;
 export const bag = (g: Game) => g.s.inRover ? g.s.rover!.cargo : g.s.pack;
 export const packSize = (g: Game) => TUNE.packSize[g.s.upgrades.pack ? 1 : 0];
-export const roverSize = (g: Game) => TUNE.roverSize[g.s.upgrades.rack ? 1 : 0];
+/** Units the rover driven last can carry. */
+export const roverSize = (g: Game) => g.s.rover ? cargoSize(g.s.upgrades, g.s.rover) : 0;
 export const bagSize = (g: Game) => g.s.inRover ? roverSize(g) : packSize(g);
 export const bagFull = (g: Game) => total(bag(g)) >= bagSize(g);
 export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * CORPS[g.s.corp].air;
-export const roverRange = (g: Game) => TUNE.roverRange[g.s.upgrades.cell ? 1 : 0];
+export const roverRange = (g: Game) => rangeOf(g.s.upgrades, g.s.rover!);
+/** At the wheel in a cabin that holds air. */
+export const sealed = (g: Game): boolean => g.s.inRover && vehicleOf(g.s.rover!).sealed;
 export const sunHeight = (s: { time: number }) => Math.sin(s.time / DAY * 2 * Math.PI);
 /** How much of a solar array's full power there is light for, 0 to 1. Anything that dims the sun, such as dust, belongs in here. */
 export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1);
@@ -129,30 +138,34 @@ export function nearestDeposit(g: Game, kind: DepositKind, from: Point = me(g)):
   return best;
 }
 
-/** Mining skill, from 1 up, by everything dug since landing. */
-export const skillOf = (s: State) => SKILL.filter(n => total(s.mined) >= n).length;
+/** Mining skill, from 1 up, by all the ore dug since landing. Stone and sand teach nothing. */
+export const skillOf = (s: State) => SKILL.filter(n => total(s.mined) - s.mined.stone - s.mined.sand >= n).length;
 /** Why you cannot dig this mineral the way you are now, in words for the player, or ''. */
 export function digProblem(g: Game, kind: DepositKind): string {
   const { hand, rover, skill } = DIG[kind], tool = g.s.inRover ? rover : hand, up = g.s.upgrades;
   if (tool && !up[tool]) return !g.s.inRover && up[rover] ? 'Too hard by hand. Use the rover' : `Needs the ${(kind === 'titan' ? 'rover drill arm' : UPG[tool].name).toLowerCase()}`;
   return skill && skillOf(g.s) < skill ? `Needs mining skill ${skill}` : '';
 }
-export const canMine = (g: Game) => !!g.target && !bagFull(g) && !digProblem(g, g.target.kind);
+export const canMine = (g: Game) => !bagFull(g) && (g.dig ? !g.dig.problem : !!g.target && !digProblem(g, g.target.kind));
 /** The building the commander is inside of, or null. */
 export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g));
-/** A room with power has air in it, and so has the rover: the suit rests. */
-export const sheltered = (g: Game): boolean => { const b = inside(g); return g.s.inRover || (!!b && isPowered(g, b)); };
-/** Seconds to fill an empty suit from what the commander stands beside, on foot: the ship, or an oxygen plant with power. 0: nothing here has air. */
+/** A room with power has air in it, and so has a closed cabin: the suit rests. */
+export const sheltered = (g: Game): boolean => { const b = inside(g); return sealed(g) || (!!b && isPowered(g, b)); };
+/** The rover beside the commander that has air left in its own tank, or null. */
+export const airRover = (g: Game): RoverState | null => g.s.inRover ? null : rovers(g.s).find(r => airOf(r) > 0.002 && distance(r, g.s) < 5.5) ?? null;
+/** Seconds to fill an empty suit from what the commander stands beside, on foot: the ship, an oxygen plant with power, or the heavy rover. 0: nothing here has air. */
 export function airHere(g: Game): number {
   if (g.s.inRover) return 0;
   const plants = g.s.buildings.filter(b => b.kind === 'oxygen' && isPowered(g, b) && distance(b, g.s) - radiusOf(b) < 3.2).map(b => GAIN.air[levelOf(b) - 1]);
-  return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, 1e9) % 1e9;
+  return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, airRover(g) ? TUNE.roverAir : Infinity, 1e9) % 1e9;
 }
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
+export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
-/** Every rover there is. The first is the one last driven. */
+/** Can the vehicle be fitted with the drill arm and so on? Only the heavy rover. */
+export const drills = (g: Game): boolean => g.s.inRover && kindOf(g.s.rover!) === 'heavy' && !!g.s.upgrades.arm;
+/** Every vehicle there is. The first is the one last driven. */
 export const rovers = (s: State): RoverState[] => s.rover ? [s.rover, ...others(s)] : [];
 export const others = (s: State): RoverState[] => s.others ?? [];
 export const canCharge = (g: Game, r: RoverState | null = g.s.rover) => {

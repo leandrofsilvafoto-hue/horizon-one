@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BLD, BUILDINGS, DAY, HOUR, POWER_ORDER, RECIPES, TUNE, type BuildingKind } from '../src/data.ts';
+import { VEHICLES } from '../src/vehicles.ts';
 import { makeGame, sunShare } from '../src/game.ts';
 import { startJob } from '../src/jobs.ts';
 import { cableLights, canWork, flip, forecast, gridOf, hasSwitch, isPowered, powerList, runPower, whyOff } from '../src/power.ts';
@@ -79,10 +80,10 @@ test('charging a rover takes its power from the base', () => {
   Object.assign(g.s, { power: 40 }).buildings[0].charge = 60;
   tick(g);
   near(gridOf(g, 0).used, TUNE.charger);
-  assert.ok(powerList(g, 0, 0).some(u => u.name === 'Rovers charging'));
-  run(g, HOUR);
+  assert.ok(powerList(g, 0, 0).some(u => u.name === 'Vehicles charging'));
+  run(g, HOUR * 1.2);
   assert.equal(g.s.rover!.charge, 1);
-  near(gridOf(g, 0).stored, 100 - 0.8 * TUNE.roverCell[0] + TUNE.shipMakes, 0.5);
+  near(gridOf(g, 0).stored, 100 - 0.8 * VEHICLES.heavy.cell[0] + TUNE.shipMakes * 1.2, 0.5);
 });
 
 test('lights: red where a solar array sleeps, green from the battery on, green again in the morning', () => {

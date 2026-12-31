@@ -10,7 +10,7 @@ import { stock, isSite, levelOf, type Building } from './state.ts';
 import { clock } from './story.ts';
 import { symbol } from './symbols.ts';
 import { LEVELS } from './data.ts';
-import { binShare, isMachine, rigProblem, seamOf } from './underground.ts';
+import { binShare, inBin, isMachine, rigProblem, seamOf } from './underground.ts';
 
 const MANY = 14, FAR = 170, NEAR = 60, TOP = 104; // signs at once, metres a running clock shows from, metres for what only waits, and how much of the top edge is left to the counters
 type Sign = { text: string; share?: number; item?: ItemKind; bad?: boolean; far: number };
@@ -24,7 +24,7 @@ function signOf(g: Game, b: Building): Sign | null {
     const item = Object.keys(w.making.gives)[0] as ItemKind | undefined, more = b.jobs.length - 1;
     return w.problem ? { text: w.problem, bad: true, item, share: w.share, far: FAR } : { text: clock(Math.ceil(w.left)) + (more ? `, ${more} more` : ''), share: w.share, item: isUpgrade(w.job.make) ? undefined : item, far: FAR };
   }
-  if (isMachine(b.kind)) { const kind = seamOf(b)!.kind, no = rigProblem(g, b); return (b.ore ?? 0) > 0 || w.problem ? { text: no || w.problem || `${b.ore}`, item: kind, share: binShare(b), bad: !!w.problem && !no, far: w.problem ? FAR : NEAR } : null; }
+  if (isMachine(b.kind)) { const kind = seamOf(b)!.kind, no = rigProblem(g, b); return inBin(b) > 0 || w.problem ? { text: no || w.problem || `${inBin(b)}`, item: kind, share: binShare(b), bad: !!w.problem && !no, far: w.problem ? FAR : NEAR } : null; }
   if (b.jobs.length) return { text: w.problem, bad: true, far: FAR };
   const ready = b.tray && ITEMS.filter(k => b.tray![k] > 0 && !usedAt(b.kind, k)).sort((p, q) => b.tray![q] - b.tray![p])[0];
   return ready ? { text: `${b.tray![ready]} ready`, item: ready, far: NEAR } : null;

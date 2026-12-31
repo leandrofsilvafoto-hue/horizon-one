@@ -1,7 +1,7 @@
 // The story, one step at a time. Radio lines are one to three sentences.
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 import type { Point } from './maths.ts';
-import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, type Game } from './game.ts';
+import { LANDER, findBuilding, isOnline, landingSite, me, nearestDeposit, rovers, type Game } from './game.ts';
 import { center, upgradeOf } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
 import { atBase, atHand, roomLeft, whereIs } from './hands.ts';
@@ -27,7 +27,7 @@ export type Step = {
 export const costProgress = (cost: Cost, have: Readonly<Cost>) =>
   Object.entries(cost).map(([k, n]) => `${RES[k as ItemKind].name} ${Math.min(n, have[k as ItemKind] ?? 0)}/${n}`).join(', ');
 /** Everything there is: put away and carried. */
-const owned = (g: Game): Stock => { const all = atBase(g); for (const k of ITEMS) all[k] += g.s.pack[k] + (g.s.rover?.cargo[k] ?? 0); return all; };
+const owned = (g: Game): Stock => { const all = atBase(g); for (const k of ITEMS) all[k] += g.s.pack[k] + rovers(g.s).reduce((n, r) => n + r.cargo[k], 0); return all; };
 
 let missingKind: DepositKind | null = null;
 /** The nearest known deposit. When there is none, that is what you are looking for. */
@@ -107,6 +107,7 @@ export const STEPS: Step[] = [
   build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand cutter, build a workshop.'),
   make('cutter', 'drill', 'Make a better cutter', 'Lithium is too hard for the hand cutter. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
   build('battery', 'Store some power', 'Make a power cell at the workshop, then build a battery bank and connect it.', 'Everything you run stops when the sun goes down. There is lithium west of you, in the pink stone. Make a cell and bank some daylight.'),
+  make('light', 'light', 'Build a light rover', 'The workshop can put one together. It is open, so your suit air still counts, but it covers ground three times as fast as you do.', 'You have walked far enough, Commander. There is a kit in the hold for a small rover: four wheels, a seat and not much else. The workshop can bolt it together.', g => !!g.s.upgrades.light),
   make('scanner', 'scanner', 'Improve your scanner', 'The rocks up here will not last. Make the deep scan upgrade at the workshop, and Scan will look underneath too.', 'You have picked the easy ground clean, Commander. Our orbital survey says most of Veyra’s wealth is deep down. Let’s find out where.', g => !!g.s.upgrades.scanner),
   { id: 'seam', title: 'Look under the ground', text: 'Tap Scan. If it hears something, follow the direction and scan again.', radio: 'Your scanner now feels for anything heavy below you. It gives you a direction first. Get close and it will pin it down.', done: g => seamsKnown(g).length > 0, where: () => null, progress: () => '' },
   { ...rigStep, where: g => findBuilding(g, 'rig') ? rigStep.where(g) : rigStep.where(g) ?? nearestSeam(g, g.s) },
@@ -127,9 +128,9 @@ export const STEPS: Step[] = [
     wait: g => center(g)?.improving ?? null,
   },
   build('depot', 'Build a vehicle depot', 'A flat floor, a hoist and a roof.', 'The good deposits are too far to walk. The depot template is in your files.'),
-  make('rover', 'rover', 'Assemble the rover', 'Open the depot and start the assembly.', 'There’s a flat-packed rover in the hold. It has your name on it. Literally, the crew painted it.', g => !!g.s.upgrades.rover),
+  make('rover', 'rover', 'Assemble the heavy rover', 'It has a sealed cabin, its own air tank and room for equipment. Open the depot and start the assembly.', 'There’s a flat-packed rover in the hold. It has your name on it. Literally, the crew painted it.', g => !!g.s.upgrades.rover),
   make('arm', 'arm', 'Fit the drill arm', 'Titanium is too hard for hand tools. Fit the arm at the depot.', 'She drives! For a spaceport we need titanium, and that takes a proper drill.', g => !!g.s.upgrades.arm),
-  { id: 'titan', title: 'Mine titanium', text: 'Scan from the rover to find the black spires, and mine them from the cabin.', radio: 'Nearest titanium is well beyond the ridge line. Watch your charge, and be home by night if you can.', done: g => g.s.mined.titan >= 40, where: g => deposit(g, 'titan'), progress: g => `Titanium ${Math.min(40, g.s.mined.titan)}/40` },
+  { id: 'titan', title: 'Mine titanium', text: 'Scan from the heavy rover to find the black spires, and mine them from the cabin.', radio: 'Nearest titanium is well beyond the ridge line. Watch your charge, and be home by night if you can.', done: g => g.s.mined.titan >= 40, where: g => deposit(g, 'titan'), progress: g => `Titanium ${Math.min(40, g.s.mined.titan)}/40` },
   { ...build('spaceport', 'Build the spaceport', 'Your crew needs somewhere to land. Melt the titanium into plate first.', 'That’s enough. Lay the port, Commander. It has to take the weight of a ship.'), done: g => !!landingSite(g) },
   build('comms', 'Build the communications hub', 'The last thing between you and company.', 'The port looks good from up here. I can’t wake them from this end, though. That call has to come from the surface.'),
   make('call', 'signal', 'Call the crew', 'Start the transmitter at the hub, and keep the power up until it gets through.', 'The mast is up. It draws more than anything you’ve built, so fill your batteries before you start.', g => g.s.called),

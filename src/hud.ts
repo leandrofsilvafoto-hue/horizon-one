@@ -1,12 +1,12 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
-import { binShare, binSize, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
+import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
 import { BLD, CORPS, DAY, ITEMS, RES, TUNE, type ItemKind } from './data.ts';
 import { LANDER, bag, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
-import { isSite } from './state.ts';
+import { isSite, type RoverState } from './state.ts';
 import { drawFrame, moveHands } from './frame.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
@@ -14,7 +14,7 @@ import { clamp, distance, near, type Point } from './maths.ts';
 import { el, show } from './page.ts';
 import { workOf } from './jobs.ts';
 import { buildingById, gridOf, placeOf } from './power.ts';
-import { groundAt } from './planet.ts';
+import { groundAt, holeAt } from './planet.ts';
 import { fallAt } from './round.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { bearing, drawRadar, reach, wayName } from './radar.ts';
@@ -24,6 +24,9 @@ import { symbol } from './symbols.ts';
 import { STEPS, clock, span, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
+import type { Dig } from './digging.ts';
+import { pillarLeft, pillarUnits } from './pillars.ts';
+import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 
 const { round, floor, abs } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
@@ -81,6 +84,14 @@ function digging(g: Game, t: Deposit): { text: string; progress?: number } {
   return { text: `${time} until ${end}`, progress: 1 - left / (dig.from * unitTime(g)) };
 }
 
+/** What the bucket of the excavator is about to do, and how far down the hole goes. */
+function digNote(g: Game, d: Dig): Note {
+  const deep = holeAt(d), room = bagSize(g) - total(bag(g)), units = d.crag ? Math.min(room, pillarLeft(g.s, d.crag)) : room;
+  return { at: d, up: d.crag ? 5 : 1.6, name: d.crag ? 'Rock pillar' : deep > 0.4 ? `Hole, ${deep.toFixed(1)} m deep` : 'Open ground', item: d.kind, bad: !canMine(g),
+    text: bagFull(g) ? 'The excavator is full' : d.problem || `${d.crag ? `${pillarLeft(g.s, d.crag)} units of stone` : deep > 1 ? 'Sand and stone' : 'Sand'}, full in ${clock(Math.ceil(units * unitTime(g)))}`, share: d.crag ? pillarLeft(g.s, d.crag) / pillarUnits(d.crag) : 1 - deep / TUNE.dig.deepest };
+}
+const aboard = (r: RoverState): string => `${total(r.cargo)} units aboard${vehicleOf(r).air ? `, tank ${round(airOf(r) * 100)}%` : ''}`;
+
 type Note = { at: Point; up: number; name: string; text: string; bad?: boolean; item?: ItemKind; share?: number; progress?: number };
 /** What the thin line in the world points at: whatever the large button would act on. */
 function noteworthy(g: Game): Note | null {
@@ -94,14 +105,15 @@ function noteworthy(g: Game): Note | null {
   }
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Air for your suit` };
-  if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: 'Rover', text: `${total(s.rover!.cargo)} units on board` };
+  if (g.use?.kind === 'rover') return { at: s.rover!, up: 3, name: vehicleOf(s.rover!).name, text: aboard(s.rover!) };
   if (g.use?.building !== undefined) {
     const b = buildingById(s, g.use.building)!, work = workOf(g, b), station = planOf(b)?.stations.find(o => o.id === g.use!.station);
     const spot = station ? { at: fromPlan(b, station), up: 2.4, name: station.name } : { at: b, up: BLD[b.kind].height, name: BLD[b.kind].name };
     if (isSite(b)) return { ...spot, up: 3, text: 'Marked out. Bring the materials here', progress: total(b.fed!) / Object.values(BLD[b.kind].cost).reduce((n, c) => n + c, 0) };
     if (station && isChest(station.id)) return { ...spot, text: `${total(chestOf(b, station.id))} of ${TUNE.chestSize} units` };
-    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${b.ore ?? 0} of ${binSize(b)} in the ${b.kind === 'rig' ? 'bin' : 'tank'}` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
+    return { ...spot, text: work.problem || (work.making ? `${work.making.name}, ${clock(Math.ceil(work.left))} left` : isMachine(b.kind) ? `${b.kind === 'rig' ? 'Digging' : b.kind === 'quarry' ? 'Cutting' : 'Gathering'} ${RES[seamOf(b)!.kind].name.toLowerCase()}, ${inBin(b)} of ${binSize(b)} in the ${binName(b.kind)}` : 'Online'), bad: !!work.problem, progress: work.job ? work.share : isMachine(b.kind) ? binShare(b) : undefined };
   }
+  if (g.dig && (g.dig.crag || g.mining || g.speed < 1)) return digNote(g, g.dig);
   if (t) return { at: t, up: 1.6, name: RES[t.kind].name + (t.mine !== undefined ? ' vein' : ' deposit'), item: t.kind, ...digging(g, t), bad: !canMine(g), share: t.amount / t.full };
   const seam = nearestSeam(g, p, 9);
   if (seam) return { at: seam, up: 3.4, name: `${RES[seam.kind].name}, deep down`, text: `${leftIn(s, seam)} units. ${rigLevelFor(seam.kind) > 1 ? `Needs a level ${rigLevelFor(seam.kind)} mining rig` : 'Build a mining rig here'}`, item: seam.kind };
@@ -109,7 +121,7 @@ function noteworthy(g: Game): Note | null {
   if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 14).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil((1 - site.built) * BLD[site.kind].time))} left`, progress: site.built };
-  if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: 'Rover', text: `${round(s.rover.charge * 100)}% charge, ${total(s.rover.cargo)} units aboard` };
+  if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: vehicleOf(s.rover).name, text: `${round(s.rover.charge * 100)}% charge, ${aboard(s.rover)}` };
   return null;
 }
 
@@ -183,6 +195,7 @@ export function showHud(g: Game, d: number): void {
   line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)} kWh  ${grid.net >= 0 ? '+' : '−'}${round(abs(grid.net))} kW`, grid.level === 2 || grid.stored < grid.size * 0.1);
   line(1, ITEMS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
   show(el('lines').children[2], !!s.rover);
+  if (s.rover) write(el('lines').children[2].children[0], { light: 'Light', heavy: 'Rover', digger: 'Digger' }[kindOf(s.rover)]);
   if (s.rover) line(2, [[s.rover.charge, 'var(--text)']], round(s.rover.charge * 100) + '%', s.rover.charge < 0.2);
 
   // Time and place.
@@ -209,7 +222,7 @@ export function showHud(g: Game, d: number): void {
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
   else {
-    label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.target ? 'Mine' : '');
+    label('action', g.use ? (g.use.kind === 'zero' ? 'Listen' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
     label('second', s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below ? '' : 'Build');
   }

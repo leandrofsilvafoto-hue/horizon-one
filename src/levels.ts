@@ -80,10 +80,11 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), ...batches];
     case 'habitat': return [pair('Beds', i => 4 * (i + 1)), pair('Minerals per round from the crew', i => i + 1), ...batches];
     case 'workshop': return [speed];
-    case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
+    case 'depot': return [pair('Vehicle bays', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];
     case 'collector': case 'well': return [pair(kind === 'well' ? 'Water an hour' : 'Organics an hour', i => Math.round(3600 / GAIN.skim[i] / (kind === 'well' ? 0.6 : 1))), pair('Tank', i => GAIN.jar[i])];
     case 'rig': return [pair('Units an hour', i => Math.round(3600 / GAIN.dig[i])), pair('Ore bin', i => GAIN.bin[i]), pair('Reaches', i => ['Iron to lithium', 'Titanium', 'Uranium and iridium'][i])];
+    case 'quarry': return [pair('Units an hour', i => Math.round(3600 / GAIN.cut[i])), pair('Stone yard', i => GAIN.yard[i])];
     case 'command': return [pair('Reach', i => `${TUNE.commandReach[i]} m`), pair('Highest level for other buildings', i => i + 1)];
     default: return batches;
   }

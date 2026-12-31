@@ -23,6 +23,7 @@ import { hear, minedSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
+import { showQuarries } from './quarries.ts';
 import { showRigs, type RigNow } from './rigs.ts';
 import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
@@ -50,7 +51,7 @@ import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
 import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
-import { movePuffs, puff, shiftPuffs, showCrags, showDeposits } from './world.ts';
+import { movePuffs, puff, shiftPuffs, showCrags, showDigging, showDeposits } from './world.ts';
 
 let game: Game | null = null;
 let course = newCourse();
@@ -116,6 +117,7 @@ async function quit(): Promise<void> {
   showStakes(null);
   showRigs([], { x: 0, z: 0 }, 0);
   showCollectors([], { x: 0, z: 0 }, 0);
+  showQuarries([], {}, { x: 0, z: 0 }, 0);
   resetHud();
   show(el('hud'), false);
   await showTitle();
@@ -129,7 +131,7 @@ function handle(e: GameEvent): void {
     case 'radio': return radio(e.text);
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
-    case 'mined': minedSound(e.deposit.kind, game!.s.inRover); return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'mined': minedSound(e.deposit.kind, game!.s.inRover); if (e.deposit.kind === 'stone' || e.deposit.kind === 'sand') return; return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
@@ -233,9 +235,11 @@ function frame(now: number): void {
     showRoom(g.s.buildings, here, who);
     showBuildings(g.s.buildings, here);
     showRigs(machinesNow(g, 'rig'), who, playing ? d : 0);
+    showQuarries(g.s.buildings.filter(b => b.kind === 'quarry').map(b => ({ b, digging: rigWorking(g, b) })), g.s, who, playing ? d : 0);
     showCollectors([...machinesNow(g, 'collector'), ...machinesNow(g, 'well')], who, playing ? d : 0);
     showRoads(g.s.roads, g.s.buildings);
     showCrags(g.s.buildings, g.s.roads);
+    showDigging(g.s.seams);
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
     showGuides(g, doomedRoad());

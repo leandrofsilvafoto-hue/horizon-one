@@ -1,12 +1,12 @@
 // What a saved game contains, and how older saves are brought up to date.
 import { isMachine, spotsFor } from './underground.ts';
 import { MINES_MOVED, mouthSpots } from './mines.ts';
-import { depositSpots } from './planet.ts';
+import { CELLS, depositSpots } from './planet.ts';
 import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
 import { BLD, CORPS, DAY, ITEMS, PACE, RECIPES, TUNE, UPG, type BuildingKind, type CorpId, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export type MakeId = RecipeId | UpgradeId;
 /** One thing a building is making or will make. left: seconds. paid: its materials are taken. again: start over when done. */
@@ -23,9 +23,10 @@ export const trayOf = (b: Building): Stock => b.tray ??= stock();
 /** A cable between two buildings, by id. The ship is SHIP. */
 export type Cable = { a: number; b: number };
 export const SHIP = 0;
-export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
+export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry', 'bars', 'habitat', 'workshop', 'cutter', 'battery', 'light', 'scanner', 'seam', 'rig', 'well', 'hydro', 'organics', 'meals', 'command', 'improve', 'depot', 'rover', 'arm', 'titan', 'spaceport', 'comms', 'call', 'crew', 'signal', 'home'] as const;
 export type StepId = typeof STEP_IDS[number];
-export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock };
+/** kind: missing for the heavy rover, see vehicles.ts. air: share left in its own tank, missing: full. */
+export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number };
 export type State = {
   version: number;
   corp: CorpId;
@@ -45,7 +46,8 @@ export type State = {
   rover: RoverState | null; // the one driven last
   others?: RoverState[]; // parked elsewhere
   deposits: Record<string, number>; // only the ones that are not full
-  seams?: Record<string, number>; // units dug from the underground deposits
+  seams?: Record<string, number>; // units dug from the underground deposits, and from 5000 on the rock pillars
+  holes?: Record<string, number>; // metres dug out of the ground, by corner, see digging.ts
   found?: number[]; // deposits and mines on the map. Older saves have none
   step: StepId;
   called: boolean; // the communications hub has reached the crew
@@ -129,6 +131,13 @@ const MIGRATIONS: Record<number, (old: any) => any> = {
     for (const id of Object.keys(s.deposits)) s.deposits[id] *= PACE.fuller;
     return s;
   },
+  // Version 10 adds stone and sand.
+  9: old => {
+    const s = { ...old, version: 10 }, more = (m: any) => m && Object.assign(m, { stone: m.stone ?? 0, sand: m.sand ?? 0 });
+    [s.stores, s.pack, s.mined, s.made, s.rover?.cargo, ...(s.others ?? []).map((r: any) => r.cargo)].forEach(more);
+    for (const b of s.buildings) { more(b.fed); more(b.tray); Object.values(b.chests ?? {}).forEach(more); }
+    return s;
+  },
 };
 
 /** The shortest set of cables that reaches every building from the ship. */
@@ -192,8 +201,10 @@ function check(s: State): void {
   need(ids.size === s.buildings.length + 1);
   need(Array.isArray(s.cables) && s.cables.length <= 5000 && s.cables.every(c => c.a !== c.b && ids.has(c.a) && ids.has(c.b)));
   need(Object.keys(s.upgrades).every(k => Object.hasOwn(UPG, k)));
+  for (const r of [...s.rover ? [s.rover] : [], ...s.others ?? []]) { need(r.kind === undefined || r.kind === 'light' || r.kind === 'digger'); if (r.air !== undefined) number(r.air); }
+  if (s.holes) { need(Object.keys(s.holes).length <= 60000 && Object.keys(s.holes).every(k => +k >= 0 && +k < CELLS * CELLS)); number(...Object.values(s.holes)); need(Object.values(s.holes).every(h => Math.abs(h) < 20)); }
   if (s.rover) { number(s.rover.x, s.rover.z, s.rover.heading, s.rover.charge); items(s.rover.cargo); }
-  need(!!s.rover === !!s.upgrades.rover && (!s.inRover || !!s.rover));
+  need(!!s.rover === !!(s.upgrades.rover || s.upgrades.light || s.upgrades.digger) && (!s.inRover || !!s.rover));
   number(...Object.values(s.deposits), ...Object.values(s.seams ?? {}));
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
 }
