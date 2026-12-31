@@ -1,8 +1,9 @@
 // The panel in the command center: put resources in, and it improves itself and the buildings around it, one at a time.
-import { BLD, ITEMS, RECIPES, RES, type ItemKind } from './data.ts';
+import { BLD, ITEMS, RES, type ItemKind } from './data.ts';
 import type { Game } from './game.ts';
-import { clock } from './hud.ts';
-import { recipeFor } from './jobs.ts';
+import { atHand } from './hands.ts';
+import { sourceOf } from './storage.ts';
+import { clock, span } from './hud.ts';
 import { feed, feedAll, gainsOf, inReach, reachOf, topLevel, upgradeOf, type Upgrade } from './levels.ts';
 import { LOOK } from './look.ts';
 import { distance } from './maths.ts';
@@ -23,7 +24,7 @@ function note(g: Game, b: Building): string {
   if (!u) return 'Highest level';
   if (u.left !== null) return `Improving, ${clock(Math.ceil(u.left))} left`;
   if (u.problem) return u.problem;
-  return missing(u).every(k => g.s.stores[k] >= u.cost[k]! - (u.fed[k] ?? 0)) ? 'Ready to improve' : 'Needs materials';
+  return missing(u).every(k => atHand(g, k) >= u.cost[k]! - (u.fed[k] ?? 0)) ? 'Ready to improve' : 'Needs materials';
 }
 
 export function openCenter(g: Game, c: Building, seen = c.id): void {
@@ -50,11 +51,11 @@ function page(g: Game, b: Building, name: string): string {
   if (!u) return title + `<p>Level ${level}, the highest there is.</p>` + facts(...gainsOf(b.kind, level - 1 as 1 | 2).map(([what, , now]): [string, string] => [what, now]));
   const gains = `<table class="gains"><thead><tr><td></td><th scope="col">Level ${level}</th><th scope="col">Level ${u.level}</th></tr></thead><tbody>${gainsOf(b.kind, level).map(([what, now, next]) => `<tr><th scope="row">${what}</th>${now ? `<td>${now}</td><td>${next}</td>` : `<td colspan="2">${next}</td>`}</tr>`).join('')}</tbody></table>`;
   if (u.left !== null) return title + meter(`Becoming level ${u.level}`, clock(Math.ceil(u.left)), 1 - u.left / u.time) + (u.problem ? `<p class="stop">${u.problem}</p>` : '') + gains;
-  const need = missing(u), can = need.some(k => g.s.stores[k] > 0), shut = u.problem && need.length > 0;
+  const need = missing(u), can = need.some(k => atHand(g, k) > 0), shut = u.problem && need.length > 0;
   const rows = ITEMS.filter(k => u.cost[k]).map(k => {
-    const fed = u.fed[k] ?? 0, cost = u.cost[k]!, have = g.s.stores[k], from = RES[k].raw ? '' : `, from the ${BLD[RECIPES[recipeFor(k)!].at].name.toLowerCase()}`;
-    return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost}">${symbol(k)}<span><b>${RES[k].name}</b><small>${fed >= cost ? 'All in' : have ? `${have} in the stores` : `None in the stores${from}`}</small></span><em>${fed}<small>/${cost}</small></em><button data-id="feed:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${fed >= cost || !have || shut ? 'disabled' : ''}><i data-is="${fed >= cost ? 'Confirm' : 'Add'}"></i></button><i></i></div>`;
+    const fed = u.fed[k] ?? 0, cost = u.cost[k]!, have = atHand(g, k);
+    return `<div class="feed" style="--mineral:${LOOK.mineral[k]};--share:${fed / cost}">${symbol(k)}<span><b>${RES[k].name}</b><small>${fed >= cost ? 'All in' : have ? `You carry ${have}` : sourceOf(g, k)}</small></span><em>${fed}<small>/${cost}</small></em><button data-id="feed:${k}" aria-label="Put in ${RES[k].name.toLowerCase()}" ${fed >= cost || !have || shut ? 'disabled' : ''}><i data-is="${fed >= cost ? 'Confirm' : 'Add'}"></i></button><i></i></div>`;
   }).join('');
   return title + gains + `<h4>Put in to reach level ${u.level}</h4>${rows}` + (u.problem ? `<p class="stop">${u.problem}</p>` : '')
-    + act('all', can && !shut, !need.length ? 'Waiting to start' : can ? 'Put in all you have' : 'Nothing to put in') + `<p class="hint">Work takes ${clock(u.time)} and starts by itself once everything is in.</p>`;
+    + act('all', can && !shut, !need.length ? 'Waiting to start' : can ? 'Put in all you carry' : 'You carry nothing it needs') + `<p class="hint">Work takes ${span(u.time)} and starts by itself once everything is in.</p>`;
 }

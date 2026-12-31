@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GAIN, MINERALS } from '../src/data.ts';
+import { GAIN, MINERALS, TUNE } from '../src/data.ts';
 import { scan } from '../src/finding.ts';
 import { makeGame, stateToSave } from '../src/game.ts';
+import { spotOf, takeOut } from '../src/hands.ts';
 import { distance } from '../src/maths.ts';
 import { mines } from '../src/mines.ts';
 import { begin, buildProblem, placingProblem, tick } from '../src/simulation.ts';
@@ -43,7 +44,7 @@ test('only the ground scanner sees them, and a rig needs one', () => {
   assert.ok(g.events.some(e => e.type === 'toast' && /Deep down: a large deposit of iron/.test(e.text)));
 });
 
-test('a rig digs on its own, fills its bin, stops, and loads whoever comes by', () => {
+test('a rig digs on its own, fills its bin, stops, and gives its ore when asked', () => {
   const { g, rig, seam } = withRig();
   g.s.x = 5; g.s.z = 9;
   run(g, 61);
@@ -56,6 +57,8 @@ test('a rig digs on its own, fills its bin, stops, and loads whoever comes by', 
   assert.equal(rigProblem(g, rig), 'The ore bin is full');
   Object.assign(g.s, { x: seam.x + 6, z: seam.z });
   run(g, 0.1);
+  assert.equal(g.s.pack.iron, 0);
+  takeOut(g, spotOf(g, { at: 'building', id: rig.id })!, { iron: 14 });
   assert.equal(g.s.pack.iron, 14);
   assert.equal(g.s.mined.iron, 0, 'skill only comes from digging yourself');
   const again = readSave(JSON.parse(JSON.stringify(stateToSave(g))));
@@ -66,7 +69,7 @@ test('a rig digs on its own, fills its bin, stops, and loads whoever comes by', 
 test('without power it stands still, and hard minerals need a better rig', () => {
   const { g, rig } = withRig();
   g.s.cables = [];
-  run(g, 20);
+  run(g, 45);
   assert.equal(rig.ore, 0);
   assert.equal(rigLevelFor('lithium'), 1);
   const hard = withRig('titan');
@@ -80,6 +83,6 @@ test('the crew empties the bins', () => {
   const home = newBuilding(3, 'habitat', rig.x + 60, rig.z, 0, 1);
   g.s.buildings.push(home); g.s.cables.push({ a: 2, b: 3 }); g.s.nextId = 4; g.s.crew = 4; g.s.stores = stock({ meals: 50 }); g.s.step = 'home';
   rig.ore = 40;
-  run(g, 26);
+  run(g, TUNE.crewGatherEvery + 1);
   assert.ok(g.s.stores.iron >= 10, String(g.s.stores.iron));
 });

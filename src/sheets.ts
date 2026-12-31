@@ -1,7 +1,8 @@
 // The menus over the game: build, system and the Horizon Zero log. The commander menu is in commander.ts, the base and its buildings in base.ts.
 import { BLD, BUILDINGS, ITEMS, RECIPES, RES, TUNE, type BuildingKind, type Cost, type ItemKind } from './data.ts';
-import { countOnline, findBuilding, type Game } from './game.ts';
-import { clock } from './hud.ts';
+import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
+import { atBase, atHand, whereIs } from './hands.ts';
+import { span } from './hud.ts';
 import { recipeFor } from './jobs.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
@@ -52,6 +53,7 @@ export function openSheet(title: string, html: string, tap: (id: string) => void
   el('sheet').classList.toggle('staged', !!body.querySelector('.window'));
   el('sheet').classList.toggle('fresh', !again);
   onClose = closed;
+  body.oninput = null;
   redraw = live;
   show(el('sheet'), true);
   document.body.classList.add('paused');
@@ -76,14 +78,14 @@ export const row = (...buttons: string[]) => `<div class="row">${buttons.join(''
 
 /** Facts, one thin line each. */
 export const facts = (...all: [name: string, value: string][]) => `<dl>${all.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-/** What something costs, against what the base has. */
-export const costList = (g: Game, cost: Cost) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
-  const have = g.s.stores[k], need = cost[k]!;
-  return `<div class="${have < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, have / need)}"><span>${symbol(k)}${RES[k].name}</span><b>${have}<small>/${need}</small></b><i></i></div>`;
-}).join('') + '</div>' + whereFrom(g, cost);
-/** Where to get what is missing and does not come out of the ground. */
-const whereFrom = (g: Game, cost: Cost) => {
-  const from = ITEMS.filter(k => g.s.stores[k] < (cost[k] ?? 0) && !RES[k].raw).map(k => `${RES[k].name}: ${BLD[RECIPES[recipeFor(k)!].at].name.toLowerCase()}.`);
+/** What something costs, against what is there. have: what counts. not: the building it is for, so nobody is sent there to fetch things. */
+export const costList = (g: Game, cost: Cost, have: Readonly<Cost>, not = -1) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
+  const got = have[k] ?? 0, need = cost[k]!;
+  return `<div class="${got < need ? 'short' : ''}" style="--mineral:${LOOK.mineral[k]};--share:${Math.min(1, got / need)}"><span>${symbol(k)}${RES[k].name}</span><b>${got}<small>/${need}</small></b><i></i></div>`;
+}).join('') + '</div>' + whereFrom(g, cost, have, not);
+/** Where to get what is missing. */
+const whereFrom = (g: Game, cost: Cost, have: Readonly<Cost>, not: number) => {
+  const from = ITEMS.filter(k => (have[k] ?? 0) < (cost[k] ?? 0)).map(k => { const o = not >= 0 && whereIs(g, k).filter(o => o.id !== not)[0]; return o ? `${RES[k].name}: ${o.count} in the ${o.name.toLowerCase()}.` : RES[k].raw ? '' : `${RES[k].name}: made in the ${BLD[RECIPES[recipeFor(k)!].at].name.toLowerCase()}.`; }).filter(Boolean);
   return from.length ? `<p class="hint">${from.join(' ')}</p>` : '';
 };
 /** A name, a value and a bar. share: 0 to 1. */
@@ -97,19 +99,19 @@ export const item = (id: string, art: string, name: string, note: string, on: bo
 /** A picture of the building with a line under it. */
 export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
 export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
-const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
+export const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
 /** The button that starts a cable. */
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
 export const act = (id: string, ok: boolean, label: string) => `<button class="big ${ok ? 'red' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
 
 const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'depot', 'spaceport', 'comms'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
-  const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = g.s.stores.cable;
-  const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (can ? 'Ready to build' : buildProblem(g, k) || 'Needs materials') + (n ? `, ${n} online` : ''), k === seen, can); });
+  const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = atHand(g, 'cable');
+  const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
   setStage(seen);
-  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(`${cable} pieces, reaches ${cable * TUNE.cablePiece} m`), `<h3>${b.name}</h3><p>${b.text}</p>`
-    + facts(['Time to build', clock(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} kW` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} kW`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + costList(g, b.cost) + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Place' : buildProblem(g, seen) || 'Not enough materials') : act('road', true, 'Lay a road first'))), id => {
+  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it'), `<h3>${b.name}</h3><p>${b.text}</p>`
+    + facts(['Time to build', span(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} kW` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} kW`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
+    + '<h4>At the base now</h4>' + costList(g, b.cost, atBase(g)) + '<p class="hint">Mark out the place first, then carry the materials to it.</p>' + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Mark out the place' : buildProblem(g, seen)) : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
     if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else choose(id as BuildingKind);
@@ -120,8 +122,9 @@ const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
   ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear.'],
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear.'],
+  ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
+  ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
   ['Power', '1 kW running for an hour on Veyra, which is a minute for you, uses 1 kWh. Batteries hold it for the night. The light at the end of a cable is green while there is power, and red when there is none.'],
-  ['Air', 'The ship, an oxygen plant and the rover cabin all keep you breathing. Progress saves by itself.'],
 ];
 const howTo = `<h3>How to play</h3><dl class="long">${HOW_TO.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 /** A switch for something that is on or off. */

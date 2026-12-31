@@ -4,6 +4,7 @@ import { BLD, GAIN, ITEMS, LEVELS, RECIPES, TUNE, UPG, type BuildingKind, type C
 import type { Game } from './game.ts';
 import { distance } from './maths.ts';
 import { isPowered, whyOff } from './power.ts';
+import { atHand, useUp } from './hands.ts';
 import { roomToGrow } from './roads.ts';
 import { levelOf, stock, type Building } from './state.ts';
 
@@ -40,18 +41,18 @@ function waiting(g: Game, b: Building): string {
 }
 const isFed = (b: Building) => { const next = LEVELS[b.kind]?.[levelOf(b) - 1]; return !!next && !!b.fed && ITEMS.every(k => b.fed![k] >= (next.cost[k] ?? 0)); };
 
-/** Put some of one item in, from the base stores. Returns how many went in. Work starts by itself once everything is there. */
+/** Put some of one item in, from what the commander has at hand. Returns how many went in. Work starts by itself once everything is there. */
 export function feed(g: Game, b: Building, item: ItemKind, count = Infinity): number {
   const next = LEVELS[b.kind]?.[levelOf(b) - 1];
   if (!next || b.improving !== undefined || blocked(g, b)) return 0;
-  const n = Math.max(0, Math.min(count, g.s.stores[item], (next.cost[item] ?? 0) - (b.fed?.[item] ?? 0)));
+  const n = Math.max(0, Math.min(count, atHand(g, item), (next.cost[item] ?? 0) - (b.fed?.[item] ?? 0)));
   if (!n) return 0;
   (b.fed ??= stock())[item] += n;
-  g.s.stores[item] -= n;
+  useUp(g, item, n);
   g.events.push({ type: 'sound', name: 'unload' }, { type: 'save' });
   return n;
 }
-/** Put in everything the stores have for it. */
+/** Put in everything at hand for it. */
 export const feedAll = (g: Game, b: Building) => ITEMS.reduce((n, k) => n + feed(g, b, k), 0);
 
 /** Work on improvements for one step. done is called for each building that reaches its next level. */
@@ -76,13 +77,13 @@ export function gainsOf(kind: BuildingKind, level: Level): [string, string, stri
     case 'solar': return [pair('Power in full sun', i => `${BLD.solar.power * GAIN.solar[i]} kW`)];
     case 'reactor': return [pair('Power, day and night', i => `${BLD.reactor.power * GAIN.reactor[i]} kW`)];
     case 'battery': return [pair('Power stored', i => `${TUNE.batteryPower * GAIN.battery[i]} kWh`)];
-    case 'oxygen': return [pair('Refills your suit within', i => `${GAIN.air[i]} m`), ...batches];
+    case 'oxygen': return [pair('Fills your suit in', i => `${GAIN.air[i]} s`), ...batches];
     case 'habitat': return [pair('Beds', i => 4 * (i + 1)), pair('Minerals per round from the crew', i => i + 1), ...batches];
     case 'workshop': return [speed];
     case 'depot': return [pair('Rovers', i => GAIN.bays[i]), speed, ...fits];
     case 'comms': return [pair('Deposits refill at', i => `${GAIN.survey[i] * 100}%`)];
-    case 'collector': return [pair('Organics a minute', i => Math.round(60 / GAIN.skim[i])), pair('Ice a minute', i => Math.round(100 / GAIN.skim[i])), pair('Tank', i => GAIN.jar[i])];
-    case 'rig': return [pair('Units a minute', i => Math.round(60 / GAIN.dig[i])), pair('Ore bin', i => GAIN.bin[i]), pair('Reaches', i => ['Iron to lithium', 'Titanium', 'Uranium and iridium'][i])];
+    case 'collector': case 'well': return [pair(kind === 'well' ? 'Water an hour' : 'Organics an hour', i => Math.round(3600 / GAIN.skim[i] / (kind === 'well' ? 0.6 : 1))), pair('Tank', i => GAIN.jar[i])];
+    case 'rig': return [pair('Units an hour', i => Math.round(3600 / GAIN.dig[i])), pair('Ore bin', i => GAIN.bin[i]), pair('Reaches', i => ['Iron to lithium', 'Titanium', 'Uranium and iridium'][i])];
     case 'command': return [pair('Reach', i => `${TUNE.commandReach[i]} m`), pair('Highest level for other buildings', i => i + 1)];
     default: return batches;
   }

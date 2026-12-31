@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLD, BUILDINGS, DAY, HOUR, POWER_ORDER, TUNE, type BuildingKind } from '../src/data.ts';
+import { BLD, BUILDINGS, DAY, HOUR, POWER_ORDER, RECIPES, TUNE, type BuildingKind } from '../src/data.ts';
 import { makeGame, sunShare } from '../src/game.ts';
 import { startJob } from '../src/jobs.ts';
 import { cableLights, canWork, flip, forecast, gridOf, hasSwitch, isPowered, powerList, runPower, whyOff } from '../src/power.ts';
@@ -48,7 +48,7 @@ test('one battery bank carries 5 kW through a night, and the ship alone keeps th
 test('machines stop at the reserve, and air and lights go on', () => {
   const g = base(['battery', 'oxygen', 'foundry'], { time: DUSK, power: 40, reserve: 0.5 });
   g.s.buildings[0].charge = 60;
-  g.s.stores = stock({ iron: 300 });
+  g.s.buildings[2].tray = stock({ iron: 300 });
   for (let i = 0; i < 5; i++) startJob(g, 3, 'ironBar', true);
   run(g, 11 * HOUR);
   const [, air, foundry] = g.s.buildings;
@@ -59,19 +59,19 @@ test('machines stop at the reserve, and air and lights go on', () => {
 
 test('a building switched off uses nothing and does nothing', () => {
   const g = base(['foundry', 'solar']), f = g.s.buildings[0];
-  g.s.stores.iron = 3;
+  f.tray = stock({ iron: 6 });
   startJob(g, 1, 'ironBar');
   run(g, 1);
   near(gridOf(g, 0).used, 9);
   flip(g, f);
   run(g, 60);
   assert.equal(gridOf(g, 0).used, 0);
-  assert.equal(g.s.stores.ironBar, 0);
+  assert.equal(f.tray!.ironBar, 0);
   assert.equal(whyOff(g, f), 'Switched off');
   assert.ok(readSave(JSON.parse(JSON.stringify(g.s))).buildings[0].off);
   flip(g, f);
-  run(g, 30);
-  assert.equal(g.s.stores.ironBar, 2);
+  run(g, RECIPES.ironBar.time);
+  assert.equal(f.tray!.ironBar, 4);
 });
 
 test('charging a rover takes its power from the base', () => {

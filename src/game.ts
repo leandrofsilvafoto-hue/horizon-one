@@ -1,5 +1,5 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
-import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
+import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, PACE, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock } from './data.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
@@ -18,6 +18,7 @@ export type GameEvent =
   | { type: 'sound'; name: SoundName }
   | { type: 'mined'; deposit: Deposit }
   | { type: 'open'; at: BuildingKind; building: number; station?: string }
+  | { type: 'openShip' } | { type: 'openRover' }
   | { type: 'readLog' }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
@@ -28,7 +29,7 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
-export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero'; station?: undefined };
+export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined };
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
@@ -54,6 +55,7 @@ export type Game = {
   target: Deposit | null; // in reach to mine
   use: Target | null; // in reach to open or listen to
   canBoard: boolean;
+  refilling: boolean; // the suit is hooked up to air
   portFlight: { up: boolean; t: number } | null; // the crew ship on its way up or down
   canPark: boolean; // at the wheel, inside a garage
   mining: boolean;
@@ -74,9 +76,9 @@ const knownBefore = (s: State): number[] => depositSpots.filter(d => d.id in s.d
 export function makeGame(s: State): Game {
   return {
     s, ship: park(s.buildings), found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
-    deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, amount: s.deposits[d.id] ?? d.full })),
+    deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null,
-    target: null, use: null, canBoard: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, use: null, canBoard: false, refilling: false, canPark: false, portFlight: null, mining: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crewTimer: 0, crewNext: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -90,6 +92,8 @@ export function stateToSave(g: Game): State {
   return structuredClone(g.s);
 }
 
+/** Is something this close to the hull of the ship? */
+export const atShip = (g: Game, metres: number, p: Point = me(g)): boolean => g.ship.circles.some(c => distance(c, p) - c.r < metres);
 export const LANDER: Point = { x: 0, z: 0 };
 export const total = (m: Stock) => ITEMS.reduce((n, k) => n + m[k], 0);
 export const me = (g: Game): Point => g.s.inRover ? g.s.rover! : g.s;
@@ -104,8 +108,9 @@ export const sunHeight = (s: { time: number }) => Math.sin(s.time / DAY * 2 * Ma
 /** How much of a solar array's full power there is light for, 0 to 1. Anything that dims the sun, such as dust, belongs in here. */
 export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1);
 
-export const canAfford = (g: Game, cost: Cost) => ITEMS.every(k => g.s.stores[k] >= (cost[k] ?? 0));
-export const pay = (g: Game, cost: Cost) => { for (const k of ITEMS) g.s.stores[k] -= cost[k] ?? 0; };
+/** Is all of this in one pile? */
+export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEMS.every(k => (from?.[k] ?? 0) >= (cost[k] ?? 0));
+export const pay = (from: Stock, cost: Cost) => { for (const k of ITEMS) from[k] -= cost[k] ?? 0; };
 
 const online = (b: Building) => b.built >= 1;
 export const countOnline = (g: Game, kind: BuildingKind) => g.s.buildings.filter(b => b.kind === kind && online(b)).length;
@@ -113,8 +118,6 @@ export const isOnline = (g: Game, kind: BuildingKind) => g.s.buildings.some(b =>
 export const findBuilding = (g: Game, kind: BuildingKind) => g.s.buildings.find(b => b.kind === kind) ?? null;
 /** The crew ship comes down at the spaceport, or on the landing pad of an older base. */
 export const landingSite = (g: Game) => g.s.buildings.find(b => b.kind === 'spaceport' && online(b)) ?? g.s.buildings.find(b => b.kind === 'pad' && online(b)) ?? null;
-const powered = (g: Game, kind: BuildingKind, metres: number) => g.s.buildings.some(b => b.kind === kind && isPowered(g, b) && distance(b, me(g)) < metres);
-const within = (g: Game, kind: BuildingKind, metres: number) => g.s.buildings.some(b => b.kind === kind && online(b) && distance(b, me(g)) < metres);
 
 /** Less than one whole unit left means there is nothing to take yet. */
 export const hasOre = (d: Deposit) => d.amount >= 1;
@@ -136,14 +139,18 @@ export function digProblem(g: Game, kind: DepositKind): string {
 export const canMine = (g: Game) => !!g.target && !bagFull(g) && !digProblem(g, g.target.kind);
 /** The building the commander is inside of, or null. */
 export const inside = (g: Game): Building | null => roomAt(g.s.buildings, me(g));
-/** A room with power has air in it. */
-const airInside = (g: Game): boolean => { const b = inside(g); return !!b && isPowered(g, b); };
-export const canBreathe = (g: Game) => distance(me(g), LANDER) < 16 || airInside(g) || g.s.buildings.some(b => b.kind === 'oxygen' && isPowered(g, b) && distance(b, me(g)) < GAIN.air[levelOf(b) - 1]) || powered(g, 'habitat', 10);
+/** A room with power has air in it, and so has the rover: the suit rests. */
+export const sheltered = (g: Game): boolean => { const b = inside(g); return g.s.inRover || (!!b && isPowered(g, b)); };
+/** Seconds to fill an empty suit from what the commander stands beside, on foot: the ship, or an oxygen plant with power. 0: nothing here has air. */
+export function airHere(g: Game): number {
+  if (g.s.inRover) return 0;
+  const plants = g.s.buildings.filter(b => b.kind === 'oxygen' && isPowered(g, b) && distance(b, g.s) - radiusOf(b) < 3.2).map(b => GAIN.air[levelOf(b) - 1]);
+  return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, 1e9) % 1e9;
+}
 /** Seconds of digging for one unit, with the tools in hand. */
 export const unitTime = (g: Game) => (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
-export const canUnload = (g: Game) => distance(me(g), LANDER) < 15 || within(g, 'habitat', 11) || within(g, 'depot', 11);
 /** Every rover there is. The first is the one last driven. */
 export const rovers = (s: State): RoverState[] => s.rover ? [s.rover, ...others(s)] : [];
 export const others = (s: State): RoverState[] => s.others ?? [];

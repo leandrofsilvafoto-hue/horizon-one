@@ -21,8 +21,8 @@ function circle(x: number, z: number): T.BufferGeometry {
 }
 
 export function showStakes(g: Game | null): void {
-  for (const seam of [...seams, ...spotsFor('collector')]) {
-    const on = !!g && isFree(g, seam) && (!seam.vent || g.placing?.kind === 'collector');
+  for (const seam of [...seams, ...spotsFor('collector'), ...spotsFor('well')]) {
+    const on = !!g && isFree(g, seam) && (!seam.vent || g.placing?.kind === (seam.kind === 'water' ? 'well' : 'collector'));
     let stake = shown.get(seam.id);
     if (!on) { if (stake) stake.visible = false; continue; }
     if (!stake) {

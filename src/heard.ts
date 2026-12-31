@@ -11,6 +11,7 @@ import { portShip } from './port.ts';
 import { canWork, isPowered } from './power.ts';
 import { anyOf, hum, type How } from './sound.ts';
 import type { Building } from './state.ts';
+import { isSite } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
 import { fields, lava } from './vents.ts';
 
@@ -70,7 +71,7 @@ function work(g: Game, here: Building | null): void {
   const sites: Building[] = [];
   for (const b of g.s.buildings) {
     if (distance(b, ears) > 75) continue;
-    if (b.built < 1 || b.improving) { sites.push(b); if (b.built < 1) continue; }
+    if (b.built < 1 || b.improving) { if (!isSite(b)) sites.push(b); if (b.built < 1) continue; }
     const indoors = b === here;
     if (isMachine(b.kind)) {
       if (!rigWorking(g, b)) continue;
