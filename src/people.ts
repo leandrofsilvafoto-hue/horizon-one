@@ -62,7 +62,7 @@ export const lasts = (g: Game, k: 'meals' | 'water'): number => kept(g, k) * CRE
 /** Why somebody cannot work, in words for the player, or ''. */
 export function trouble(g: Game, p: Person): string {
   if (doingOf(g, p)?.weak) return 'Wounded. Resting until they are better';
-  if (p.ill !== undefined) return `Radiation sickness. In bed for ${span(p.ill)}`;
+  if (p.ill !== undefined) return `${p.wound ? 'Wounded' : 'Radiation sickness'}. In bed for ${span(p.ill)}`;
   if (crewOf(g).indexOf(p) >= airFor(g)) return 'No air to go out with. Run another oxygen plant';
   if (p.water <= 0) return 'Too thirsty to work. Bring water to the living quarters';
   return p.food <= 0 ? 'Too hungry to work. Bring meals to the living quarters' : '';

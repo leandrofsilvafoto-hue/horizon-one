@@ -97,6 +97,10 @@ export const LOOK = {
   // A dust storm: the colour of the air by day and night, how far you see in the thick of it (times the distance of the camera), and how thick the drifts are. A solar storm: the colours of the lights in the sky, and the light that falls on everything.
   storm: { dust: ['#8d6f52', '#1d1a1a'], sees: [0.55, 2.1], drifts: 2.4, sun: '#ffb27a', curtains: ['#2dffa0', '#ff2f6a'], burn: '#ffd0b0', glow: ['#39e6a0', '#e23a68'] },
 
+  // Meteorites: the fire [hot, outside], the ring where one comes down, and the crater from its bottom to the soot around it. Metal rain: the drops, the sky by day and night, and the glow on everything.
+  meteor: { fire: ['#ffe2b0', '#ff5a1c'], ring: '#ff4a1e', pit: '#0b0b0c', wall: '#17181a', rim: '#5c5f62', soot: '#0a0909', rubble: '#3b3d41' },
+  metal: { drop: ['#fff0c8', '#ff6a1e'], sky: ['#3a2622', '#140b0c'], glow: '#ff7a3a' },
+
   // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
   sky: { day: ['#050b15', '#55636f'], dusk: ['#080c1a', '#705e5e'], night: ['#02040b', '#1a2f44'] },
   fogShade: 0.88, // distant ground is darker than the sky behind it, so ridges stand out

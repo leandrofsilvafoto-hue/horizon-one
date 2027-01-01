@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { BLD, DIG, ITEMS, LEVELS, RECIPES, TUNE, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
-import { atShip, bag, bagSize, findBuilding, makeGame, me, nearestDeposit, rovers, stateToSave, suitAir, total, type Game } from '../src/game.ts';
+import { atShip, bag, bagSize, findBuilding, isAboard, makeGame, me, nearestDeposit, rovers, stateToSave, suitAir, total, type Game } from '../src/game.ts';
 import { atHand as nearHand, putIn, roomLeft, spotOf, takeOut, whereIs } from '../src/hands.ts';
-import { begin, blocked, catchUp, finishLog, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
+import { begin, blocked, catchUp, finishLog, goAboard, goOutside, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, cablePieces, gridOf, isPowered, placeOf } from '../src/power.ts';
 import { SHIP, isSite, levelOf, readSave, type MakeId } from '../src/state.ts';
@@ -14,8 +14,9 @@ import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
 import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts';
 import { kindOf, type VehicleKind } from '../src/vehicles.ts';
-import { eventNow } from '../src/calendar.ts';
-import { WEAR, about, dustOf, startSweep } from '../src/wear.ts';
+import { KINDS, eventNow } from '../src/calendar.ts';
+import { WEAR, about, dustOf, harmOf, repairCost, startRepair, startSweep } from '../src/wear.ts';
+import { offShip } from '../src/aboard.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 /** On foot only what is on the back counts, even beside a rover with something in it. */
@@ -34,7 +35,26 @@ export class Bot {
     tick(this.g);
     if (this.g.cutscene?.kind === 'blackout' && !was) this.blackouts++;
     for (const e of this.g.events.splice(0)) if (e.type === 'radio') this.radio.push(e.text);
+    const e = eventNow(this.g);
+    if (e && !this.hiding && !this.g.cutscene && KINDS[e.kind]?.shelter) this.hide();
     if (++this.ticks > 60 * 60 * 600) throw new Error(`Stuck on step ${this.g.s.step} after ten hours: ${JSON.stringify(this.g.s)}`);
+  }
+  hiding = false; hides = 0;
+  /** A storm nobody lives through outside, or something falls from the sky: into the ship until it is over, and then on with whatever it was. */
+  hide(): void {
+    const g = this.g, drove = g.s.inRover, { mine } = g.input;
+    this.hiding = true;
+    if (drove) { this.goHome(); pressSecond(g); this.step(); }
+    // The button at the ship, since the rover can stand where the ramp comes down. So come from the other side.
+    for (const x of [-6, 6]) if (!isAboard(g)) { this.goTo(offShip(g.ship.heading, { x, z: -2 }), () => atShip(g, 3)); goAboard(g); this.step(); }
+    assert.ok(isAboard(g), 'could not get into the ship');
+    while (eventNow(g)) this.step();
+    goOutside(g);
+    this.step();
+    if (drove) this.board();
+    this.hides++;
+    g.input.mine = mine;
+    this.hiding = false;
   }
   wait(seconds: number): void { this.stop(); for (let i = 0; i < seconds * 60; i++) this.step(); }
   stop(): void { this.g.input = { x: 0, z: 0, mine: false }; }
@@ -47,10 +67,11 @@ export class Bot {
 
   /** Head for a point until arrive() is true, going round whatever is in the way. */
   goTo(to: Point, arrive: () => boolean, seconds = 200): boolean {
-    let path: Point[] = [], last = { x: Infinity, z: 0 };
+    let path: Point[] = [], last = { x: Infinity, z: 0 }, { hides } = this;
     for (let i = 0; i < seconds * 60; i++) {
       if (arrive()) { this.stop(); return true; }
       const p = me(this.g);
+      if (hides !== this.hides) { hides = this.hides; path = this.findWay(p, to); } // come out of the ship after a storm: the old way can lead back up the ramp
       if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); last = { x: p.x, z: p.z }; }
       const near = this.g.s.inRover ? 1.6 : 0.35;
       while (path.length > 1 && distanceTo(p, path[0]) < near) path.shift();
@@ -116,6 +137,21 @@ export class Bot {
   /** Close the game for a while. */
   sleep(seconds: number): void { const before = this.g.s.time; catchUp(this.g, seconds); this.away += this.g.s.time - before; this.step(); }
 
+  /** What makes the power, and what is out of order, gets repaired after something fell on it. */
+  repair(): void {
+    const g = this.g;
+    for (const b of g.s.buildings) {
+      if (this.repairing || b.built < 1 || b.mending !== undefined || harmOf(b) < (b.kind === 'solar' ? WEAR.slow : 0.9) || eventNow(g)) continue;
+      this.repairing = true;
+      this.bring(repairCost(b), null);
+      if (!this.goTo(b, () => distanceTo(me(g), b) < about(b).reach + WEAR.sweepReach - 1)) throw new Error('Could not reach the broken ' + b.kind);
+      const problem = startRepair(g, b);
+      if (problem) throw new Error(`repair of ${b.kind}: ${problem}`);
+      this.stash();
+      this.repairing = false;
+    }
+  }
+  repairing = false;
   /** After a dust storm the arrays lie under sand, and Mission Control says to brush them. */
   brush(): void {
     const g = this.g, sandy = g.s.buildings.filter(b => b.kind === 'solar' && b.built >= 1 && dustOf(b) > 0.4);
@@ -170,7 +206,7 @@ export class Bot {
     this.goWhere(b.id);
     for (let i = 0; i < times; i++) { const problem = startJob(g, b.id, id); if (problem) throw new Error(`${id}: ${problem}`); }
     this.goHome();
-    for (let i = 0; b.jobs.length; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
+    for (let i = 0; b.jobs.length; i++) { if (i % 20 === 0) { this.brush(); this.repair(); } this.sleep(120); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
   }
   /** Dig some of one mineral, until there is enough or no more fits. */
   mine(want: DepositKind, count: number): void {
@@ -220,7 +256,7 @@ export class Bot {
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
     this.breathe();
     const seam = isMachine(kind) ? nearestSeam(g, g.s, Infinity, kind)! : null, k = seam ? 1 - 7 / Math.hypot(seam.x, seam.z) : 0, spot = seam ? { site: { ...seam, angle: 0 }, from: { x: seam.x * k, z: seam.z * k } } : this.findSite(kind);
-    if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error('Could not walk to the place for ' + kind);
+    if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error(`Could not walk to the place for ${kind}: ${JSON.stringify([spot.from, me(g), g.s.oxygen, g.s.body, g.cutscene, g.s.big, g.s.rover && { x: g.s.rover.x, z: g.s.rover.z }, this.radio.slice(-3)])}`);
     startPlacing(g, kind);
     for (let i = 0; g.placing; i++) {
       if (i > 120) throw new Error(`No room for ${kind}: ${g.placing.problem}`);
@@ -233,7 +269,7 @@ export class Bot {
     this.into(b, BLD[kind].cost);
     if (BLD[kind].power || kind === 'battery' || isMachine(kind)) this.connect(b);
     this.goHome();
-    for (let i = 0; b.built < 1; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
+    for (let i = 0; b.built < 1; i++) { if (i % 20 === 0) { this.brush(); this.repair(); } this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
     for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 1500) throw new Error(kind + ' never got power'); }
   }
   /** Fetch enough cable and run it to the nearest thing on the ship's line. */
@@ -295,7 +331,7 @@ export class Bot {
     const g = this.g, b = findBuilding(g, kind)!, was = levelOf(b);
     this.bring(upgradeOf(g, b)!.cost, { id: findBuilding(g, 'command')!.id, have: () => b.fed ?? (b.improving === undefined ? {} : LEVELS[kind]![was - 1].cost), put: () => { if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`); this.step(); } });
     this.goHome();
-    for (let i = 0; levelOf(b) === was; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
+    for (let i = 0; levelOf(b) === was; i++) { if (i % 20 === 0) { this.brush(); this.repair(); } this.sleep(120); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
   }
 
   make(id: UpgradeId): void { this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }

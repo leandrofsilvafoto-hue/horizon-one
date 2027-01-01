@@ -19,6 +19,7 @@ import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
 import { fitness, type Thing } from './wear.ts';
 import { isPowered, type Grid } from './power.ts';
+import type { Fall } from './falling.ts';
 import { throughAir } from './storms.ts';
 import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
@@ -52,6 +53,7 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; ends: { x: number; z: number; up: number; hit: boolean }[] } // up: height as the ground counts it. hit: something stopped it
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
+  | { type: 'impact'; x: number; z: number; size: number } // a meteorite
   | { type: 'cannon'; from: Point & { up: number }; end: Point & { up: number }; hit: boolean; level: 1 | 2 }
   | { type: 'alien'; name: AlienCall; what: AlienKind; tier: Tier; x: number; z: number; id?: number } // what the creatures do, for sound and splashes
   | { type: 'crewShot'; who: number; to: Point & { up: number } } // a guard fires
@@ -132,6 +134,7 @@ export type Game = {
   help: Map<number, number>; // how much faster work goes in a building because of the crew at it, by id
   told: Set<string>; // what Control has already said the crew are missing
   brought: number; // units the crew have put away since the game was opened
+  falls: Fall[]; // meteorites on their way down
   away: boolean; // working out what went on while the game was closed
   regrowTimer: number; saveTimer: number;
 };
@@ -150,7 +153,7 @@ export function makeGame(s: State): Game {
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
     target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, prying: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), cannon: newCannon(), marks: [], wild: newWild(), exposed: 0, breath: 1, winded: false, running: false, deedTimer: 0, rising: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
-    grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, regrowTimer: 0, saveTimer: 0,
+    grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, falls: [], regrowTimer: 0, saveTimer: 0,
   };
 }
 

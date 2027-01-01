@@ -71,6 +71,7 @@ function base(kinds: (keyof typeof BLD)[], wired = true, more: Partial<State> = 
   const g = makeGame({ ...newState('kestrel'), savedAt: 1, time: DAY / 4, buildings, nextId: kinds.length + 1, cables: wired ? buildings.map((b, i) => ({ a: i, b: b.id })) : [], ...more });
   begin(g);
   g.s.step = 'home';
+  g.s.big = { next: Infinity }; // no storm in the middle of a test
   return g;
 }
 const run = (g: ReturnType<typeof base>, seconds: number) => { for (let i = 0; i < seconds * 60; i++) tickBase(g); };

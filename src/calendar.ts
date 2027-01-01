@@ -1,11 +1,12 @@
 // The big events that can come over the base, one at a time: storms, and attacks. This says when one comes, how long the warning lasts and when it is over.
-// What an event does is in its own file: storms.ts. To add one, give it a line in KINDS.
+// What an event does is in its own file: storms.ts, falling.ts. To add one, give it a line in KINDS.
 // Everything counts in State.time, the clock on Veyra, so a night in bed or a closed game lets a storm blow over. Every number is a guess, made to be changed after playing.
 import { DAY } from './data.ts';
 import type { Game } from './game.ts';
 import { inTreatment } from './body.ts';
 import { dustComes, dustGoes, solarComes, solarGoes, solarHits, stormsMayCome, type Warning, dustWords, solarWords, dustHits } from './storms.ts';
 import { DROP, dropComes, dropGoes, dropHits, dropReady, dropWords } from './salvage.ts';
+import { fallWords, fallsGo, fallsHit, fallsMayCome, metalComes, meteorsCome } from './falling.ts';
 import { raidComes, raidGoes, raidHits, raidMayCome, raidWords } from './aliens.ts';
 import type { Big, BigKind } from './state.ts';
 
@@ -18,19 +19,22 @@ export const CALENDAR = {
 /**
  * ready: may it come now? often: how likely it is next to the others. warn: seconds of warning. lasts: seconds, or null when something else calls endEvent.
  * wakes: gets the commander out of bed. waits: stands still while the game is closed.
+ * shelter: everybody has to get inside, so the marker shows the way to the alarm.
  * calm: how long it stays calm afterwards, when that is not CALENDAR.calm.
  * comes, hits, goes: what happens at the warning, the beginning and the end. words: what the panel on the screen says.
  */
 type Kind = {
-  ready: (g: Game) => boolean; often: number; warn: number; lasts: () => number | null; wakes?: true; waits?: true; calm?: [number, number];
+  ready: (g: Game) => boolean; often: number; warn: number; lasts: () => number | null; wakes?: true; waits?: true; calm?: [number, number]; shelter?: true;
   comes?: (g: Game) => void; hits?: (g: Game) => void; goes?: (g: Game) => void; words: (g: Game, e: EventNow) => Warning;
 };
 const between = (from: number, to: number) => from + Math.random() * (to - from);
 export const KINDS: Partial<Record<BigKind, Kind>> = {
-  solar: { ready: stormsMayCome, often: 1, warn: 240, lasts: () => between(150, 210), wakes: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
+  solar: { ready: stormsMayCome, often: 1, warn: 240, lasts: () => between(150, 210), wakes: true, shelter: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
   dust: { ready: stormsMayCome, often: 1, warn: 180, lasts: () => between(0.8 * DAY, 1.3 * DAY), comes: dustComes, hits: dustHits, goes: dustGoes, words: dustWords },
   // Good news, and no danger, so something else may follow soon.
   drop: { ready: dropReady, often: 1.3, warn: DROP.warn, lasts: () => 20, calm: [0.3 * DAY, 0.7 * DAY], comes: dropComes, hits: dropHits, goes: dropGoes, words: dropWords },
+  meteors: { ready: fallsMayCome, often: 0.8, warn: 180, lasts: () => between(80, 130), wakes: true, shelter: true, comes: meteorsCome, hits: fallsHit, goes: fallsGo, words: fallWords },
+  metal: { ready: fallsMayCome, often: 0.7, warn: 180, lasts: () => between(150, 240), wakes: true, shelter: true, comes: metalComes, hits: fallsHit, goes: fallsGo, words: fallWords },
   attack: { ready: raidMayCome, often: 1.1, warn: 100, lasts: () => null, wakes: true, waits: true, comes: raidComes, hits: raidHits, goes: raidGoes, words: raidWords },
 };
 

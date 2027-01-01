@@ -208,7 +208,7 @@ el('goal').classList.add('brief');
 el('goal').onclick = () => el('goal').classList.toggle('brief');
 
 /** Time to run to the ship and sound the alarm: the marker shows the way there. */
-const warned = (g: Game): boolean => { const e = eventNow(g); return e?.kind === 'solar' && crewOf(g).length > 0 && !alarmOn(g) && !mineAt(me(g)) && !isAboard(g); };
+const warned = (g: Game): boolean => { const e = eventNow(g); return !!e && !!KINDS[e.kind]?.shelter && crewOf(g).length > 0 && !alarmOn(g) && !mineAt(me(g)) && !isAboard(g); };
 let warnKey = '', pipped = 0;
 /** The panel for whatever comes over the base, with the time that is left. */
 function showWarning(g: Game): void {
