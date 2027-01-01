@@ -1,10 +1,10 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
-import { BLD, CORPS, DAY, ITEMS, PRACTICE, RES, TUNE, WEAPONS, isPost, type ItemKind } from './data.ts';
+import { BLD, DAY, ITEMS, PRACTICE, RES, TUNE, WEAPONS, isPost, type ItemKind } from './data.ts';
 import { offShip, shipStation } from './aboard.ts';
 import { sleepProblem } from './sleep.ts';
-import { BODY, inTreatment, sickbed } from './body.ts';
+import { BODY, inTreatment, sickAfter, sickbed } from './body.ts';
 import { LANDER, isAboard, bag, buildLeft, bagFull, bagSize, canMine, digProblem, inside, me, sheltered, suitAir, sunShare, total, unitTime, unitsToGo, type Deposit, type Game } from './game.ts';
 import { chestOf, isChest } from './chests.ts';
 import { COUNTED, atBase, isRare } from './hands.ts';
@@ -28,6 +28,7 @@ import { roadNote } from './roading.ts';
 import { wallNote } from './walling.ts';
 import { postText } from './defenses.ts';
 import { onWall, wallById, wallHigh, wallLeft, wallName, wallShare, wallWants } from './walls.ts';
+import { pointsLeft, rankOf } from './skills.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
 import { clock, span } from './time.ts';
@@ -245,6 +246,16 @@ export function showHud(g: Game, d: number): void {
 
   if (note?.progress !== undefined) (callout.children[1].children[2] as HTMLElement).style.backgroundSize = `${(clamp(note.progress, 0, 1) * 100).toFixed(1)}% 100%`;
 
+  // Stamina is a line at the commander's feet, and only there while it is not full.
+  const breath = el('breath'), runs = g.breath < 1 && !g.cutscene && !g.s.inRover;
+  show(breath, runs);
+  if (runs) {
+    const at = onScreen(g.s, -0.25);
+    breath.style.transform = `translate(${((at.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - at.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, 8px)`;
+    breath.style.setProperty('--share', g.breath.toFixed(3));
+    breath.classList.toggle('low', g.winded);
+  }
+
   if ((wait -= d) > 0) return; // the rest only needs a few updates a second
   wait = 0.12;
   const aboard = isAboard(g), room = inside(g) ?? (aboard ? 'ship' : null), below = mineAt(me(g));
@@ -296,7 +307,7 @@ export function showHud(g: Game, d: number): void {
   (arcs[4] as SVGElement).style.strokeDashoffset = String(100 - round(o.dose * 100));
   for (const e of [body[0], arcs[1]]) e.classList.toggle('low', weak);
   for (const e of [body[1], arcs[4]]) e.classList.toggle('low', hot);
-  const word = g.cutscene || inTreatment(g) ? '' : g.harm === 'air' ? 'No air. Your health is falling' : g.harm === 'heat' ? 'Burning. Step away from the lava' : hot && !o.sick ? `Radiation sickness in ${clock(Math.ceil((BODY.sickAfter - o.over) / (o.dose >= 0.999 ? 2 : 1)))}` : o.sick ? inside(g)?.kind === 'medical' ? 'Radiation sickness. Lie down in the bed' : s.buildings.some(b => b.kind === 'medical' && b.built >= 1) ? 'Radiation sickness. Go to the medical center' : 'Radiation sickness. Build a medical center' : '';
+  const word = g.cutscene || inTreatment(g) ? '' : g.harm === 'air' ? 'No air. Your health is falling' : g.harm === 'heat' ? 'Burning. Step away from the lava' : hot && !o.sick ? `Radiation sickness in ${clock(Math.ceil((sickAfter(s) - o.over) / (o.dose >= 0.999 ? 2 : 1)))}` : o.sick ? inside(g)?.kind === 'medical' ? 'Radiation sickness. Lie down in the bed' : s.buildings.some(b => b.kind === 'medical' && b.built >= 1) ? 'Radiation sickness. Go to the medical center' : 'Radiation sickness. Build a medical center' : '';
   show(el('bodyNote'), !!word);
   write(el('bodyNote'), word);
   el('hud').classList.toggle('danger', (low && !breathing) || weak || hot || !!g.harm);
@@ -327,7 +338,8 @@ export function showHud(g: Game, d: number): void {
   if (below) { values[3] = below.name; values[4] = round(-groundAt(p.x, p.z)) + ' m down'; }
   values.forEach((v, i) => write(el('place').children[i].children[1], v));
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
-  write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
+  write(el('rank'), `Level ${rankOf(s).level}, sol ${sol(s)}`);
+  el('commander').classList.toggle('points', pointsLeft(s) > 0);
   const facing = bearing();
   el('hud').classList.toggle('named', !!room || !!below); // the small screens only say where you are when it has a name
   write(el('bearing').children[0], room === 'ship' ? 'The ship' : room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);

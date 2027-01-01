@@ -1,6 +1,6 @@
 // Fences, walls and gates: the pieces the player draws around the base, what they may touch, what they cost, and what they stop. No drawing here.
 import { ITEMS, type Cost, type ItemKind } from './data.ts';
-import { hasOre, others, pace, type Game } from './game.ts';
+import { hasOre, others, buildPace, type Game } from './game.ts';
 import { inPit } from './digging.ts';
 import { BUILD_REACH, clamp, distance, type Point } from './maths.ts';
 import { isBelow, nearMouth } from './mines.ts';
@@ -56,7 +56,7 @@ export const wallNeeds = (w: Wall, k: ItemKind): number => max(0, (wallWants(w)?
 export const isMarked = (w: Wall): boolean => w.built < 1 && !!w.fed;
 /** Somebody could lend a hand: the materials are here and the work is not done. */
 export const underWay = (w: Wall): boolean => !w.fed && (w.built < 1 || w.improving !== undefined);
-export const wallLeft = (g: Game, w: Wall): number => (w.built < 1 ? (1 - w.built) * wallTimeAll(w) : w.improving ?? 0) / pace(g, w);
+export const wallLeft = (g: Game, w: Wall): number => (w.built < 1 ? (1 - w.built) * wallTimeAll(w) : w.improving ?? 0) / buildPace(g, w);
 const wallTimeAll = (w: Wall) => { let t = 0; for (let l = 1; l <= levelOf(w); l++) t += stepTime(w, l); return t; };
 /** How far the work is, 0 to 1. */
 export const wallShare = (w: Wall): number => w.built < 1 ? w.built : w.improving !== undefined ? 1 - w.improving / stepTime(w, levelOf(w) + 1) : 1;
@@ -241,8 +241,8 @@ export function runWalls(g: Game, d: number): void {
       if (w.built >= 1) w.improving = stepTime(w, levelOf(w) + 1);
       g.events.push({ type: 'save' });
     }
-    if (w.built < 1) { if ((w.built = min(1, w.built + d * pace(g, w) / wallTimeAll(w))) === 1) news = `${wallName(w)} finished`; }
-    else if (w.improving !== undefined && (w.improving -= d * pace(g, w)) <= 0) { delete w.improving; w.level = levelOf(w) + 1 as 2 | 3; news = `${wallName(w)} finished`; }
+    if (w.built < 1) { if ((w.built = min(1, w.built + d * buildPace(g, w) / wallTimeAll(w))) === 1) news = `${wallName(w)} finished`; }
+    else if (w.improving !== undefined && (w.improving -= d * buildPace(g, w)) <= 0) { delete w.improving; w.level = levelOf(w) + 1 as 2 | 3; news = `${wallName(w)} finished`; }
   }
   if (!news) return;
   g.events.push({ type: 'save' });

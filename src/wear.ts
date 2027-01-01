@@ -1,6 +1,7 @@
 // Damage, dust and repairs: how buildings and vehicles get hurt, what that does to them, and what it takes to put them right. No drawing here.
 // Whatever does harm calls strike(), and a dust storm calls settle(). Nothing ever disappears: at the worst it stands broken until somebody repairs it.
 // Every number is a guess, made to be changed after playing. Times are in seconds.
+import { has } from './skills.ts';
 import { BLD, GAIN, ITEMS, UPG, type Cost, type ItemKind, type Stock } from './data.ts';
 import { me, rovers, type Game } from './game.ts';
 import { atHand, useUp } from './hands.ts';
@@ -134,9 +135,10 @@ export function beginRepair(g: Game, t: Thing): void {
 }
 /** How fast a repair goes: with crew at it, or in a garage. */
 export const mendPace = (g: Game, t: Thing): number => {
-  if (!isVehicle(t)) return 1 + (g.help.get(t.id) ?? 0);
+  const handy = has(g.s, 'handy') ? 2 : 1;
+  if (!isVehicle(t)) return (1 + (g.help.get(t.id) ?? 0)) * handy;
   const b = roomAt(g.s.buildings, t);
-  return b?.kind === 'depot' && !broken(b) ? WEAR.depot : 1;
+  return b?.kind === 'depot' && !broken(b) ? WEAR.depot * handy : handy;
 };
 
 /** Brush the sand off by hand. It takes a few seconds, and you have to stay beside it. */

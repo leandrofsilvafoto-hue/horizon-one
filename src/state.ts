@@ -36,6 +36,8 @@ export const STEP_IDS = ['sample', 'road', 'solar', 'link', 'oxygen', 'foundry',
 export type StepId = typeof STEP_IDS[number];
 /** The commander. health and dose, which is radiation: 0 to 1. over: seconds of harmful radiation so far. treat: seconds left in bed, of whole, in the building bed. */
 export type Body = { health: number; dose: number; over: number; sick?: boolean; treat?: number; whole?: number; bed?: number };
+/** What the commander has learned, see skills.ts. by: experience, by where it came from. paid: how many of each deed it was given for. has: skills by name. gift: points that did not come from levels. been: squares of ground walked on. */
+export type Learned = { by: Record<string, number>; paid: Record<string, number>; has: string[]; gift: number; been: number[] };
 export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
 /** The commander's weapons. primary: the one on the back. loaded: shots left in each magazine, missing: full. best: seconds, the fastest target practice. */
 /** What the commander knows beyond the story of Foundation. at: the step each mission is at, by mission, or 'done'. follow: the one on the screen, missing: Foundation. seen, studied: places by name. lab: seconds left of an examination. */
@@ -84,6 +86,7 @@ export type State = {
   people?: Person[]; // the crew by name. Missing until they have landed, and in older saves
   foundZero: boolean;
   body?: Body; // missing in saves from before: in good health
+  skills?: Learned; // missing in saves from before: made when it is opened
   toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
   aboard?: true; // the commander is inside the ship
   rested?: number; // the time on Veyra until which a good night's sleep helps
@@ -282,6 +285,11 @@ function check(s: State): void {
     const m = s.missions, words = (l: unknown) => l === undefined || (Array.isArray(l) && l.length <= 200 && l.every(w => typeof w === 'string'));
     need(!!m.at && typeof m.at === 'object' && words(Object.values(m.at)) && (m.follow === undefined || typeof m.follow === 'string') && words(m.seen) && words(m.studied));
     number(...Object.values(m.lab ?? {}));
+  }
+  if (s.skills) {
+    const l = s.skills;
+    need(Array.isArray(l.has) && l.has.length <= 200 && l.has.every(k => typeof k === 'string') && new Set(l.has).size === l.has.length && Array.isArray(l.been) && l.been.length <= 5000);
+    number(l.gift, ...l.been, ...Object.values(l.by), ...Object.values(l.paid)); need([l.gift, ...Object.values(l.by)].every(n => n >= 0));
   }
   if (s.arms) {
     const a = s.arms;

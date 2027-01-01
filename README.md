@@ -32,6 +32,8 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | Story steps and radio lines | `src/story.ts` |
 | Missions beside the story, and which one the screen follows | `src/missions.ts`. A new chapter is a list of `Mission` in a file of its own, such as `src/exploration.ts`, added to `MISSIONS` |
 | Places to find, what is read there, and samples | `src/places.ts`, drawn by `src/relics.ts` |
+| Armor, suit components, and what wearing them gives | `src/gear.ts`; costs of the ones you make are in `src/data.ts`, shapes in `src/suits.ts` |
+| Crashed landers, depots and care packages | `src/sites.ts` (where, what is in them) and `src/salvage.ts` (rules), drawn by `src/caches.ts`, page in `src/lootpage.ts` |
 | Health, radiation, sickness and treatment (storms go in `exposure`, wounds call `hurt`) | `src/body.ts` |
 | Damage, repair, ageing and sand (attacks call `strike`, dust storms call `settle`) | `src/wear.ts`, drawn by `src/worn.ts` and the colours under `wear` in `src/look.ts`, pages in `src/upkeep.ts` |
 | The tour of the screen on a new planet | `src/tour.ts` |
