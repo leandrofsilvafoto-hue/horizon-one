@@ -5,6 +5,7 @@ import { bag, bagSize, me, packSize, roverSize, total, type Game } from './game.
 import { distance } from './maths.ts';
 import { planOf } from './plans.ts';
 import { buildingById } from './power.ts';
+import { cacheOf, pileIn, type CacheId } from './salvage.ts';
 import { SHIP, isSite, siteNeeds, stock, trayOf, type Building } from './state.ts';
 import { binSize, isMachine, seamOf } from './underground.ts';
 import { vehicleOf } from './vehicles.ts';
@@ -38,9 +39,10 @@ export const usedAt = (kind: BuildingKind, k: ItemKind): boolean => makes.some(m
 export const hasTray = (kind: BuildingKind): boolean => ITEMS.some(k => usedAt(kind, k));
 
 /** Which place: the ship, the parked rover, or a building with maybe one of its chests. */
-export type PlaceId = { at: 'wall'; id: number } | { at: 'ship' } | { at: 'rover' } | { at: 'building'; id: number; station?: string };
+export type PlaceId = { at: 'cache'; id: CacheId } | { at: 'wall'; id: number } | { at: 'ship' } | { at: 'rover' } | { at: 'building'; id: number; station?: string };
 export function spotOf(g: Game, p: PlaceId): Spot | null {
   if (p.at === 'ship') return pile('Ship’s hold', g.s.stores, null);
+  if (p.at === 'cache') { const inside = pileIn(g, p.id); return inside && { name: cacheOf(g, p.id)!.name, size: null, things: () => pileIn(g, p.id)!.things, room: () => 0, add: (k, n) => inside.take(k, -n) }; }
   if (p.at === 'wall') return wallSpot(g, p.id);
   if (p.at === 'rover') return g.s.rover && pile(vehicleOf(g.s.rover).name, g.s.rover.cargo, roverSize(g));
   const b = buildingById(g.s, p.id);

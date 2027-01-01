@@ -6,6 +6,9 @@ import type { Road } from './roads.ts';
 import { isTown, replan } from './town.ts';
 import { BLD, CORPS, DAY, ITEMS, MINERALS, PACE, RECIPES, TUNE, UPG, WEAPONS, type BuildingKind, type CorpId, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId, type WeaponId } from './data.ts';
 
+import { gearFits, type GearState } from './gear.ts';
+import { lootFits, type Loot } from './sites.ts';
+
 export const SAVE_VERSION = 11;
 
 export type MakeId = RecipeId | UpgradeId;
@@ -47,7 +50,7 @@ export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'car
 /** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. */
 export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number };
 /** What comes over the whole base, one at a time, see calendar.ts. */
-export type BigKind = 'solar' | 'dust' | 'attack';
+export type BigKind = 'solar' | 'dust' | 'attack' | 'drop';
 /** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
 export type Big = { now?: { kind: BigKind; from: number; start: number; end: number | null; strength: number; on?: true }; next?: number; last?: BigKind; alarm?: true; seen?: Partial<Record<BigKind, number>> };
 export type State = {
@@ -86,6 +89,8 @@ export type State = {
   rested?: number; // the time on Veyra until which a good night's sleep helps
   missions?: Missions; // missing until the first one besides Foundation opens
   arms?: Arms; // missing: no weapon yet
+  gear?: GearState; // missing: nothing but the suit
+  loot?: Loot; // what has been found at crashes and depots, and the last care package. Missing: nothing yet
   big?: Big; // missing: nothing has come yet
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
@@ -283,6 +288,7 @@ function check(s: State): void {
     need(a.primary === undefined || (Object.hasOwn(WEAPONS, a.primary) && WEAPONS[a.primary].slot === 'primary' && !!s.upgrades[a.primary]));
     need(Object.entries(a.loaded).every(([k, n]) => Object.hasOwn(WEAPONS, k) && n >= 0)); number(...Object.values(a.loaded), a.best ?? 0);
   }
+  need(gearFits(s) && lootFits(s));
   if (s.rested !== undefined) number(s.rested);
   need(s.aboard === undefined || s.aboard === true);
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }

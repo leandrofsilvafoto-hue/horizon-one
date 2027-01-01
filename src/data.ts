@@ -8,7 +8,9 @@ export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'armory' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | WeaponId;
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | ArmourId | WeaponId;
+/** What the commander wears, see gear.ts. */
+export type ArmourId = 'guardHead' | 'guardChest' | 'guardArms' | 'guardLegs' | 'bulwarkHead' | 'bulwarkChest' | 'bulwarkArms' | 'bulwarkLegs' | 'leadWeave' | 'ceramic' | 'rebreather' | 'loadFrame' | 'steadyGrip' | 'kneeServo';
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass' | 'ammo';
 export type WeaponId = 'pistol' | 'shotgun' | 'rifle' | 'plasma';
 
@@ -173,6 +175,20 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot' | 'armory'; name:
   shotgun: { at: 'armory', name: 'HX-12 shotgun', text: 'Eight pellets at once. Terrible up close, and of little use beyond twenty metres.', cost: { ironBar: 16, titanBar: 2, circuit: 1 }, time: hour },
   rifle: { at: 'armory', name: 'HX-7 automatic rifle', text: 'Ten rounds a second and a long reach. Hold the button and it keeps firing.', cost: { ironBar: 14, titanBar: 8, circuit: 4 }, time: 2 * hour, level: 2 },
   plasma: { at: 'armory', name: 'HX-90 plasma cannon', text: 'Throws a slow ball of plasma that bursts and hits everything around it. Runs on power cells, five shots from each.', cost: { titanBar: 16, circuit: 12, powerCell: 6, iridium: 6 }, time: 5 * hour, level: 3 },
+  guardHead: { at: 'armory', name: 'Guard helmet', text: 'A second shell over the helmet, with a guard above the visor.', cost: { ironBar: 8, glass: 4 }, time: 30 * min },
+  guardChest: { at: 'armory', name: 'Guard chest plate', text: 'Pressed plates over chest and back. The first thing to have when something has teeth.', cost: { ironBar: 16, circuit: 2 }, time: hour },
+  guardArms: { at: 'armory', name: 'Guard arm plates', text: 'Shoulder caps and bracers that steady the hand.', cost: { ironBar: 10, cable: 4 }, time: 30 * min },
+  guardLegs: { at: 'armory', name: 'Guard leg plates', text: 'Thigh and shin plates, with hooks for a heavier pack.', cost: { ironBar: 14, cable: 4 }, time: 45 * min },
+  bulwarkHead: { at: 'armory', name: 'Bulwark helmet', text: 'Closed up to a narrow visor, with titanium all around.', cost: { titanBar: 8, glass: 6, circuit: 4 }, time: 2 * hour, needs: 'guardHead', level: 3 },
+  bulwarkChest: { at: 'armory', name: 'Bulwark chest plate', text: 'Titanium over iridium foil, as thick as your thumb. Two sockets.', cost: { titanBar: 16, circuit: 6, iridium: 4 }, time: 4 * hour, needs: 'guardChest', level: 3 },
+  bulwarkArms: { at: 'armory', name: 'Bulwark arm plates', text: 'High shoulder plates that cover the neck from the side.', cost: { titanBar: 10, circuit: 4 }, time: 2 * hour, needs: 'guardArms', level: 3 },
+  bulwarkLegs: { at: 'armory', name: 'Bulwark leg plates', text: 'Heavy plates with a motor at each hip, so you hardly feel them.', cost: { titanBar: 14, circuit: 4, powerCell: 2 }, time: 3 * hour, needs: 'guardLegs', level: 3 },
+  leadWeave: { at: 'workshop', name: 'Lead weave', text: 'A lining that stops some of the radiation.', cost: { copper: 16, glass: 4 }, time: 30 * min },
+  ceramic: { at: 'workshop', name: 'Ceramic insert', text: 'Baked sand, and harder than steel. Until it breaks.', cost: { silica: 20, ironBar: 4 }, time: 30 * min },
+  rebreather: { at: 'workshop', name: 'Rebreather', text: 'Cleans the air you breathe out and uses it again.', cost: { glass: 6, circuit: 2, organics: 6 }, time: 45 * min },
+  loadFrame: { at: 'workshop', name: 'Load frame', text: 'Puts the weight of the pack on your hips.', cost: { ironBar: 12, cable: 6 }, time: 45 * min },
+  steadyGrip: { at: 'workshop', name: 'Steady grip', text: 'A brace that locks your wrist while you aim.', cost: { ironBar: 6, circuit: 2 }, time: 30 * min },
+  kneeServo: { at: 'workshop', name: 'Knee servo', text: 'A small motor for each knee.', cost: { ironBar: 8, circuit: 4, powerCell: 1 }, time: hour },
 };
 
 /**

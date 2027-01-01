@@ -96,5 +96,5 @@ export function dustWords(g: Game, e: EventNow): Warning {
 /** For the flight deck: what is coming, in one line. */
 export function outlook(g: Game): string {
   const e = eventNow(g);
-  return !e ? 'Clear' : e.kind === 'solar' ? e.stage === 'warn' ? 'Solar storm coming' : 'Solar storm' : e.kind === 'dust' ? e.stage === 'warn' ? 'Dust storm coming' : 'Dust storm' : 'Movement outside';
+  return !e ? 'Clear' : e.kind === 'solar' ? e.stage === 'warn' ? 'Solar storm coming' : 'Solar storm' : e.kind === 'dust' ? e.stage === 'warn' ? 'Dust storm coming' : 'Dust storm' : e.kind === 'drop' ? 'Care package coming down' : 'Movement outside';
 }

@@ -10,6 +10,7 @@ import { HALF, ROUND, clamp, lerp, near, smooth, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
 import { CELL, CELLS, changedCorners, cornerAt, depositSpots, exactHeight, groundAt, holeAt, holeAtCorner, noise, rocks, stars as starSpots, type Rock } from './planet.ts';
 import { placeNear } from './places.ts';
+import { siteAt } from './sites.ts';
 import { PILLARS, pillarUnits } from './pillars.ts';
 import { FALL, bending } from './round.ts';
 import { archShape, boulderShapes, cliffShapes, columnShapes, depositShape } from './stones.ts';
@@ -182,7 +183,7 @@ function layGround(x: number, z: number, reach: number): void {
 {
   const shapes = boulderShapes(), plainBoulders = boulderShapes(true);
   for (const big of [true, false]) shapes.forEach((shape, k) => {
-    const some: Rock[] = rocks.filter((r, i) => r.size > 0.9 === big && i % shapes.length === k && !nearMouth(r, 1) && !placeNear(r, r.size)), field = scatter(shape, cragMaterial, some, !big, undefined, plainBoulders[k]);
+    const some: Rock[] = rocks.filter((r, i) => r.size > 0.9 === big && i % shapes.length === k && !nearMouth(r, 1) && !placeNear(r, r.size) && !siteAt(r, r.size)), field = scatter(shape, cragMaterial, some, !big, undefined, plainBoulders[k]);
     some.forEach((r, i) => {
       const s = r.size * 1.15;
       helper.position.set(r.x, groundAt(r.x, r.z) + s * 0.22, r.z);

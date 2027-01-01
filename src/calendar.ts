@@ -5,6 +5,7 @@ import { DAY } from './data.ts';
 import type { Game } from './game.ts';
 import { inTreatment } from './body.ts';
 import { dustComes, dustGoes, solarComes, solarGoes, solarHits, stormsMayCome, type Warning, dustWords, solarWords, dustHits } from './storms.ts';
+import { DROP, dropComes, dropGoes, dropHits, dropReady, dropWords } from './salvage.ts';
 import type { Big, BigKind } from './state.ts';
 
 export const CALENDAR = {
@@ -16,16 +17,19 @@ export const CALENDAR = {
 /**
  * ready: may it come now? often: how likely it is next to the others. warn: seconds of warning. lasts: seconds, or null when something else calls endEvent.
  * wakes: gets the commander out of bed. waits: stands still while the game is closed.
+ * calm: how long it stays calm afterwards, when that is not CALENDAR.calm.
  * comes, hits, goes: what happens at the warning, the beginning and the end. words: what the panel on the screen says.
  */
 type Kind = {
-  ready: (g: Game) => boolean; often: number; warn: number; lasts: () => number | null; wakes?: true; waits?: true;
+  ready: (g: Game) => boolean; often: number; warn: number; lasts: () => number | null; wakes?: true; waits?: true; calm?: [number, number];
   comes?: (g: Game) => void; hits?: (g: Game) => void; goes?: (g: Game) => void; words: (g: Game, e: EventNow) => Warning;
 };
 const between = (from: number, to: number) => from + Math.random() * (to - from);
 export const KINDS: Partial<Record<BigKind, Kind>> = {
   solar: { ready: stormsMayCome, often: 1, warn: 240, lasts: () => between(150, 210), wakes: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
   dust: { ready: stormsMayCome, often: 1, warn: 180, lasts: () => between(0.8 * DAY, 1.3 * DAY), comes: dustComes, hits: dustHits, goes: dustGoes, words: dustWords },
+  // Good news, and no danger, so something else may follow soon.
+  drop: { ready: dropReady, often: 1.3, warn: DROP.warn, lasts: () => 20, calm: [0.3 * DAY, 0.7 * DAY], comes: dropComes, hits: dropHits, goes: dropGoes, words: dropWords },
 };
 
 /** stage: only warned of, or on. left: seconds to the next stage, or null when nobody knows. share: how far through this stage it is, 0 to 1. */
@@ -58,7 +62,7 @@ export function endEvent(g: Game): void {
   if (!e) return;
   delete big.now;
   (big.seen ??= {})[e.kind] = eventsSeen(g, e.kind) + 1;
-  big.next = g.s.time + between(...CALENDAR.calm);
+  big.next = g.s.time + between(...KINDS[e.kind]?.calm ?? CALENDAR.calm);
   KINDS[e.kind]?.goes?.(g);
   if (big.alarm) { delete big.alarm; if (!g.away) g.events.push({ type: 'sound', name: 'allClear' }); }
   g.events.push({ type: 'save' });

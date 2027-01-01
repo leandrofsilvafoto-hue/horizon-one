@@ -35,6 +35,8 @@ import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 import { about, broken, crash, fitness, runSweep, runWear, things, wearDown } from './wear.ts';
 import { handIn, labHere, labsBusy, placeNear, runLabs, runStudy, solidAt, startStudy, studyHere, PLACES } from './places.ts';
+import { cacheHere, cacheNear, cacheOf, openCache, runPrying, solidNear } from './salvage.ts';
+import { gearName, gotGear, isGear } from './gear.ts';
 import { aimNow, isAt, runMissions } from './missions.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
@@ -76,6 +78,7 @@ export function tick(g: Game): void {
   mine(g, TICK);
   runSweep(g, TICK);
   runStudy(g, TICK);
+  runPrying(g, TICK);
   runBase(g, TICK);
   if (g.placing) movePlacing(g);
   if (g.cabling) moveCable(g);
@@ -361,6 +364,7 @@ function keepClear(g: Game, p: Point, radius: number, through = false): void {
   for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (distance(c, p) < c.reach + 6) for (const w of c.walls) pushOut(p, w, w.r + radius);
   if (fieldAt(p)) for (const l of lava) pushOut(p, l, l.r + radius);
   for (const o of PLACES) if (distance(o, p) < o.r + radius + 3) for (const w of solidAt(o)) pushOut(p, w, w.r + radius);
+  for (const w of solidNear(g, p, radius + 3)) pushOut(p, w, w.r + radius);
   if (g.s.walls) keepOffWalls(g, p, radius, pushOut, through);
 }
 
@@ -398,6 +402,8 @@ function lookAround(g: Game): void {
   }
   const strange = studyHere(g);
   if (strange) g.use = { kind: 'place', place: strange.id };
+  const cache = cacheHere(g);
+  if (cache) g.use = { kind: 'cache', cache: cache.id };
   if (isAt(g, 'life', 'lab-mats') && labHere(g, 'mats')) g.use = { kind: 'lab', lab: 'mats' };
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (!g.use && !g.target && atShip(g, 3.2)) g.use = { kind: 'ship' };
@@ -502,6 +508,7 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   if (isUpgrade(id)) s.upgrades[id] = true;
   const weapon = WEAPON_IDS.find(w => w === id);
   if (weapon) takeWeapon(g, weapon);
+  const worn = isGear(id) && gotGear(s, id);
   if (id === 'signal') s.called = true;
   if (id === 'tank') s.oxygen = 1;
   if (id === 'rover' || id === 'spare') addRover(g, newRover(g, b));
@@ -509,6 +516,7 @@ function finishJob(g: Game, b: Building, id: MakeId): void {
   if (id === 'spare') toast(g, 'Another heavy rover is ready at the depot.', 4);
   else if (id === 'rover' || id === 'digger') toast(g, `The ${id === 'rover' ? 'heavy rover' : 'excavator'} is ready in the garage.`, 4);
   else if (id === 'light') toast(g, 'The light rover is ready outside the workshop.', 4);
+  else if (isGear(id)) toast(g, `${gearName(id)} ready. ${worn ? 'You are wearing it' : 'Put it on in the commander menu'}`, 5);
   else if (isUpgrade(id)) toast(g, `${m.name} ready`, 4);
   else if (!waiting && id !== 'signal') toast(g, `${m.name}: ${Object.values(m.gives)[0]} ready to collect at the ${BLD[b.kind].name.toLowerCase()}`);
   sound(g, 'craft');
@@ -535,6 +543,7 @@ export function pressAction(g: Game): void {
     return;
   }
   if (u?.kind === 'place') { g.input.mine = false; const p = PLACES.find(p => p.id === u.place)!, no = startStudy(g, p); if (no) { toast(g, no, 4); sound(g, 'refuse'); } return; }
+  if (u?.kind === 'cache') { g.input.mine = false; const c = cacheOf(g, u.cache); if (c) openCache(g, c); return; }
   if (u?.kind === 'lab') { g.input.mine = false; return handIn(g, u.lab); }
   if (u?.kind === 'wall') { g.input.mine = false; g.events.push({ type: 'openWall', wall: u.wall }); return; }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
@@ -634,7 +643,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (g.deposits.some(d => hasOre(d) && (toFoot({ ...at, kind, angle }, d) < 1.4 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
   if (nearMouth(at, radius)) return 'Too close to a mine';
   if (rovers(g.s).some(r => toFoot({ ...at, kind, angle }, r) < 3)) return 'The rover is in the way';
-  if (placeNear(at, radius + 2)) return 'There is something here. Leave it room';
+  if (placeNear(at, radius + 2) || cacheNear(g, at, radius + 2)) return 'There is something here. Leave it room';
   if (toLava(at) < radius + 0.5) return 'Lava is in the way';
   if (kind !== 'collector' && kind !== 'well' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
@@ -857,7 +866,7 @@ function blackout(g: Game): void {
   putAway(g);
   if (g.arms.bout) endPractice(g, '');
   g.mining = g.refilling = false;
-  g.sweep = g.study = null;
+  g.sweep = g.study = g.prying = null;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };
 }
 

@@ -165,6 +165,10 @@ export const RADIO = {
   dustComes: 'There is a wall of dust on the horizon, Commander, and it is coming your way. Your solar arrays will make next to nothing until it is gone, and that can take a day. Fill the batteries and switch off what you can spare.',
   dustHits: 'The dust is here. Stay close to what you know, it is easy to get lost out there. Watch your batteries.',
   dustGoes: 'The dust is settling, Commander. Everything out there is buried in sand, your solar arrays too. Brush them off, or they will only give you a part of their power.',
+  dropFirst: 'Good news for once, Commander. We have packed you a care package, and it is on its way down. We were aiming for your front door. The signal from the ground keeps bending, so it will miss by a few hundred meters. Your map will show about where.',
+  dropComes: 'Another care package is on its way down, Commander. The solar wind has pushed it off course again, so you will have to go out and get it. Look at your map.',
+  dropDown: 'It is down, and it is in one piece. Somewhere inside the circle on your map. It blinks, and Scan can hear it. There is something special in it, so don’t leave it out there.',
+  dropDownSure: 'It is down, and this time we know quite well where. Look at your map, Commander.',
   back: (title: string) => `Welcome back, Commander. ${title}.`,
 };
 

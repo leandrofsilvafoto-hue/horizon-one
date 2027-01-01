@@ -5,6 +5,7 @@ import { distance, near, type Point } from './maths.ts';
 import { mines, isBelow, type Mine } from './mines.ts';
 import { lookingFor } from './story.ts';
 import { notice, soughtFrom } from './places.ts';
+import { cacheSought, noticeCaches } from './salvage.ts';
 import { finished } from './state.ts';
 import { seams } from './underground.ts';
 import { fields, type Field } from './vents.ts';
@@ -38,7 +39,7 @@ export function lookOut(g: Game, d: number): void {
   g.sightTimer = 0.25;
   reveal(g, me(g), g.s.inRover ? TUNE.sight.rover : TUNE.sight.foot);
   if (smell(g, me(g), g.s.inRover ? TUNE.smellVents.rover : TUNE.smellVents.foot).length) g.events.push({ type: 'toast', text: fields.some(f => f.kind === 'thermal' && distance(f, me(g)) < 100) ? 'Vapour ahead. The ground is warm there.' : 'Cold mist ahead. There is a frozen spring.', time: 5 }, { type: 'save' });
-  for (const o of notice(g)) g.events.push({ type: 'toast', text: `Something ahead: ${o.name}`, time: 5 }, { type: 'save' });
+  for (const o of [...notice(g), ...noticeCaches(g)]) g.events.push({ type: 'toast', text: `Something ahead: ${o.name}`, time: 5 }, { type: 'save' });
   // Their lamps can be seen from further off than a rock.
   for (const m of mouths(g, me(g), g.s.inRover ? 90 : 55)) g.events.push({ type: 'toast', text: `Mine entrance ahead: ${m.name}`, time: 5 }, { type: 'save' });
 }
@@ -65,7 +66,7 @@ function lookBelow(g: Game, p: Point): { found: string; trace: string } {
 /** Send out a pulse. It shows what is near on the map, and which way the closest thing further out lies. Returns the new deposits. */
 export function scan(g: Game): Deposit[] {
   if (g.pulse && g.pulse.t < TUNE.scan.rest) return [];
-  const p = me(g), reach = (g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot) * (finished(g.s, 'builders') ? 2 : 1), strange = notice(g, reach), sought = soughtFrom(g, 400), fresh = reveal(g, p, reach), opened = mouths(g, p, reach), steam = smell(g, p, reach), want = lookingFor(g);
+  const p = me(g), reach = (g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot) * (finished(g.s, 'builders') ? 2 : 1), strange = [...notice(g, reach), ...noticeCaches(g, reach)], sought = soughtFrom(g, 400) ?? cacheSought(g, 400), fresh = reveal(g, p, reach), opened = mouths(g, p, reach), steam = smell(g, p, reach), want = lookingFor(g);
   g.pulse = { t: 0, x: p.x, z: p.z, reach };
   const kinds = MINERALS.filter(k => fresh.some(d => d.kind === k)).map(k => RES[k].name.toLowerCase());
   const next = !fresh.length || (want && !fresh.some(d => d.kind === want)) ? trace(g, want) ?? trace(g, null) : null;

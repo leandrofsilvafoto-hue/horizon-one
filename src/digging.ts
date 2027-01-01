@@ -1,6 +1,7 @@
 // Digging stone and sand: rock pillars that get used up, and holes that stay in the ground. No drawing here.
 // Saves store pillars by their number in crags.ts and holes by the corners of the ground, so neither may ever be counted differently.
 import { placeNear } from './places.ts';
+import { siteAt } from './sites.ts';
 import { TUNE, ZERO, type DepositKind } from './data.ts';
 import { crags, emptied, type Crag } from './crags.ts';
 import type { Game } from './game.ts';
@@ -50,7 +51,7 @@ export function digProblemAt(g: Game, p: Point): string {
   if (s.roads.some(r => distance(r.c, p) < 80 && roadSpots(r).some(o => distance(o, p) < 13))) return 'Too close to a road';
   if (nearMouth(p, 12)) return 'Too close to a mine';
   if (fields.some(f => distance(f, p) < f.radius + 12)) return 'The ground is not safe here';
-  if (placeNear(p, 12)) return 'Somebody should look at this first';
+  if (placeNear(p, 12) || siteAt(p, 12)) return 'Somebody should look at this first';
   if (distance(p, ZERO) < 40) return 'Leave the wreck in peace';
   if (g.deposits.some(d => d.amount >= 1 && distance(d, p) < 10)) return 'Too close to a mineral deposit';
   if (seams.some(o => distance(o, p) < 14 && leftIn(s, o) > 0)) return 'The rock is too hard here';

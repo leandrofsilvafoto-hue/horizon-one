@@ -8,6 +8,8 @@ import type { Point } from './maths.ts';
 import { mines } from './mines.ts';
 import type { Mission, MissionStep } from './missions.ts';
 import { LABS, isSeen, isStudied, labLeft, placeOf, type LabId, type PlaceId } from './places.ts';
+import { cacheOf, dropDown, isOpened, isSpotted, type CacheId } from './salvage.ts';
+import { siteOf } from './sites.ts';
 import { depositSpots } from './planet.ts';
 import { clock } from './time.ts';
 import { LANDER } from './game.ts';
@@ -16,7 +18,8 @@ import { SHIP } from './state.ts';
 /** How wide the circle on the map is, in metres, while a place has not been seen. */
 const WIDE = 120;
 /** Somewhere in that circle, but never in the middle: the same spot every time. */
-const roughly = (id: PlaceId): Point => { const p = placeOf(id), a = p.x * 0.7 + p.z * 1.3; return { x: p.x + Math.sin(a) * WIDE * 0.6, z: p.z + Math.cos(a) * WIDE * 0.6 }; };
+const roughly = (id: PlaceId): Point => about(placeOf(id));
+const about = (p: Point): Point => { const a = p.x * 0.7 + p.z * 1.3; return { x: p.x + Math.sin(a) * WIDE * 0.6, z: p.z + Math.cos(a) * WIDE * 0.6 }; };
 
 /** Go to a place, find it, and study it. */
 const find = (id: PlaceId, title: string, text: string, radio: string): MissionStep => ({
@@ -43,6 +46,15 @@ const examine = (id: LabId, title: string, text: string, radio: string): Mission
   where: g => findBuilding(g, LABS[id].at),
   progress: g => { const left = labLeft(g, id), b = findBuilding(g, LABS[id].at); return left !== null ? `Being examined, ${clock(Math.ceil(left))} left` : !b || b.built < 1 ? `Your base has no ${BLD[LABS[id].at].name.toLowerCase()} yet. The samples will keep` : ''; },
   wait: g => labLeft(g, id) || null,
+});
+
+/** Go to a crash or a depot, find it, and open it. */
+const fetch = (id: Exclude<CacheId, 'drop'>, title: string, text: string, radio: string): MissionStep => ({
+  id, title, text, radio,
+  done: g => isOpened(g, id),
+  where: g => isSpotted(g, id) ? siteOf(id) : about(siteOf(id)),
+  around: g => isSpotted(g, id) ? 0 : WIDE,
+  progress: () => '',
 });
 
 export const EXPLORATION: Mission[] = [
@@ -84,5 +96,46 @@ export const EXPLORATION: Mission[] = [
     ],
     end: 'The white world is called Ossa, Commander. It is next on the list of landing sites. It has been on that list for twelve years. Say nothing on the open channel, and finish your base. We are going to need it.',
     reward: 'Your scanner listens the way the stones do. A scan reaches twice as far.',
+  },
+  {
+    id: 'cargo', kind: 'explore', title: 'Lost cargo',
+    about: 'Three supply landers were sent ahead of you and never answered. Find out where they came down, and take what is left.',
+    opens: g => !!(g.s.upgrades.light || g.s.upgrades.rover), after: 'Opens when you have your first rover.',
+    steps: [
+      fetch('courier3', 'Find Courier 3', 'It was the first of three landers that were sent ahead with supplies. It should lie east of the ship.', 'You have wheels now, so here is something for a quiet hour. Three supply landers went down before you and never answered. One of them should lie east of you.'),
+      fetch('courier7', 'Find Courier 7', 'The second lander aimed for the plain in the south. Look for it there.', 'So it crashed, and nobody told us. The next one was aiming for the plain in the south, Commander. I would not expect a soft landing there either.'),
+      fetch('courier11', 'Find Courier 11', 'The last lander is far to the southeast. Its beacon still works now and then. Take the heavy rover.', 'We hear a beacon far to the southeast, on and off. That is Courier 11. If its memory is in one piece, we can learn why everything we drop on Veyra misses.'),
+    ],
+    end: 'That memory is worth more than the cargo, Commander. Something under the ground bends our signal, and now we know by how much. The next care package will come down a lot closer to your door.',
+    reward: 'Care packages land closer to the ship, and the circle on the map is half as wide.',
+  },
+  {
+    id: 'meridian', kind: 'explore', title: 'A suit for nobody',
+    about: 'HELIX laid four sealed depots on Veyra for a crew that never came. Each one holds a piece of the same suit.',
+    opens: g => g.s.foundZero, after: 'Opens when you have found the signal in the northwest.',
+    steps: [
+      fetch('depot1', 'Find depot one', 'Adeyemi’s log has a list of four depots. The first lies north of the ship.', 'Her log has a list in it. Four depots, laid down before she landed, and not one of them is in my files. The first is close to you, in the north.'),
+      fetch('depot2', 'Find depot two', 'The second depot is in the west, a little past her camp.', 'Meridian. I asked what that is, and I was told to ask something else. The second depot is west of you, Commander.'),
+      fetch('depot3', 'Find depot three', 'The third depot is far to the northeast. Take the heavy rover.', 'I have read the packing list twice. That is not a suit for building a base. The third one is far out, to the northeast.'),
+      fetch('depot4', 'Find depot four', 'The last depot lies far to the northwest. Fit the long-range cell before you go.', 'One more, a very long way northwest. Whatever this suit was made for, it was made before anybody had set foot on Veyra.'),
+    ],
+    end: 'For work at depth, in the presence of. In the presence of what, Commander? Wear it, please. I would feel better if you did.',
+    reward: 'The Meridian suit is complete. Worn together, its four pieces give you more air and keep out more radiation.',
+  },
+  {
+    // Starts over each time a package has landed, see dropHits in salvage.ts.
+    id: 'drop', kind: 'explore', title: 'Care package',
+    about: 'The Long Patience drops you something special now and then. It never lands where it should, so you have to go out and fetch it.',
+    opens: g => !!dropDown(g) && !dropDown(g)!.open, after: 'Opens when the first package comes down.',
+    steps: [{
+      id: 'fetch', title: 'Fetch the care package', text: 'It has come down away from the base. Go there and open it.',
+      done: g => !!dropDown(g)?.open,
+      where: g => isSpotted(g, 'drop') ? cacheOf(g, 'drop') : dropDown(g)?.near ?? null,
+      around: g => isSpotted(g, 'drop') ? 0 : dropDown(g)?.wide ?? 0,
+      progress: () => '',
+    }],
+    end: 'Did it arrive in one piece? Good. We will pack another one, Commander. Give us a day or so.',
+    reward: 'The next one is being packed.',
+    finish: g => { const d = dropDown(g); if (d?.was) { g.s.missions!.follow = d.was; delete d.was; } },
   },
 ];
