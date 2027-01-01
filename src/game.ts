@@ -44,7 +44,7 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; ends: { x: number; z: number; up: number; hit: boolean }[] } // up: height as the ground counts it. hit: something stopped it
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
-  | { type: 'alien'; name: AlienCall; what: AlienKind; x: number; z: number } // what the creatures do, for sound and splashes
+  | { type: 'alien'; name: AlienCall; what: AlienKind; x: number; z: number; id?: number } // what the creatures do, for sound and splashes
   | { type: 'crewShot'; who: number; to: Point & { up: number } } // a guard fires
   | { type: 'fallen'; who: number; x: number; z: number }
   | { type: 'hurt'; share: number } // the commander was hit, by this share of their health

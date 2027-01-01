@@ -12,7 +12,9 @@ import './console.css';
 import { actorDust, fired, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
-import { atDoors } from './crew.ts';
+import { atDoors, crewFires, layDown } from './crew.ts';
+import { hasLanded } from './port.ts';
+import { showWild, wildEvent } from './wild.ts';
 import { openBase, openBuilding } from './base.ts';
 import { resetCables, showCables } from './cables.ts';
 import { openCrew } from './crewpage.ts';
@@ -24,7 +26,7 @@ import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent 
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
-import { gunSound, burstSound, hear, heardAt, minedSound, struckSound } from './heard.ts';
+import { alienSound, gunSound, guardSound, burstSound, hear, hurtSound, heardAt, minedSound, struckSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
@@ -136,6 +138,7 @@ async function quit(): Promise<void> {
   showGuides(null, null, null);
   showWalls(null, 0);
   showPosts(null, { x: 0, z: 0 }, 0);
+  showWild(null, 0);
   showStakes(null);
   showRigs([], { x: 0, z: 0 }, 0);
   showCollectors([], { x: 0, z: 0 }, 0);
@@ -156,7 +159,11 @@ function handle(e: GameEvent): void {
     case 'mined': minedSound(e.deposit.kind, game!.s.inRover); if (e.deposit.kind === 'stone' || e.deposit.kind === 'sand') return; return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'shot': showShot(e.weapon, fired(WEAPONS[e.weapon].kick), e.ends); return gunSound(e.weapon);
     case 'burst': showBurst(e); return burstSound(e);
-    case 'struck': showStruck(e); return struckSound(e, e.down);
+    case 'struck': showStruck(e); return struckSound(e, e.down, e.kind);
+    case 'alien': wildEvent(e); return alienSound(e);
+    case 'crewShot': { const at = crewFires(e.who); if (at) { showShot('rifle', at, [{ ...e.to, hit: true }]); guardSound(at); } return; }
+    case 'fallen': return layDown(e.who);
+    case 'hurt': el('hurt').animate([{ opacity: Math.min(1, 0.35 + e.share * 4) }, { opacity: 0 }], { duration: 650, easing: 'ease-out' }); return hurtSound(e.share);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
     case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
@@ -292,9 +299,10 @@ function frame(now: number): void {
     showGuides(g, doomedRoad(), pickedWall());
     showWalls(g, d);
     showPosts(g, who, playing ? d : 0);
+    showWild(g, playing ? d : 0);
     showStakes(g);
     showCables(g, here);
-    show(el('crewTab'), g.s.crew > 0);
+    show(el('crewTab'), hasLanded(g));
     const aboard = isAboard(g) && !g.cutscene;
     showCabin(g.ship.heading, aboard, g.s.stores, !!g.sleep);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);

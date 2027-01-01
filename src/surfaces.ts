@@ -317,6 +317,14 @@ export function gunMaterial(): T.Material {
   return material;
 }
 
+/** For what is alive: finer grain, hardly any dust, and a little light of its own against the black of its shadows. */
+export function creatureMaterial(): T.Material {
+  const material = kitMaterial.clone(), shade = kitShader(new T.Vector3());
+  material.onBeforeCompile = (s, r) => { shade(s, r); s.vertexShader = s.vertexShader.replace('vPanel = panel;', 'vPanel = panel * 2.2;'); s.fragmentShader = s.fragmentShader.replace('float dirt = painted *', 'float dirt = .12 * painted *').replace('float rim =', 'totalEmissiveRadiance += diffuseColor.rgb * .1;\nfloat rim ='); };
+  material.customProgramCacheKey = () => 'creature';
+  return material;
+}
+
 /** A soft round spot, for dust, sparks and pools of light. */
 export const softSpot = (() => {
   const c = document.createElement('canvas');

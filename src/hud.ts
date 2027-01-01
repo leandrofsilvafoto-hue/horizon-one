@@ -1,6 +1,7 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
+import { ALIENS } from './aliens.ts';
 import { BLD, CORPS, DAY, ITEMS, PRACTICE, RES, TUNE, WEAPONS, isPost, type ItemKind } from './data.ts';
 import { offShip, shipStation } from './aboard.ts';
 import { sleepProblem } from './sleep.ts';
@@ -138,6 +139,8 @@ function noteworthy(g: Game): Note | null {
   if (bed) return { at: p, up: 3, name: o.sick ? 'Curing radiation sickness' : 'Treatment', text: canWork(g, bed) ? `${clock(Math.ceil(o.treat!))} left. Goes on while the game is closed` : 'Waiting for power', bad: !canWork(g, bed), progress: 1 - o.treat! / o.whole! };
   if (g.sweep) { const o = about(g.sweep); return { at: o.at, up: 3, name: o.name, text: 'Brushing off the sand. Stay close', progress: 1 - dustOf(g.sweep) }; }
   const mark = aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
+  const beast = mark?.kind === 'alien' ? g.wild.all.find(a => a.id === mark.id) : undefined;
+  if (mark && (beast || mark.kind === 'nest')) return { at: mark, up: mark.up + (beast ? mark.r : 2.6) + 0.5, name: beast ? ALIENS[beast.what].name : 'Burrow', text: `${round(distance(p, mark))} m away`, progress: mark.health / mark.whole };
   if (mark) return { at: mark, up: mark.up + 0.9, name: mark.kind === 'target' ? 'Target' : 'Practice drone', text: `${round(distance(p, mark))} m away. ${left}`, progress: mark.health / mark.whole };
   if (bout && !g.use) return { at: p, up: 3, name: 'Target practice', text: g.arms.out ? left : `${left}. Take out your weapon` };
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };

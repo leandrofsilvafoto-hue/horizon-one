@@ -1,4 +1,5 @@
 // The round map: real height lines, what is around you, and a compass ring.
+import { nestCleared, nests } from './aliens.ts';
 import { BLD } from './data.ts';
 import { others, rovers, hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
@@ -161,6 +162,13 @@ export function drawRadar(g: Game): void {
   for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const o of s.people ?? []) dot(o, 4 * small, R.home);
+  for (const a of g.wild.all) dot(a, (a.what === 'breaker' ? 8 : 5) * small, LOOK.wild.dot);
+  for (const n of nests) if (g.wild.nests.has(n.id) || s.wild?.cleared[n.id] !== undefined) { // a burrow you know: a ring with a cross through it once it is empty
+    const at = near(p, n), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, r = 10 * small;
+    c.strokeStyle = LOOK.wild.dot; c.lineWidth = 4; c.globalAlpha = nestCleared(g, n.id) ? 0.45 : 1;
+    c.beginPath(); c.arc(x, y, r, 0, 7); if (nestCleared(g, n.id)) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); } c.stroke();
+    c.globalAlpha = 1; c.lineWidth = 2;
+  }
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
 

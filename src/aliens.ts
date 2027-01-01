@@ -49,10 +49,10 @@ export const WILD = {
   guard: { range: 30, every: 0.45, hit: 9 }, // guards on foot, once there is an armory
 };
 
-/** Burrows. Places chosen on open, level ground away from ore, fields and mines. Saves store the ids, so add new ones at the end. big: a breaker lives there. */
+/** Burrows. Places chosen on open, level ground, away from ore, fields, mines and everything else there is to find. Saves store the ids, so add new ones at the end. big: a breaker lives there. */
 export const nests: (Point & { id: number; name: string; big?: true })[] = [
-  { id: 1, x: -354, z: -324, name: 'Burrow behind the wreck' }, { id: 2, x: 598, z: -168, name: 'Eastern burrow' }, { id: 3, x: -140, z: 638, name: 'Southern burrow' },
-  { id: 4, x: -646, z: 72, name: 'Western burrow' }, { id: 5, x: 926, z: -592, name: 'Great burrow', big: true }, { id: 6, x: -806, z: 754, name: 'Deep burrow', big: true },
+  { id: 1, x: -354, z: -324, name: 'Burrow behind the wreck' }, { id: 2, x: 598, z: -168, name: 'Eastern burrow' }, { id: 3, x: 148, z: -608, name: 'Northern burrow' },
+  { id: 4, x: 472, z: 440, name: 'Southern burrow' }, { id: 5, x: 926, z: -592, name: 'Great burrow', big: true }, { id: 6, x: -806, z: 754, name: 'Deep burrow', big: true },
 ];
 
 /** One of them. home: the burrow it belongs to, or 0 in an attack. goal: what it goes for. */
@@ -94,7 +94,7 @@ function drop(g: Game, gone: (a: Alien) => boolean): void {
   g.wild.all = g.wild.all.filter(a => !out.has(a));
   g.marks = g.marks.filter(m => !out.has(m));
 }
-const call = (g: Game, name: AlienCall, a: Point & { what?: AlienKind }) => g.events.push({ type: 'alien', name, what: a.what ?? 'skitter', x: a.x, z: a.z });
+const call = (g: Game, name: AlienCall, a: Point & { what?: AlienKind; id?: number }) => g.events.push({ type: 'alien', name, what: a.what ?? 'skitter', x: a.x, z: a.z, id: a.id });
 export type AlienCall = 'notice' | 'bite' | 'spit' | 'splash' | 'die' | 'burst' | 'roar';
 
 /* ---------- Burrows ---------- */

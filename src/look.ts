@@ -127,6 +127,8 @@ export const LOOK = {
   picture: { exposure: 1.25, contrast: 0.32, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
 
   // Weapons fire. round: tracers. plasma: [core, edge]. eye: the lamp of a practice drone.
+  // The creatures: graphite shells, bone, and a glow like acid. light: what a burrow throws on the ground. hurt: the edge of the screen when one bites.
+  wild: { shell: '#353c46', ridge: '#1d2127', flesh: '#5a302c', bone: '#aaa496', glow: '#a8ff2e', eye: '#dcff5a', sac: '#93b52c', rock: '#474d57', light: '#86d420', dot: '#ff4a2a' },
   shots: { round: '#ffd9a0', flash: '#ffb45e', plasma: ['#eafcff', '#3fb6ff'], eye: '#ff5a24', spark: '#ffc27a' },
   guns: { dark: '#2a2f36', band: '#3b434b', frame: '#56606a', rubber: '#1f2429', steel: '#8b959d', lens: '#5a78c8', laser: '#ff3a24' }, // bare steel, coated glass and the pointer
 

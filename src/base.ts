@@ -17,7 +17,8 @@ import { PILLARS, pillarLeft } from './pillars.ts';
 import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, isPowered, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
-import { openCrew } from './crewpage.ts';
+import { openCrew, relief } from './crewpage.ts';
+import { askForCrew } from './resupply.ts';
 import { FLIGHT, callShip, hasLanded, portShip } from './port.ts';
 import { refill, startCable } from './simulation.ts';
 import { weaponFacts } from './commander.ts';
@@ -97,7 +98,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
     return meter('Your health', `${round(o.health * 100)}%`, o.health) + meter('Your radiation', `${round(o.dose * 100)}%`, o.dose) + facts(['Condition', o.sick ? 'Radiation sickness' : o.dose >= BODY.high ? 'Too much radiation' : o.health < 0.98 ? 'Hurt' : 'In good health'], ['Radiation sickness takes', span(quickest)])
       + (o.treat !== undefined ? meter('Treatment', `${clock(ceil(o.treat))} left`, 1 - o.treat / o.whole!) : '');
   },
-  comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
+  comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']) + relief(g),
 };
 const timeLeft = (l: Grid): [string, string] => { const time = batteryTime(l); return [l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty']; };
 
@@ -205,6 +206,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (what === 'flip') { flip(g, b); return show(now, true); }
     if (what === 'trial') { const no = startTrial(g, b); if (no) g.events.push({ type: 'toast', text: no + '.' }); return closeSheet(); }
     if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
+    if (what === 'relief') { askForCrew(g); return show(now, true); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);
     if (what === 'drop') cancelJob(g, id, +which);
@@ -215,7 +217,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
 }
 
 /** Sends the crew ship up or calls it back. */
-const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portFlight ? 'The ship is moving' : !g.s.crew ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
+const shipButton = (g: Game) => act('ship', hasLanded(g) && !g.portFlight && !g.s.resupply, g.s.resupply ? 'Ship two is fetching your new crew' : g.portFlight ? 'The ship is moving' : !hasLanded(g) ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
 
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';

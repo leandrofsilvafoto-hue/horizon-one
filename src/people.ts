@@ -34,8 +34,8 @@ export type Doing = {
 type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; aboard?: true; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
 
 export const crewOf = (g: Game): Person[] => g.s.people ?? [];
-export const nameOf = (p: Person): string => PEOPLE[p.who % PEOPLE.length].name;
-export const tradeOf = (p: Person) => PEOPLE[p.who % PEOPLE.length];
+export const nameOf = (p: { who: number }): string => PEOPLE[p.who % PEOPLE.length].name;
+export const tradeOf = (p: { who: number }) => PEOPLE[p.who % PEOPLE.length];
 export const loadOf = (p: Person): number => ITEMS.reduce((n, k) => n + (p.load[k] ?? 0), 0);
 export const doingOf = (g: Game, p: Person): Doing | null => g.crew.get(p.who) ?? null;
 export const placeName = (g: Game, id: number): string => {
