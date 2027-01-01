@@ -1,5 +1,6 @@
 // The menus of the base. Base tab: the stores and every kind of building you have. Walk up to a building and tap Open for its own menu, where you make things.
 // The base keeps working while these are open, so they are drawn again a few times a second.
+import { gunRange, gunRate, inField, isDark, postText, startTrial } from './defenses.ts';
 import { crewAsleep } from './sleep.ts';
 import { BLD, BUILDINGS, DAY, GAIN, HOUR, ITEMS, RECIPES, RES, TUNE, UPG, WEAPONS, type BuildingKind, type Cost, type ItemKind, type UpgradeId, type WeaponId } from './data.ts';
 import { airHere, buildLeft, countOnline, pace, rovers, sunShare, type Game } from './game.ts';
@@ -13,7 +14,7 @@ import { topLevel } from './levels.ts';
 import { distance } from './maths.ts';
 import { crags } from './crags.ts';
 import { PILLARS, pillarLeft } from './pillars.ts';
-import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
+import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, isPowered, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
@@ -88,6 +89,9 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
     return meter(mine.length > 1 ? `Quarry ${i + 1}, stone yard` : 'Stone yard', `${inBin(b)}/${binSize(b)}`, binShare(b)) + facts(['Stone and sand', `${b.tray?.stone ?? 0} and ${b.tray?.sand ?? 0}`], ['Cuts', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`], ['Working on', left ? `The pillar, ${left} units left` : 'The pit below it']);
   }).join('') + '<p class="hint">Take out what you need, send somebody from your crew to fetch it, or bring stone and sand here. Park the excavator beside it to unload straight from its cargo.</p>',
   command: (_, mine) => facts(['Improves buildings within', `${best(mine, TUNE.commandReach)} m`]),
+  turret: (g, mine) => mine.map((b, i) => facts([mine.length > 1 ? `Turret ${i + 1}` : 'Now', postText(g, b)], ['Reaches', `${round(gunRange(g, b))} m`], ['Shots', `${short(gunRate(g, b))} a second`])).join('') + '<p class="hint">Under Crew, tell somebody to hold it. It then sees further and fires faster.</p>',
+  searchlight: (g, mine) => mine.map((b, i) => facts([mine.length > 1 ? `Searchlight ${i + 1}` : 'Now', postText(g, b)], ['Reaches', `${round(gunRange(g, b))} m`])).join(''),
+  lamp: (g, mine) => { const no = mine.filter(b => !inField(g, b)).length; return facts(['Working', `${mine.length - no} of ${mine.length}`], ['Now', isDark(g.s) ? 'On' : 'They come on after dark']) + (no ? `<p class="stop">${no === 1 ? 'One stands' : `${no} stand`} too far from a building with power. They must be within ${TUNE.lampReach} m.</p>` : ''); },
   medical: (g, mine) => {
     const o = bodyOf(g), quickest = Math.min(...mine.map(b => GAIN.cure[levelOf(b) - 1]));
     return meter('Your health', `${round(o.health * 100)}%`, o.health) + meter('Your radiation', `${round(o.dose * 100)}%`, o.dose) + facts(['Condition', o.sick ? 'Radiation sickness' : o.dose >= BODY.high ? 'Too much radiation' : o.health < 0.98 ? 'Hurt' : 'In good health'], ['Radiation sickness takes', span(quickest)])
@@ -180,6 +184,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
   const atWork = crewOf(g).filter(p => p.order?.job === 'work' && p.order.at === id);
   const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
   const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
+    + (b.kind === 'turret' && b.built >= 1 ? act('trial', isPowered(g, b), 'Try it on a target') : '')
     + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
     + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
     + makes.map(m => item(m, isWeapon(m) ? photo(thumbs[m]) : isUpgrade(m) || m === 'signal' || m === 'spare' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, isWeapon(m) && up[m] ? m === primaryOf(g) ? 'On your back' : WEAPONS[m].slot === 'sidearm' ? 'On your thigh' : 'In the rack' : note(m), m === now, !whyNot(g, b, m))).join('')
@@ -198,6 +203,7 @@ export function openBuilding(g: Game, id: number, seen?: MakeId, again = false):
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
     if (what === 'flip') { flip(g, b); return show(now, true); }
+    if (what === 'trial') { const no = startTrial(g, b); if (no) g.events.push({ type: 'toast', text: no + '.' }); return closeSheet(); }
     if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as MakeId);

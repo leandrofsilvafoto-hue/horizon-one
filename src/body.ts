@@ -108,7 +108,7 @@ export function startTreatment(g: Game, b: Building): string {
   const o = bodyOf(g);
   o.whole = o.treat = treatmentTime(g, b);
   o.bed = b.id;
-  g.placing = g.cabling = g.paving = null;
+  g.placing = g.cabling = g.paving = g.walling = null;
   g.refilling = false;
   g.events.push({ type: 'sound', name: 'online' }, { type: 'save' });
   return '';

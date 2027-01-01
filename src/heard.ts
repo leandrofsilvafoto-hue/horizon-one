@@ -13,6 +13,7 @@ import { anyOf, hum, shot, type How } from './sound.ts';
 import type { Building } from './state.ts';
 import { isSite } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
+import { underWay, wallMiddle, wallsOf } from './walls.ts';
 import { fields, lava } from './vents.ts';
 import { kindOf, vehicleOf } from './vehicles.ts';
 
@@ -39,6 +40,11 @@ function ask(name: string, p: Point, reach: number, level: number, how: How = {}
   if (level > 0.004 && level > (had?.level ?? 0)) loudest.set(name, { level, how: { pan: side(p), cut: dull(p, reach, indoors), ...how } });
 }
 const once = (names: string[], p: Point, reach: number, gain: number, how: How = {}, indoors = false) => anyOf(names, { gain: gain * near(p, reach) * (walled && !indoors ? 0.35 : 1), pan: side(p), cut: dull(p, reach, indoors), wet: 0.2, bus: 'world', ...how });
+
+/** A single sound from a place: a gate that moves, a turret that fires. */
+export function heardAt(name: 'gate' | 'turret', p: Point): void {
+  if (name === 'gate') { once(['servo'], p, 45, 0.5, { rate: 0.6 }); once(['door'], p, 45, 0.3, { rate: 0.7 }); } else { once(['pulse'], p, 110, 0.5, { rate: 1.7 }); once(['thud'], p, 70, 0.35, { rate: 1.6 }); }
+}
 
 /** When each thing that sounds now and then is next heard. */
 const later = new Map<string, number>();
@@ -67,11 +73,13 @@ const WORK: Partial<Record<BuildingKind, Work>> = {
   reactor: { idle: [['deep', 0.55, 0.9], ['hum', 0.3, 0.6]] },
   battery: { idle: [['hum', 0.1, 1.5]] },
   spaceport: { idle: [['hum', 0.1, 0.7]] },
+  turret: { idle: [['hum', 0.07, 1.8]], work: [['servo', 0.1, 1.3]] },
+  searchlight: { idle: [['hum', 0.07, 1.6]] },
 };
 const BUILD = [...HAMMER, 'screw', 'ratchet', 'weld', 'winch', 'scrape', 'clatter'];
 
 function work(g: Game, here: Building | null): void {
-  const sites: Building[] = [];
+  const sites: (Point & { id: number })[] = wallsOf(g.s).filter(w => underWay(w) && distance(w.a, ears) < 75).map(w => ({ ...wallMiddle(w), id: w.id }));
   for (const b of g.s.buildings) {
     if (distance(b, ears) > 75) continue;
     if (b.built < 1 || b.improving) { if (!isSite(b)) sites.push(b); if (b.built < 1) continue; }

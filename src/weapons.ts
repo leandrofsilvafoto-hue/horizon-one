@@ -9,13 +9,14 @@ import { isBelow, mineAt, rockAt } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { FOOT, WALL, planOf, toPlan } from './plans.ts';
 import { isPowered } from './power.ts';
-import type { Arms, Building } from './state.ts';
+import { levelOf, type Arms, type Building } from './state.ts';
+import { WALLS, crossing, onWall, stopsShots, wallHigh, wallsOf } from './walls.ts';
 import { vehicleOf } from './vehicles.ts';
 
 const { sin, cos, min, max, hypot, atan2, abs, PI, random } = Math;
 
-/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target. Aliens go here too. */
-export type Mark = Point & { id: number; kind: 'drone'; up: number; r: number; health: number; whole: number };
+/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target for the commander, target one for turrets. Aliens go here too. */
+export type Mark = Point & { id: number; kind: 'drone' | 'target'; up: number; r: number; health: number; whole: number };
 /** A ball of plasma on its way. up: height as the ground counts it, not above the ground. dx, dz, du: which way. left: metres it still has. */
 export type Bolt = Point & { up: number; dx: number; dz: number; du: number; left: number };
 /** What the commander's weapons are doing now. None of it is saved. */
@@ -65,7 +66,7 @@ export function carry(g: Game, id: WeaponId): string {
 export function holstered(g: Game): string {
   if (g.s.inRover) return 'Leave the rover first';
   if (isAboard(g) || inside(g)) return 'Not in here';
-  return g.cutscene || g.sleep || g.sweep || g.placing || g.cabling || g.paving || inTreatment(g) ? 'Not now' : '';
+  return g.cutscene || g.sleep || g.sweep || g.placing || g.cabling || g.paving || g.walling || inTreatment(g) ? 'Not now' : '';
 }
 /** The weapon button: take one out, or change to the other. With only one, the same button puts it away. */
 export function drawWeapon(g: Game): void {
@@ -118,6 +119,7 @@ export function clearWay(g: Game, from: Point & { up: number }, way: { dx: numbe
     for (const b of g.s.buildings) { const f = FOOT[b.kind]; if (b.kind !== 'pad' && b.built > 0 && along(b, hypot(max(f.front, f.back), f.side))) all.push((p, over) => inBuilding(b, p, over)); }
     for (const c of g.ship.circles) if (along(c, c.r)) all.push((p, over) => over < 5.6 && distance(c, p) < c.r);
     for (const r of rovers(g.s)) for (const k of vehicleOf(r).body) { const c = { x: r.x + sin(r.heading) * k, z: r.z + cos(r.heading) * k }, wide = vehicleOf(r).wide; if (along(c, wide)) all.push((p, over) => over < 2.2 && distance(c, p) < wide); }
+    for (const w of wallsOf(g.s)) if (stopsShots(g, w) && (crossing(from, { x: from.x + way.dx * far, z: from.z + way.dz * far }, w.a, w.b) || onWall(w, from).far < 1)) all.push((p, over) => over < wallHigh(w) && onWall(w, p).far < WALLS.thick[levelOf(w) - 1] / 2);
     for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (along(c, c.reach)) for (const w of c.walls) if (along(w, w.r)) all.push(p => distance(w, p) < w.r);
   }
   // Half a metre at a time, then back to where the surface is.

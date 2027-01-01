@@ -508,6 +508,59 @@ async function aboard() {
   files.close();
 }
 
-const parts = { aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels };
+/** Mark out a fence by hand, build it, raise it to stone, and repair it. */
+async function defenses() {
+  const { files, open, errors } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(1500);
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.tap('#tourSkip');
+  await page.evaluate(() => { const g = window.horizon.game; g.deposits.forEach(d => { d.amount = 0; }); Object.assign(g.s, { x: 0, z: -34 }); });
+  const touch = await context.newCDPSession(page), finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });
+  await page.waitForTimeout(1500);
+  await page.tap('#third');
+  await page.tap('[data-id=wall]');
+  await page.waitForSelector('#wallTools:not(.hide)');
+  await page.waitForTimeout(2500); // the camera climbs
+  await finger('touchStart', [440, 420]); await page.waitForTimeout(150);
+  await finger('touchMove', [720, 420]); await page.waitForTimeout(500);
+  await shot(page, '30-fence');
+  await finger('touchEnd');
+  await page.waitForFunction(() => window.horizon.game.s.walls?.length > 0, null, { timeout: 15000 });
+  await page.tap('#doneWall');
+  await page.waitForSelector('#wallTools', { state: 'hidden' });
+
+  // Bring the iron, and the fence stands.
+  const beside = () => page.evaluate(() => { const g = window.horizon.game, w = g.s.walls[0]; g.s.x = (w.a.x + w.b.x) / 2; g.s.z = (w.a.z + w.b.z) / 2 + 1.2; for (const k in g.s.pack) g.s.pack[k] = 90; });
+  await beside();
+  await page.waitForFunction(() => window.horizon.game.use?.kind === 'wall', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.tap('[data-id=all]');
+  await page.waitForFunction(() => window.horizon.game.s.walls[0].built > 0, null, { timeout: 30000 });
+  await page.evaluate(() => { for (const w of window.horizon.game.s.walls) { w.built = 1; delete w.fed; } });
+
+  // It comes down, is repaired, and then goes up a level.
+  await page.evaluate(() => { window.horizon.game.s.walls[0].harm = 1; });
+  await beside();
+  await page.waitForFunction(() => window.horizon.game.use?.kind === 'wall' && !document.querySelector('#action').classList.contains('hide'), null, { timeout: 30000 });
+  await page.tap('#action');
+  assert.match(await page.textContent('#sheet'), /come down/);
+  await page.tap('[data-id=mend]');
+  await page.evaluate(() => { window.horizon.game.s.walls[0].mending = 0.2; });
+  await page.waitForFunction(() => !(window.horizon.game.s.walls[0].harm > 0.01), null, { timeout: 30000 });
+  await page.evaluate(() => window.horizon.game.events.push({ type: 'openWall', wall: window.horizon.game.s.walls[0].id }));
+  await page.waitForSelector('[data-id=raise]:not([disabled])', { timeout: 30000 });
+  await shot(page, '31-wall');
+  await page.tap('[data-id=raise]');
+  await page.tap('[data-id=all]');
+  await page.waitForFunction(() => window.horizon.game.s.walls[0].improving !== undefined, null, { timeout: 30000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+  files.close();
+}
+
+const parts = { aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

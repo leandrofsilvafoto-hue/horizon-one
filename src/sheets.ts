@@ -1,5 +1,5 @@
 // The menus over the game: build, system and the Horizon Zero log. The commander menu is in commander.ts, the base and its buildings in base.ts.
-import { BLD, BUILDINGS, ITEMS, RECIPES, RES, TUNE, type BuildingKind, type Cost, type ItemKind } from './data.ts';
+import { BLD, BUILDINGS, ITEMS, RECIPES, RES, TUNE, isPost, type BuildingKind, type Cost, type ItemKind } from './data.ts';
 import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
 import { atBase, atHand, whereIs } from './hands.ts';
 import { span } from './hud.ts';
@@ -8,7 +8,7 @@ import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
 import type { Settings } from './save.ts';
 import { isMachine } from './underground.ts';
-import { buildProblem, canBuild, startCable, startRoad } from './simulation.ts';
+import { buildProblem, canBuild, startCable, startRoad, startWalls } from './simulation.ts';
 import { setStage } from './stage.ts';
 import { ZERO_LOG } from './story.ts';
 import { symbol } from './symbols.ts';
@@ -78,6 +78,8 @@ export const row = (...buttons: string[]) => `<div class="row">${buttons.join(''
 
 /** Facts, one thin line each. */
 export const facts = (...all: [name: string, value: string][]) => `<dl>${all.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+/** What something costs, in words. */
+export const costText = (cost: Cost) => ITEMS.filter(k => cost[k]).map(k => `${cost[k]} ${RES[k].name.toLowerCase()}`).join(', ');
 /** What something costs, against what is there. have: what counts. not: the building it is for, so nobody is sent there to fetch things. */
 export const costList = (g: Game, cost: Cost, have: Readonly<Cost>, not = -1) => '<div class="costs">' + ITEMS.filter(k => cost[k]).map(k => {
   const got = have[k] ?? 0, need = cost[k]!;
@@ -109,12 +111,12 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = atHand(g, 'cable');
   const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
   setStage(seen);
-  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + list.join('') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it'), `<h3>${b.name}</h3><p>${b.text}</p>`
+  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + tool('wall', 'Fence', 'Fence and walls', 'Close off the base, with gates where roads run through') + list.join('') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it'), `<h3>${b.name}</h3><p>${b.text}</p>`
     + facts(['Time to build', span(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} kW` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} kW`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
-    + '<h4>At the base now</h4>' + costList(g, b.cost, atBase(g)) + '<p class="hint">Mark out the place first, then carry the materials to it.</p>' + (g.s.roads.length || isMachine(seen) ? act(seen, ok, ok ? 'Mark out the place' : buildProblem(g, seen)) : act('road', true, 'Lay a road first'))), id => {
+    + '<h4>At the base now</h4>' + costList(g, b.cost, atBase(g)) + '<p class="hint">Mark out the place first, then carry the materials to it.</p>' + (g.s.roads.length || isMachine(seen) || isPost(seen) ? act(seen, ok, ok ? 'Mark out the place' : buildProblem(g, seen)) : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
     closeSheet();
-    if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else choose(id as BuildingKind);
+    if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else if (id === 'wall') startWalls(g); else choose(id as BuildingKind);
   }, undefined, 'build');
 }
 
@@ -124,6 +126,7 @@ const HOW_TO: [string, string][] = [
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear. The right bumper takes out your weapon.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
   ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],
+  ['Defenses', 'Fence and walls is in the Build menu. Raise a fence to stone and then to armour by walking up to it. Turrets and searchlights need a cable. Your crew can hold them or walk along the walls, under Crew. Base lights need no power, only a building with power close by.'],
   ['Weapons', 'An armory makes weapons and ammunition. Tap the weapon button to take one out, tap it again to change to the other. Hold Fire, and you turn to the nearest target by yourself. Reloading uses one box from your backpack.'],
   ['Air', 'Fill your suit at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it. Progress saves by itself.'],
   ['Body', 'Health comes back when you rest indoors. Uranium gives off radiation, also in your backpack, and needs the radiation suit. In the red for three minutes, you get radiation sickness, and only the medical center cures it.'],

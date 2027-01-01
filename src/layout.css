@@ -85,7 +85,7 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 [data-fit=tablet] #hud #stores { --count: 16px; } [data-fit=tablet] #goal > b { font-size: 16px; } [data-fit=tablet] #goal > span { font-size: 14px; } [data-fit=tablet] #vitals { width: 210px; }
 [data-fit=phone] #hud #stores { --count: 12px; } [data-fit=phone] #stores div { flex-basis: calc((100% - 28px) / 5); grid-template-columns: auto; justify-items: center; row-gap: 2px; padding: 1px 0; } [data-fit=phone] #stores #tuck { width: 28px; } [data-fit=phone] #stores:not(.tucked) #tuck { height: auto; }
 [data-fit=phone] #hud:not(.named) #bearing { display: none; }
-[data-fit=phone] :is(.tools, #roadTools) button { padding: 0 9px; font-size: 12px; } [data-fit=phone] :is(.tools, #roadTools) button::before { display: block; margin: 0 auto 4px; }
+[data-fit=phone] .tools button { padding: 0 9px; font-size: 12px; } [data-fit=phone] .tools button::before { display: block; margin: 0 auto 4px; }
 /* Little height: one message at a time, and the words of the objective wait until it is gone */
 @media (max-height: 700px) { [data-fit=phone] #middle:has(#toast:not(.hide)) #radio, [data-fit=phone] #middle:has(:is(#radio, #toast):not(.hide)) .words { display: none; } }
-@media (max-width: 800px) and (max-height: 480px) { [data-fit=phone] #middle { left: calc(var(--left) + 196px); right: calc(var(--right) + var(--side)); width: auto; transform: none; } }
+@media (max-width: 800px) and (max-height: 480px) { [data-fit=phone] #middle { left: calc(var(--left) + 196px); right: calc(var(--right) + var(--side)); width: auto; transform: none; } [data-fit=phone] #toast { align-self: flex-start; max-width: calc(100% - 40px); font-size: 13px; } }

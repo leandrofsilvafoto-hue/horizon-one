@@ -3,9 +3,9 @@ import * as T from 'three';
 import { distance, type Point } from './maths.ts';
 import { groundAt } from './planet.ts';
 import type { Game } from './game.ts';
-import type { Worn } from './state.ts';
+import type { Wall, Worn } from './state.ts';
 import { kitCopy, kitMaterial } from './surfaces.ts';
-import { about, dustOf, harmOf, isBuilding, things } from './wear.ts';
+import { about, dustOf, harmOf, isBuilding, isWall, things, type Thing } from './wear.ts';
 import { SMOKES, puff, smoke } from './world.ts';
 import { LOOK } from './look.ts';
 import { me } from './game.ts';
@@ -16,6 +16,15 @@ import { me } from './game.ts';
 export function canWear(meshes: T.InstancedMesh[], room: number): void {
   const all = new T.InstancedBufferAttribute(new Float32Array(room * 3), 3);
   for (const m of meshes) m.geometry.setAttribute('wear', all);
+}
+/** The same for a list that has outgrown its mesh: a shape of its own, with what was known so far. old: the mesh before, whose shape is thrown away. */
+export function roomForWear(m: T.InstancedMesh, old?: T.InstancedMesh): void {
+  if (old) m.geometry = m.geometry.clone();
+  canWear([m], m.instanceMatrix.count);
+  if (!old) return;
+  const shape = (old.userData.fine as T.BufferGeometry | undefined) ?? old.geometry, was = shape.getAttribute('wear');
+  if (was) (m.geometry.getAttribute('wear') as T.InstancedBufferAttribute).array.set(was.array);
+  shape.dispose();
 }
 /** Write how worn number i is. seed: any number, so that no two of a kind have the same stains. */
 export function setWear(m: T.InstancedMesh, i: number, t: Worn, seed: number): void {
@@ -39,7 +48,7 @@ export function wearAlone(group: T.Object3D): (t: Worn, seed?: number) => void {
 
 /** Smoke from what is badly damaged, and sparks from what is broken. */
 export function wearSmoke(g: Game, d: number): void {
-  const eye: Point = me(g), smoking = things(g).filter(t => harmOf(t) >= 0.7 && t.mending === undefined && distance(about(t).at, eye) < 120);
+  const eye: Point = me(g), smoking = things(g).filter((t): t is Exclude<Thing, Wall> => !isWall(t)).filter(t => harmOf(t) >= 0.7 && t.mending === undefined && distance(about(t).at, eye) < 120);
   const most = SMOKES / 3.2 / smoking.length; // so that each cloud has time to rise
   for (const t of smoking) {
     const harm = harmOf(t), { at, reach } = about(t);

@@ -33,6 +33,8 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Straight"] { --icon: url("./icons/line.svg"); }
 [data-is="Remove"] { --icon: url("./icons/eraser.svg"); }
 [data-is="Undo"] { --icon: url("./icons/arrow-back-up.svg"); }
+[data-is="Fence"] { --icon: url("./icons/fence.svg"); }
+[data-is="Gate"] { --icon: url("./icons/gate.svg"); }
 [data-is="Listen"] { --icon: url("./icons/headphones.svg"); }
 [data-is="Place"] { --icon: url("./icons/check.svg"); }
 [data-is="Sleep"], [data-is="Wake up"] { --icon: url("./icons/moon.svg"); }

@@ -24,7 +24,7 @@ import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent 
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
-import { gunSound, burstSound, hear, minedSound, struckSound } from './heard.ts';
+import { gunSound, burstSound, hear, heardAt, minedSound, struckSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
@@ -45,6 +45,10 @@ import { scan } from './finding.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { homeward, newCourse } from './round.ts';
 import { openSaves, readSettings, readTracks, writeSettings, writeSlot, writeTracks, type Settings } from './save.ts';
+import { drawWall, moveWalling, nextWallTool, pickedWall, pressWall, setUpWalling } from './walling.ts';
+import { openWall } from './wallpage.ts';
+import { showWalls } from './fencing.ts';
+import { showPosts, turretShot } from './guard.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
@@ -128,7 +132,10 @@ async function quit(): Promise<void> {
   game = null;
   showPlacing(null);
   moveRoading(null, { x: 0, y: 0 }, 0);
-  showGuides(null, null);
+  moveWalling(null, { x: 0, y: 0 }, 0);
+  showGuides(null, null, null);
+  showWalls(null, 0);
+  showPosts(null, { x: 0, z: 0 }, 0);
   showStakes(null);
   showRigs([], { x: 0, z: 0 }, 0);
   showCollectors([], { x: 0, z: 0 }, 0);
@@ -157,6 +164,9 @@ function handle(e: GameEvent): void {
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
     case 'openCrew': letGo(); return openCrew(game!, e.who);
     case 'aboard': letGo(); return openShipStation(game!, e.station);
+    case 'openWall': letGo(); return openWall(game!, e.wall);
+    case 'soundAt': return heardAt(e.name, e);
+    case 'fire': return turretShot(game!, e);
     case 'openRover': letGo(); return openStorage(game!, { at: 'rover' });
     case 'readLog': letGo(); return openLog(() => { if (game) finishLog(game); });
   }
@@ -198,24 +208,25 @@ const stopped = () => sheetOpen() || touring();
 const act = (f: (g: Game) => void) => () => { if (game && !stopped() && !game.cutscene) { f(game); runEvents(); } };
 const controls: Controls = {
   playing: () => !!game && !stopped(),
-  action: () => { if (touring()) nextStop(); else if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : pressAction(g))(); },
+  action: () => { if (touring()) nextStop(); else if (game?.cutscene?.kind === 'landing' && !sheetOpen()) skipArrival(game); else act(g => g.paving ? pressRoad(g) : g.walling ? pressWall(g) : pressAction(g))(); },
   second: act(pressSecond),
   third: act(g => {
     if (g.sleep || isAboard(g)) return;
     if (g.arms.out) { const no = reload(g); if (no) g.events.push({ type: 'toast', text: no + '.' }, { type: 'sound', name: 'empty' }); return; }
     if (g.paving) return nextTool();
+    if (g.walling) return nextWallTool();
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
   arms: act(drawWeapon),
-  scan: act(g => { if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
+  scan: act(g => { if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving && !g.walling) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
   gear: act(g => { if (g.sleep) return; letGo(); openCommander(g); }),
-  drawing: () => !!game?.paving,
-  draw: (stage, x, y) => { if (game) { drawRoad(game, stage, x, y); runEvents(); } },
+  drawing: () => !!game?.paving || !!game?.walling,
+  draw: (stage, x, y) => { if (game) { (game.walling ? drawWall : drawRoad)(game, stage, x, y); runEvents(); } },
   menu: () => {
     if (touring()) endTour();
     else if (sheetOpen()) closeSheet();
-    else if (game?.placing || game?.paving) act(pressSecond)();
+    else if (game?.placing || game?.paving || game?.walling) act(pressSecond)();
     else if (game) menu();
   },
 };
@@ -252,7 +263,7 @@ function frame(now: number): void {
       while (owed >= TICK && game === g && (!stopped() || sheetRuns())) {
         owed -= TICK;
         before = remember(g);
-        if (sheetOpen() || g.paving) tickBase(g); // the suit does not use air while you plan
+        if (sheetOpen() || g.paving || g.walling) tickBase(g); // the suit does not use air while you plan
         else {
           g.input = { ...direction(), mine: holdingAction() };
           tick(g);
@@ -277,7 +288,10 @@ function frame(now: number): void {
     showDigging(g.s.seams);
     showPlacing(g.placing);
     moveRoading(g, playing ? pointing() : { x: 0, y: 0 }, d);
-    showGuides(g, doomedRoad());
+    moveWalling(g, playing ? pointing() : { x: 0, y: 0 }, d);
+    showGuides(g, doomedRoad(), pickedWall());
+    showWalls(g, d);
+    showPosts(g, who, playing ? d : 0);
     showStakes(g);
     showCables(g, here);
     show(el('crewTab'), g.s.crew > 0);
@@ -288,7 +302,7 @@ function frame(now: number): void {
     viewRoom(here, camera.position);
     landerShip().open(aboard ? viewCabin(g.ship.heading, camera.position, dozing(g)) : 0);
     if (playing) showHud(g, d);
-    showTimers(g, playing && !g.cutscene && !g.paving && !here && !aboard, d);
+    showTimers(g, playing && !g.cutscene && !g.paving && !g.walling && !here && !aboard, d);
     showSleep(g);
     if (settings.showFps) el('fps').textContent = fps + ' fps';
   }
@@ -344,6 +358,7 @@ async function boot(): Promise<void> {
   setTabs(openTab);
   el('tuck').onclick = () => { change('stores'); };
   setUpRoading(() => game, act(pressSecond));
+  setUpWalling(() => game, act(pressSecond));
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));
   setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);

@@ -6,13 +6,15 @@ import { me, rovers, type Game } from './game.ts';
 import { atHand, useUp } from './hands.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { roomAt } from './plans.ts';
-import { levelOf, type Building, type RoverState, type Worn } from './state.ts';
+import { levelOf, type Building, type RoverState, type Wall, type Worn } from './state.ts';
 import { RADIO } from './story.ts';
 import { kindOf, vehicleOf } from './vehicles.ts';
+import { WALLS, stepTime, wallCost, wallLength, wallMiddle, wallName, wallsOf } from './walls.ts';
 
 export const WEAR = {
   ages: 0.35 / (48 * 3600), // damage a second that time alone does to a building, also while the game is closed
   ageTop: 0.35, // and no more than this. It only shows; it never slows anything down
+  wallTop: 0.25, // walls stop ageing sooner, before anybody would repair them for it
   drives: 0.35 / 60000, // damage a metre does to a vehicle, up to the same top
   slow: 0.4, // damage from which work and driving slow down
   worst: 0.5, // how fast it still goes just before it breaks
@@ -29,8 +31,10 @@ export const WEAR = {
 };
 
 /** What can be damaged. Something new needs a line in about(). */
-export type Thing = Building | RoverState;
+export type Thing = Building | RoverState | Wall;
+export const isWall = (t: Thing): t is Wall => 'a' in t;
 export const isBuilding = (t: Thing): t is Building => 'jobs' in t;
+export const isVehicle = (t: Thing): t is RoverState => !isBuilding(t) && !isWall(t);
 export const harmOf = (t: Worn): number => t.harm ?? 0;
 export const dustOf = (t: Worn): number => t.dust ?? 0;
 /** It has stopped working, and waits for a repair. */
@@ -47,28 +51,30 @@ export function about(t: Thing): About {
     const b = BLD[t.kind];
     return { name: b.name, at: t, reach: b.radius, cost: b.cost, time: b.time, strength: (40 + 1.5 * units(b.cost)) * GAIN.output[levelOf(t) - 1] };
   }
+  // One piece breaks by itself. How long it is makes no difference, since blows land in one place.
+  if (isWall(t)) return { name: wallName(t), at: wallMiddle(t), reach: wallLength(t) / 2, cost: wallCost(t), time: stepTime(t, levelOf(t)), strength: WALLS.strong[levelOf(t) - 1] * (t.gate ? 0.8 : 1) };
   const v = vehicleOf(t), u = UPG[v.made];
   return { name: v.name, at: t, reach: v.r, cost: u.cost, time: u.time, strength: { light: 60, heavy: 160, digger: 200 }[kindOf(t)] };
 }
 const units = (c: Cost): number => ITEMS.reduce((n, k) => n + (c[k] ?? 0), 0);
 /** Everything that can be damaged now. What is still being built is not. */
-export const things = (g: Game): Thing[] => [...g.s.buildings.filter(b => b.built >= 1), ...rovers(g.s)];
+export const things = (g: Game): Thing[] => [...g.s.buildings.filter(b => b.built >= 1), ...rovers(g.s), ...wallsOf(g.s).filter(w => w.built >= 1)];
 
 /* ---------- Getting hurt ---------- */
 
 /** Do damage, in points. Returns true when this broke it. Shots, claws, meteorites: everything comes through here. */
 export function strike(g: Game, t: Thing, points: number): boolean {
-  if (points <= 0 || (isBuilding(t) && t.built < 1)) return false;
+  if (points <= 0 || (!isVehicle(t) && t.built < 1)) return false;
   const was = harmOf(t);
   t.harm = Math.min(1, was + points / about(t).strength);
   if (was >= 1 || t.harm < 1) return false;
   delete t.mending;
-  g.events.push({ type: 'radio', text: RADIO.broken(about(t).name.toLowerCase(), !isBuilding(t)) }, { type: 'sound', name: 'alarm' }, { type: 'save' });
+  g.events.push({ type: 'radio', text: isWall(t) ? RADIO.breach(about(t).name.toLowerCase()) : RADIO.broken(about(t).name.toLowerCase(), !isBuilding(t)) }, { type: 'sound', name: 'alarm' }, { type: 'save' });
   return true;
 }
 /** Sand comes down on everything that stands outside. A dust storm calls this all the time, with how much falls in one step. A complete cover is 1. */
 export function settle(g: Game, amount: number, top = 1): void {
-  for (const t of things(g)) if (dustOf(t) < top && (isBuilding(t) || !roomAt(g.s.buildings, t))) t.dust = Math.min(top, dustOf(t) + amount);
+  for (const t of things(g)) if (dustOf(t) < top && (!isVehicle(t) || !roomAt(g.s.buildings, t))) t.dust = Math.min(top, dustOf(t) + amount);
 }
 /** Driven into something. speed: metres a second that were lost. */
 export function crash(g: Game, r: RoverState, speed: number): void {
@@ -101,7 +107,7 @@ export const partsAt = (g: Game, t: Thing): Cost => Object.fromEntries(ITEMS.map
 
 /** Why a repair cannot start, in words for the player, or ''. */
 export function repairProblem(g: Game, t: Thing): string {
-  if (isBuilding(t) && t.built < 1) return 'Still being built';
+  if (!isVehicle(t) && t.built < 1) return 'Still being built';
   if (t.mending !== undefined) return 'Being repaired';
   if (harmOf(t) < WEAR.least) return 'Nothing to repair';
   const cost = repairCost(t), have = partsAt(g, t);
@@ -128,7 +134,7 @@ export function beginRepair(g: Game, t: Thing): void {
 }
 /** How fast a repair goes: with crew at it, or in a garage. */
 export const mendPace = (g: Game, t: Thing): number => {
-  if (isBuilding(t)) return 1 + (g.help.get(t.id) ?? 0);
+  if (!isVehicle(t)) return 1 + (g.help.get(t.id) ?? 0);
   const b = roomAt(g.s.buildings, t);
   return b?.kind === 'depot' && !broken(b) ? WEAR.depot : 1;
 };
@@ -145,6 +151,7 @@ export function startSweep(g: Game, t: Thing): string {
 /** Time goes by: age, dust in the air, and repairs under way. done is called for each one finished. */
 export function runWear(g: Game, d: number, done: (t: Thing) => void): void {
   for (const b of g.s.buildings) if (b.built >= 1 && b.mending === undefined && harmOf(b) < WEAR.ageTop) b.harm = Math.min(WEAR.ageTop, harmOf(b) + WEAR.ages * d);
+  for (const w of wallsOf(g.s)) if (w.built >= 1 && w.mending === undefined && harmOf(w) < WEAR.wallTop) w.harm = Math.min(WEAR.wallTop, harmOf(w) + WEAR.ages * d);
   settle(g, WEAR.settles * d, WEAR.dustTop);
   for (const t of things(g)) {
     if (t.mending === undefined) continue;
