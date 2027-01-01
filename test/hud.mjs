@@ -138,10 +138,12 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
 }
 // The tour lights up every part, and its card stays on the screen, on all of them.
 for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
-  if ((only && !only.some(o => name.startsWith(o))) || some) continue;
+  if ((only && !only.some(o => name.startsWith(o))) || (some && !some.includes('tour'))) continue;
   await page.setViewportSize({ width, height });
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
-  await page.evaluate(([touch, s]) => { window.horizon.hand(touch); const g = window.horizon.game; Object.assign(g.s, s, { toured: false }); g.placing = g.paving = g.cabling = null; }, [!name.startsWith('mac'), start]);
+  await page.evaluate(([touch, s]) => { window.horizon.hand(touch); const g = window.horizon.game; Object.assign(g.s, s); delete g.s.big; delete g.s.wild; g.placing = g.paving = g.cabling = null; }, [!name.startsWith('mac'), start]);
+  await page.waitForFunction(() => document.querySelector('#warning').classList.contains('hide')); // or it stands where the objective should be
+  await page.evaluate(() => { window.horizon.game.s.toured = false; });
   await page.waitForSelector('#tour:not(.hide)');
   await settle();
   const bad = [], count = +/of (\d+)/.exec(await page.textContent('#tourCard'))[1];
