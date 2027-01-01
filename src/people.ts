@@ -1,6 +1,6 @@
 // The crew: where each of them is, what they were told to do, and what they need to keep going. No drawing here, see crew.ts.
 // Steps can be a sixtieth of a second in play or fifteen seconds while the game was closed, so nothing here counts on short ones.
-import { BLD, CREW, DIG, ITEMS, PEOPLE, RECIPES, RES, isPost, type BuildingKind, type Cost, type DepositKind, type ItemKind } from './data.ts';
+import { BLD, CREW, DAY, DIG, ITEMS, PEOPLE, RECIPES, RES, isPost, type BuildingKind, type Cost, type DepositKind, type ItemKind } from './data.ts';
 import { cragsLeft } from './crags.ts';
 import { hasOre, radiusOf, rovers, type Deposit, type Game } from './game.ts';
 import { spotOf, usedAt, type Spot } from './hands.ts';
@@ -11,7 +11,8 @@ import { fromPlan, planOf } from './plans.ts';
 import { buildingById, isPowered } from './power.ts';
 import { crewAsleep, hourOf } from './sleep.ts';
 import { alarmOn, eventNow } from './calendar.ts';
-import { OUTER, SHIP, isSite, levelOf, siteNeeds, stock, type Building, type Order, type Person, type Wall } from './state.ts';
+import { danger } from './aliens.ts';
+import { OUTER, SHIP, isSite, levelOf, siteNeeds, stock, type Building, type Order, type Person, type Fallen, type State, type Wall } from './state.ts';
 import { WALLS, isSolid, nearestWall, onWall, openness, underWay, wallMiddle, wallName, wallNeeds, wallsOf, wanting } from './walls.ts';
 import { routeTo } from './route.ts';
 import { RADIO, currentStep, span } from './story.ts';
@@ -26,14 +27,15 @@ export type Doing = {
   task: Task; timer: number; heading: number; there: boolean;
   dig: Deposit | null; stroll: { at: Point; face: Point; left: number } | null;
   way: Point[]; wayTimer: number; wayTo: string; beat: number; near: Wall[];
-  stuck: number; ghost: number; walls: { x: number; z: number; r: number }[]; wallTimer: number;
+  stuck: number; ghost: number; flees: number; weak: boolean; shot?: number; aims?: number; // flees: seconds they keep running. shot: seconds until a guard can fire again. aims: the mark they fire at
+  walls: { x: number; z: number; r: number }[]; wallTimer: number;
 };
 /** at: where to stand. face: what to look at. inside: behind the door of this building. aboard: in the ship. seconds: how long until done() is called, or none for things that just go on. */
 type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; aboard?: true; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
 
 export const crewOf = (g: Game): Person[] => g.s.people ?? [];
-export const nameOf = (p: Person): string => PEOPLE[p.who % PEOPLE.length].name;
-export const tradeOf = (p: Person) => PEOPLE[p.who % PEOPLE.length];
+export const nameOf = (p: { who: number }): string => PEOPLE[p.who % PEOPLE.length].name;
+export const tradeOf = (p: { who: number }) => PEOPLE[p.who % PEOPLE.length];
 export const loadOf = (p: Person): number => ITEMS.reduce((n, k) => n + (p.load[k] ?? 0), 0);
 export const doingOf = (g: Game, p: Person): Doing | null => g.crew.get(p.who) ?? null;
 export const placeName = (g: Game, id: number): string => {
@@ -59,6 +61,7 @@ export const kept = (g: Game, k: 'meals' | 'water'): number => larder(g, k).redu
 export const lasts = (g: Game, k: 'meals' | 'water'): number => kept(g, k) * CREW[k === 'meals' ? 'food' : 'water'] * (1 - CREW.ask) / (crewOf(g).length || 1);
 /** Why somebody cannot work, in words for the player, or ''. */
 export function trouble(g: Game, p: Person): string {
+  if (doingOf(g, p)?.weak) return 'Wounded. Resting until they are better';
   if (p.ill !== undefined) return `${p.wound ? 'Wounded' : 'Radiation sickness'}. In bed for ${span(p.ill)}`;
   if (crewOf(g).indexOf(p) >= airFor(g)) return 'No air to go out with. Run another oxygen plant';
   if (p.water <= 0) return 'Too thirsty to work. Bring water to the living quarters';
@@ -150,9 +153,9 @@ export const hides = (g: Game, p: Person): boolean => alarmOn(g) && !g.away && !
 /** Out in the open, where a storm can reach them. */
 export const outdoors = (g: Game, p: Person): boolean => { const m = doingOf(g, p); return !m || !m.there || !(m.task.inside || m.task.aboard); };
 /** The nearest living quarters that still stand, or the ship. */
-function cover(g: Game, p: Person, i: number): Task {
+function cover(g: Game, p: Person, i: number, runs = false): Task {
   const home = g.s.buildings.filter(b => b.kind === 'habitat' && b.built >= 1 && !broken(b)).sort((a, b) => distance(a, p) - distance(b, p))[0], ship = !home || distance(p, { x: 0, z: 0 }) < distance(p, home) - radiusOf(home);
-  return { key: 'hide', ...go(g, ship ? SHIP : home.id, i), ...(ship && { aboard: true as const }), text: ship ? 'Taking cover in the ship' : 'Taking cover in the living quarters', still: d => { p.rest = min(1, p.rest + d / CREW.sleep / 2); } };
+  return { key: 'hide', ...go(g, ship ? SHIP : home.id, i), ...(ship && { aboard: true as const }), text: runs ? 'Running for cover' : ship ? 'Taking cover in the ship' : 'Taking cover in the living quarters', still: d => { p.rest = min(1, p.rest + d / CREW.sleep / 2); } };
 }
 
 /* ---------- What to do next ---------- */
@@ -160,7 +163,9 @@ function cover(g: Game, p: Person, i: number): Task {
 /** Decided anew every step, from nothing but the state of things, so an order can change at any moment. */
 function decide(g: Game, p: Person, i: number, m: Doing): Task {
   const bed = beds(g)[i], wait = (key: string, id: number, text: string, bad = true): Task => ({ key, ...go(g, id, i), inside: undefined, text, bad });
-  if (hides(g, p)) return cover(g, p, i);
+  if (hides(g, p) || m.flees > 0) return cover(g, p, i, m.flees > 0);
+  // Nobody at a post sits down to eat or goes to bed in the middle of an attack.
+  if (p.order?.job === 'guard' && underAttack(g) && !trouble(g, p)) return guard(g, p, m, p.order.at);
   if (bed && restsNow(g, p)) return { key: 'sleep', ...go(g, bed.id, i), text: 'Asleep', still: d => { p.rest = min(1, p.rest + d / CREW.sleep); } };
   const food = larder(g, 'meals')[0], water = larder(g, 'water')[0], from = p.water < CREW.ask && water ? water : p.food < CREW.ask && food ? food : null;
   if (from) return {
@@ -172,7 +177,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
     },
   };
   const no = trouble(g, p);
-  if (p.ill !== undefined && !bed) return { key: 'ill', ...go(g, SHIP, i), aboard: true, text: no, bad: true };
+  if (m.weak || (p.ill !== undefined && !bed)) return { key: 'ill', ...go(g, SHIP, i), aboard: true, text: no, bad: true };
   if (no) return bed ? { key: 'home', ...go(g, bed.id, i), text: no, bad: true } : wait('home', SHIP, no);
   const o = p.order;
   if (!o) return stroll(g, m);
@@ -293,15 +298,22 @@ function stroll(g: Game, m: Doing): Task {
 
 /* ---------- Going on ---------- */
 
+/** Who comes down next: somebody new, with the trade the base has the fewest of. */
+function nextWho(s: State): number {
+  const been = new Set([...s.people ?? [], ...s.fallen ?? []].map(p => p.who)), many = (who: number) => (s.people ?? []).filter(p => p.who % 4 === who % 4).length;
+  let best = -1;
+  for (let who = 0, seen = 0; seen < 4; who++) if (!been.has(who)) { seen++; if (best < 0 || many(who) < many(best)) best = who; }
+  return best;
+}
 /** Give names to whoever has landed and has none yet. */
 export function meetCrew(g: Game): void {
   const s = g.s, all = s.people ??= [];
   if (all.length >= s.crew) return;
   while (all.length < s.crew) {
-    const who = all.reduce((n, p) => max(n, p.who + 1), 0), pad = s.buildings.find(b => b.kind === 'spaceport' && b.built >= 1), { at } = standAt(g, pad?.id ?? SHIP, who);
-    all.push({ who, x: at.x, z: at.z, food: 0.85 - who * 0.06, water: 0.8 - who * 0.05, rest: 1, load: {}, order: null });
+    const who = nextWho(s), pad = s.buildings.find(b => b.kind === 'spaceport' && b.built >= 1), { at } = standAt(g, pad?.id ?? SHIP, who);
+    all.push({ who, x: at.x, z: at.z, food: 0.85 - who % 4 * 0.06, water: 0.8 - who % 4 * 0.05, rest: 1, load: {}, order: null });
   }
-  if (['signal', 'home'].includes(currentStep(s).id)) g.events.push({ type: 'radio', text: RADIO.orders });
+  if (!s.fallen && ['signal', 'home'].includes(currentStep(s).id)) g.events.push({ type: 'radio', text: RADIO.orders });
 }
 
 /** Orders that have come to an end, or make no sense any more. */
@@ -320,7 +332,7 @@ function tidy(g: Game, p: Person): void {
   if (b.built < 1 ? !isSite(b) || (o.item && !siteNeeds(b, o.item)) : o.item && !usedAt(b.kind, o.item)) end(`everything is at the ${low(BLD[b.kind].name)}. What next?`);
 }
 
-const fresh = (p: Person): Doing => ({ task: { key: '', at: p, face: p, text: '' }, timer: 0, heading: 0, there: false, dig: null, stroll: null, way: [], wayTimer: 0, wayTo: '', beat: 0, near: [], stuck: 0, ghost: 0, walls: [], wallTimer: 0 });
+const fresh = (p: Person): Doing => ({ task: { key: '', at: p, face: p, text: '' }, timer: 0, heading: 0, there: false, dig: null, stroll: null, way: [], wayTimer: 0, wayTo: '', beat: 0, near: [], stuck: 0, ghost: 0, flees: 0, weak: false, walls: [], wallTimer: 0 });
 
 /** Everybody goes on for one step. */
 export function runPeople(g: Game, d: number): void {
@@ -334,6 +346,7 @@ export function runPeople(g: Game, d: number): void {
     p.water = max(0, p.water - d / CREW.water);
     p.rest = max(0, p.rest - d / CREW.awake);
     tidy(g, p);
+    feel(g, p, m, d);
     let left = d;
     for (let i2 = 0; left > 1e-9 && i2 < 30; i2++) {
       const t = decide(g, p, i, m);
@@ -354,6 +367,33 @@ export function runPeople(g: Game, d: number): void {
   g.s.hungry = all.some(p => p.food <= 0);
 }
 
+/** An attack is on, or about to begin. */
+const underAttack = (g: Game): boolean => !g.away && eventNow(g)?.kind === 'attack';
+/** On watch outside, with a weapon if the base has any. */
+export const guardsPost = (g: Game, p: Person): boolean => { const k = doingOf(g, p)?.task.key ?? ''; return p.order?.job === 'guard' && (k.startsWith('guard') || k.startsWith('beat')); };
+const armed = (g: Game) => g.s.buildings.some(b => b.kind === 'armory' && b.built >= 1);
+/** Wounds, and running away from whatever makes them. */
+function feel(g: Game, p: Person, m: Doing, d: number): void {
+  m.flees = max(0, m.flees - d);
+  if (!g.away && g.wild.all.length && outdoors(g, p) && !(p.order?.job === 'guard' && armed(g) && !m.weak) && danger(g, p, CREW.flee)) m.flees = 6;
+  if (p.health === undefined) { m.weak = false; return; }
+  const care = g.s.buildings.some(b => b.kind === 'medical' && b.built >= 1 && isPowered(g, b));
+  if (m.there && (m.task.inside || m.task.aboard)) p.health += d / (care ? CREW.healsCared : CREW.heals); else if (!m.weak) p.health += d / CREW.heals / 4;
+  m.weak = p.health < (m.weak ? 0.75 : CREW.weak);
+  if (p.health >= 1) delete p.health;
+}
+/** One of the crew is hurt, and may die of it. */
+export function harmCrew(g: Game, p: Person, amount: number, why: Fallen['why']): void {
+  const s = g.s, was = p.health ?? 1, now = was - amount;
+  p.health = max(0, now);
+  if (now > 0) { if (was >= CREW.weak && now < CREW.weak) g.events.push({ type: 'toast', text: `${nameOf(p)} is badly hurt`, time: 5 }, { type: 'sound', name: 'caution' }); return; }
+  s.people = crewOf(g).filter(o => o !== p);
+  s.crew = s.people.length;
+  g.crew.delete(p.who);
+  (s.fallen ??= []).push({ who: p.who, sol: Math.floor(s.time / DAY + 0.25) + 1, why });
+  g.events.push({ type: 'fallen', who: p.who, x: p.x, z: p.z }, { type: 'radio', text: RADIO.fallen(nameOf(p), s.fallen.length === 1) }, { type: 'sound', name: 'alarm' }, { type: 'save' });
+}
+
 /** The commander slept, and this much of the crew's night went by in a moment. */
 export function restCrew(g: Game, clock: number): void {
   if (!crewAsleep(g)) return;
@@ -371,12 +411,12 @@ function speakUp(g: Game, all: Person[]): void {
 /** What the crew are missing, in one line for the overlay, or ''. */
 export function shortOf(g: Game): string {
   const all = crewOf(g), n = (list: Person[], what: string) => list.length ? `${list.length} ${what}` : '';
-  return n(all.filter(p => p.ill !== undefined), 'ill') || n(all.slice(airFor(g)), 'without air') || n(all.filter(p => p.water <= 0), 'thirsty') || n(all.filter(p => p.food <= 0), 'hungry');
+  return n(all.filter(p => doingOf(g, p)?.weak), 'wounded') || n(all.filter(p => p.ill !== undefined), 'ill') || n(all.slice(airFor(g)), 'without air') || n(all.filter(p => p.water <= 0), 'thirsty') || n(all.filter(p => p.food <= 0), 'hungry');
 }
 
 /** Move towards where the work is. Returns the time that is left over. */
 function walk(g: Game, p: Person, m: Doing, t: Task, d: number): number {
-  const v = p.order || t.key !== 'stroll' ? CREW.run : CREW.stroll, to = near(p, t.at), far = distance(p, to), s = g.s;
+  const v = m.flees > 0 ? CREW.dash : p.order || t.key !== 'stroll' ? CREW.run : CREW.stroll, to = near(p, t.at), far = distance(p, to), s = g.s;
   let goal = to, step = far;
   if (d > 0.2) { // too long a step to walk round things: straight there, a little slower to make up for it
     const step = min(far, v * 0.85 * d);

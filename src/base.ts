@@ -18,8 +18,9 @@ import { PILLARS, pillarLeft } from './pillars.ts';
 import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, isPowered, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, sections, toggle, tool, wire, type Section } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
-import { openCrew } from './crewpage.ts';
-import { FLIGHT, callShip, portShip } from './port.ts';
+import { openCrew, relief } from './crewpage.ts';
+import { askForCrew } from './resupply.ts';
+import { FLIGHT, callShip, hasLanded, portShip } from './port.ts';
 import { refill, startCable } from './simulation.ts';
 import { weaponFacts } from './commander.ts';
 import { carry, primaryOf, startPractice } from './weapons.ts';
@@ -83,7 +84,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Bays in use', `${housed(g)} of ${bays(g)}`]) + all.map(r => { const v = vehicleOf(r); return meter(v.name, `${round(r.charge * 100)}%, ${round(r.charge * rangeOf(g.s.upgrades, r))} m`, r.charge) + (v.air ? meter('Its air tank', round(airOf(r) * 100) + '%', airOf(r)) : ''); }).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
-  spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
+  spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.resupply ? 'Fetching your new crew' : hasLanded(g) ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))} kW, day and night`, 1) + flow(g, l),
   collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]); }).join('') + `<p class="hint">Walk or drive up and take out what you need. ${g.s.crew ? 'Or send somebody from your crew to fetch it.' : 'Once your crew has landed, they can fetch it for you.'}</p>`,
   well: (g, mine, l) => PAGES.collector(g, mine, l),
@@ -104,7 +105,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
     return meter('Your health', `${round(o.health * 100)}%`, o.health) + meter('Your radiation', `${round(o.dose * 100)}%`, o.dose) + facts(['Condition', o.sick ? 'Radiation sickness' : o.dose >= BODY.high ? 'Too much radiation' : o.health < 0.98 ? 'Hurt' : 'In good health'], ['Radiation sickness takes', span(quickest)])
       + (o.treat !== undefined ? meter('Treatment', `${clock(ceil(o.treat))} left`, 1 - o.treat / o.whole!) : '');
   },
-  comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']),
+  comms: g => facts(['Call to the crew', g.s.called ? 'Answered' : 'Not made yet']) + relief(g),
 };
 const timeLeft = (l: Grid): [string, string] => { const time = batteryTime(l); return [l.net < 0 ? 'Empty in' : 'Full in', time ? clock(time) : l.stored > 1 ? 'Full' : 'Empty']; };
 
@@ -185,7 +186,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
   if (!again) {
     if (isLevel(now)) setStage(b.kind, { level: +now.slice(6) as 1 | 2 | 3 }); // how it will look
     else if (now === 'light' || now === 'digger' || (thing && isWeapon(thing))) setStage(now as 'light' | 'digger' | WeaponId);
-    else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack' });
+    else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack', cannon: up.siege || now === 'siege' ? 2 : up.cannon || now === 'cannon' ? 1 : 0 });
     else if (b.kind === 'workshop' && part?.whole) { setStage('commander'); showGear(firstOf(now)?.slot ?? GEAR[now as keyof typeof GEAR] ?? null); }
     else setStage(b.kind, { level: levelOf(b), worn: b });
   }
@@ -232,6 +233,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
     if (what === 'flip') { flip(g, b); return show(now, true); }
     if (what === 'trial') { const no = startTrial(g, b); if (no) g.events.push({ type: 'toast', text: no + '.' }); return closeSheet(); }
     if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
+    if (what === 'relief') { askForCrew(g); return show(now, true); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
     if (what === 'see') return show(which as Seen);
     if (what === 'drop') cancelJob(g, id, +which);
@@ -242,7 +244,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
 }
 
 /** Sends the crew ship up or calls it back. */
-const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portFlight ? 'The ship is moving' : !g.s.crew ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
+const shipButton = (g: Game) => act('ship', hasLanded(g) && !g.portFlight && !g.s.resupply, g.s.resupply ? 'Ship two is fetching your new crew' : g.portFlight ? 'The ship is moving' : !hasLanded(g) ? 'Call your crew first' : portShip(g) ? 'Send the ship up' : 'Call the ship down');
 
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';

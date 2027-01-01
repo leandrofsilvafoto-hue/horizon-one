@@ -56,10 +56,23 @@ const MOMENTS = {
   'armed': () => { const g = window.horizon.game, out = g.arms && 'pistol'; if (out) { g.arms.out = out; g.s.rover = { x: g.s.x + 3, z: g.s.z, heading: 0, charge: 0.8, cargo: structuredClone(g.s.pack) }; } },
   'laying-walls': () => { const g = window.horizon.game; if ('walling' in g) g.walling = { from: null, pieces: [], problem: '', laid: [] }; },
   'at-a-place': () => { const s = window.horizon.game.s; s.missions = { at: { life: 'garden', zero: 'camp' }, follow: 'life', studied: ['mat'] }; s.x = -221; s.z = 243; },
-  'aboard': () => { window.horizon.game.s.aboard = true; },
+  'aboard': () => { const s = window.horizon.game.s; s.x = s.z = 0; },
   'solar-warning': () => { const s = window.horizon.game.s; s.body.dose = 0.6; s.big = { next: 1e9, now: { kind: 'solar', from: s.time - 60, start: s.time + 170, end: s.time + 400, strength: 1 } }; },
   'meteorites': () => { const s = window.horizon.game.s; s.big = { next: 1e9, now: { kind: 'meteors', from: s.time - 400, start: s.time - 200, end: s.time + 1500, strength: 0.01, on: true } }; },
   'dust-storm': () => { const s = window.horizon.game.s; s.big = { next: 1e9, now: { kind: 'dust', from: s.time - 400, start: s.time - 200, end: s.time + 1500, strength: 1, on: true } }; },
+  // Three of them at close quarters, with a rifle in hand and a wound.
+  'attack': () => {
+    const g = window.horizon.game, s = g.s;
+    s.upgrades = { rifle: true }; s.arms = { primary: 'rifle', loaded: {} }; g.arms.out = 'rifle'; s.body.health = 0.3; s.crew = 3;
+    s.wild = { met: true, killed: 4, raids: 2, cleared: {}, raid: { x: s.x + 4, z: s.z - 14, waiting: ['skitter', 'skitter', 'breaker'], size: 12, t: 0 } };
+    s.big = { next: 1e9, now: { kind: 'attack', from: s.time - 100, start: s.time, end: null, strength: 1 } };
+  },
+  // At the wheel with the cannon out, and the largest of them ahead.
+  'boss': () => {
+    const g = window.horizon.game, s = g.s;
+    s.upgrades = { rover: true, cannon: true }; s.x = -915; s.z = -569; s.rover = { x: s.x, z: s.z, heading: -Math.PI / 2, charge: 0.1, cargo: structuredClone(s.pack) }; s.inRover = true; g.cannon.out = true;
+    s.wild = { met: true, killed: 9, raids: 0, cleared: {} };
+  },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */
 const clashes = () => {
@@ -100,7 +113,7 @@ const LONG = {
 const talk = words => {
   const g = window.horizon.game, goal = document.getElementById('goal').children;
   g.events.push({ type: 'radio', text: words.radio }, { type: 'toast', text: words.toast, time: 60 });
-  goal[1].textContent = words.title; goal[2].textContent = words.text;
+  goal[1].textContent = words.title; (goal[2].querySelector('.words') ?? goal[2]).textContent = words.text;
   goal[3].innerHTML = ['Metal plate', 'Glass', 'Electronics', 'Structural parts'].map(n => `<div style="--share:.5">${document.querySelector('#stores .symbol').outerHTML}<span>${n}</span><b>12<small>/24</small></b><i></i></div>`).join('');
   document.getElementById('goal').classList.remove('brief');
 };
@@ -122,20 +135,22 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
     if (some && !some.includes(moment)) continue;
-    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); delete g.s.big; g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
+    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); delete g.s.big; delete g.s.wild; g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.cannon) g.cannon.out = false; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
     await look(name, moment);
     await page.evaluate(() => document.getElementById('goal').classList.add('brief'));
-    if (moment === 'full' || moment === 'laying-roads' || moment === 'solar-warning') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
+    if (moment === 'full' || moment === 'laying-roads' || moment === 'solar-warning' || moment === 'attack' || moment === 'boss') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
   }
 }
 // The tour lights up every part, and its card stays on the screen, on all of them.
 for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
-  if ((only && !only.some(o => name.startsWith(o))) || some) continue;
+  if ((only && !only.some(o => name.startsWith(o))) || (some && !some.includes('tour'))) continue;
   await page.setViewportSize({ width, height });
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
-  await page.evaluate(([touch, s]) => { window.horizon.hand(touch); const g = window.horizon.game; Object.assign(g.s, s, { toured: false }); g.placing = g.paving = g.cabling = null; }, [!name.startsWith('mac'), start]);
+  await page.evaluate(([touch, s]) => { window.horizon.hand(touch); const g = window.horizon.game; Object.assign(g.s, s); delete g.s.big; delete g.s.wild; g.placing = g.paving = g.cabling = null; }, [!name.startsWith('mac'), start]);
+  await page.waitForFunction(() => document.querySelector('#warning').classList.contains('hide')); // or it stands where the objective should be
+  await page.evaluate(() => { window.horizon.game.s.toured = false; });
   await page.waitForSelector('#tour:not(.hide)');
   await settle();
   const bad = [], count = +/of (\d+)/.exec(await page.textContent('#tourCard'))[1];

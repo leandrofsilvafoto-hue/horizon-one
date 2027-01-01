@@ -53,7 +53,7 @@ const FIRST: Partial<Record<UpgradeId, { id: string; slot?: SlotId; name: string
 };
 export const firstOf = (id: string) => Object.values(FIRST).find(f => f.id === id);
 /** Symbols for things that are not goods. */
-export const ICONS: Partial<Record<MakeId, string>> = { drill: 'tool', core: 'tool', arm: 'Mine', pack: 'pack', tank: 'air', shield: 'suit', scanner: 'Scan', rack: 'Cargo', cell: 'Power', rover: 'Rover', light: 'Rover', spare: 'Rover', digger: 'Dig', pistol: 'pistol', shotgun: 'shotgun', rifle: 'rifle', plasma: 'plasma' };
+export const ICONS: Partial<Record<MakeId, string>> = { drill: 'tool', core: 'tool', arm: 'Mine', pack: 'pack', tank: 'air', shield: 'suit', scanner: 'Scan', rack: 'Cargo', cell: 'Power', rover: 'Rover', light: 'Rover', spare: 'Rover', digger: 'Dig', cannon: 'cannon', siege: 'cannon', pistol: 'pistol', shotgun: 'shotgun', rifle: 'rifle', plasma: 'plasma' };
 const place = (kind: BuildingKind) => BLD[kind].name.toLowerCase().replace('vehicle ', '');
 
 /** How one thing stands in this building, in a word or two. */

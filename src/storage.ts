@@ -44,7 +44,7 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   if (!again) {
     picks = { side: 'mine', count: new Map() };
     holder = 0;
-    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b), worn: b } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack, worn: place.at === 'rover' ? g.s.rover! : undefined });
+    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b), worn: b } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack, cannon: g.s.upgrades.siege ? 2 : g.s.upgrades.cannon ? 1 : 0, worn: place.at === 'rover' ? g.s.rover! : undefined });
   }
   // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
   const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);

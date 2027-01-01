@@ -23,7 +23,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Crew"] { --icon: url("./icons/users.svg"); }
 [data-is="Talk"] { --icon: url("./icons/message.svg"); }
 [data-is="Scan"] { --icon: url("./icons/radar.svg"); }
-[data-is="Open"], [data-is="Upkeep"] { --icon: url("./icons/tool.svg"); }
+[data-is="Collect"], [data-is="Open"], [data-is="Upkeep"] { --icon: url("./icons/tool.svg"); }
 [data-is="Connect"] { --icon: url("./icons/plug-connected.svg"); }
 [data-is="Take up"] { --icon: url("./icons/plug-connected-x.svg"); }
 [data-is="Repeat"] { --icon: url("./icons/repeat.svg"); }
@@ -73,7 +73,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="primary"], [data-is="shotgun"] { --icon: url("./icons/hx-shotgun.svg"); }
 [data-is="sidearm"], [data-is="pistol"] { --icon: url("./icons/hx-pistol.svg"); }
 [data-is="rifle"] { --icon: url("./icons/hx-rifle.svg"); }
-[data-is="plasma"] { --icon: url("./icons/hx-plasma.svg"); }
+[data-is="cannon"], [data-is="plasma"] { --icon: url("./icons/hx-plasma.svg"); }
 [data-is="Fire"], [data-is="Practice"] { --icon: url("./icons/target.svg"); }
 [data-is="Put away"] { --icon: url("./icons/holster.svg"); }
 [data-is="Reload"] { --icon: url("./icons/reload.svg"); }
@@ -120,6 +120,7 @@ button:disabled { color: var(--muted); cursor: default; }
 #sleep span { font-size: 15px; color: var(--muted); }
 @keyframes doze { from { opacity: 0; } }
 #passage { position: fixed; inset: 0; background: #020305; opacity: 0; pointer-events: none; }
+#hurt { position: fixed; inset: 0; background: radial-gradient(ellipse at center, transparent 42%, #c2200c 130%); opacity: 0; pointer-events: none; }
 
 textarea { display: block; width: 100%; height: 110px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--muted); border-radius: 0; background: var(--page); color: var(--text); font: 16px/1.4 var(--body); resize: none; touch-action: auto; -webkit-user-select: text; user-select: text; }
 

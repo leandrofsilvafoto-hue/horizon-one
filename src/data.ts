@@ -8,7 +8,7 @@ export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'armory' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | WeaponId;
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | 'cannon' | 'siege' | WeaponId;
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass' | 'ammo';
 export type WeaponId = 'pistol' | 'shotgun' | 'rifle' | 'plasma';
 
@@ -169,6 +169,8 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot' | 'armory'; name:
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
   rack: { at: 'depot', name: 'Cargo rack', text: 'The heavy rover carries 140 units.', cost: { ironBar: 12, titanBar: 8 }, time: 2 * hour, needs: 'rover', level: 2 },
   cell: { at: 'depot', name: 'Long-range cell', text: 'The heavy rover drives 3600 m, once around the planet and half again.', cost: { titanBar: 6, powerCell: 8 }, time: 2 * hour, needs: 'rover', level: 3 },
+  cannon: { at: 'depot', name: 'Rail cannon', text: 'Sits on the roof of the heavy rover, and you fire it from the seat. Each shot takes 0.3 kWh from the battery. The only weapon that gets through the armour of the largest creatures.', cost: { ironBar: 24, titanBar: 12, circuit: 8, powerCell: 4 }, time: 3 * hour, needs: 'rover', level: 2 },
+  siege: { at: 'depot', name: 'Siege cannon', text: 'A longer barrel for the rail cannon. Hits nearly twice as hard, fires faster, and the blast reaches further.', cost: { titanBar: 20, circuit: 12, powerCell: 8, iridium: 10 }, time: 5 * hour, needs: 'cannon', level: 3 },
   pistol: { at: 'armory', name: 'HX-2 pistol', text: 'Light, quick to draw and steady. Sits on your thigh, so you always have it with you.', cost: { ironBar: 8, circuit: 1 }, time: 30 * min },
   shotgun: { at: 'armory', name: 'HX-12 shotgun', text: 'Eight pellets at once. Terrible up close, and of little use beyond twenty metres.', cost: { ironBar: 16, titanBar: 2, circuit: 1 }, time: hour },
   rifle: { at: 'armory', name: 'HX-7 automatic rifle', text: 'Ten rounds a second and a long reach. Hold the button and it keeps firing.', cost: { ironBar: 14, titanBar: 8, circuit: 4 }, time: 2 * hour, level: 2 },
@@ -271,7 +273,7 @@ export const TUNE = {
   awayMost: 7 * 24 * hour, // seconds the base works on by itself while the game is closed
 };
 
-/** The four aboard the Long Patience. good: what they do better than the others. */
+/** The people aboard the Long Patience. The first four come down together, the others take the place of somebody who died. good: what they do better than the others. */
 export type Trade = 'dig' | 'build' | 'grow' | 'craft';
 export const PEOPLE: { name: string; trade: string; text: string; good: Trade }[] = [
   { name: 'Duarte', trade: 'Engineer', text: 'Better than the others at putting up and improving buildings.', good: 'build' },
@@ -279,6 +281,7 @@ export const PEOPLE: { name: string; trade: string; text: string; good: Trade }[
   { name: 'Lindgren', trade: 'Botanist', text: 'Better than the others with plants, meals, water and air.', good: 'grow' },
   { name: 'Sato', trade: 'Machinist', text: 'Better than the others at the foundry, the workshop and the depot.', good: 'craft' },
 ];
+for (const name of ['Haddad', 'Moreau', 'Kiplagat', 'Novak', 'Reyes', 'Tanaka', 'Oyelaran', 'Berg', 'Silveira', 'Petrov', 'Nakamura', 'Costa', 'Iversen', 'Mbeki', 'Fontaine', 'Rahman']) PEOPLE.push({ ...PEOPLE[PEOPLE.length % 4], name }); // the same four trades, over and over
 /** How the crew work and live. Every number is a guess, made to be changed after playing. */
 export const CREW = {
   stroll: 1.75, run: 3, // metres a second
@@ -298,6 +301,9 @@ export const CREW = {
   offDuty: [9, 18] as [number, number], // the hours in which guards sleep, because they stand watch at night
   manned: { range: 1.25, shots: 1.5 }, // times as far and as fast with somebody at the turret
   awake: 4320, sleep: 600, // seconds from rested to worn out, and back
+  flee: 24, dash: 4.4, // metres from which they run from a creature, and how fast
+  weak: 0.4, // health below which they stay inside until they are better
+  heals: 1500, healsCared: 400, // seconds from nearly dead to well, in a bed or the ship, and with a medical center that has power
   air: [4, 8, 12], // people one oxygen plant makes air for, by its level
 };
 

@@ -5,6 +5,7 @@ import { me } from './game.ts';
 import { mineAt } from './mines.ts';
 import type { Point } from './maths.ts';
 import { STEPS, currentStep, lookingFor, stepNumber, stepWait } from './story.ts';
+import { ENCOUNTERS } from './encounters.ts';
 import { EXPLORATION } from './exploration.ts';
 
 /** One thing to do. Much like a step of the story, and only its own file needs to know what it is about. */
@@ -46,7 +47,7 @@ export type Mission = {
 };
 
 /** In the order they stand on the page. */
-export const MISSIONS: Mission[] = [...EXPLORATION];
+export const MISSIONS: Mission[] = [...EXPLORATION, ...ENCOUNTERS];
 export const FOUNDATION = 'foundation';
 
 const DONE = 'done';

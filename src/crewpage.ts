@@ -4,6 +4,8 @@ import { me, type Game } from './game.ts';
 import { distance } from './maths.ts';
 import { clock } from './hud.ts';
 import { airFor, beds, canFetch, canHelp, crewCanDig, crewOf, digFrom, doingOf, giveOrder, kept, lasts, loadOf, nameOf, orderText, outputs, placeName, takes, tradeOf, trouble } from './people.ts';
+import { askForCrew, missing, noResupply, resupplyTime } from './resupply.ts';
+import { span } from './time.ts';
 import { buildingById } from './power.ts';
 import { act, deck, facts, item, meter, openSheet } from './sheets.ts';
 import { setStage } from './stage.ts';
@@ -33,7 +35,11 @@ function finished(g: Game): Order | null | string {
 /** who: whose page. start: an order to begin from. */
 export function openCrew(g: Game, who?: number, start?: Order, again = false): void {
   const all = crewOf(g);
-  if (!all.length) return;
+  if (!all.length) {
+    if (!g.s.fallen) return;
+    if (!again) setStage('commander');
+    return openSheet('Crew', deck('<h3>Nobody is left</h3><p>The base is quiet. Orbit still has people who would come.</p>' + lost(g), relief(g)), tap => { if (tap === 'relief') askForCrew(g); openCrew(g, undefined, undefined, true); }, undefined, 'crew', () => openCrew(g, undefined, undefined, true));
+  }
   const p = all.find(o => o.who === (who ?? seen)) ?? all[0], fresh = !again || p.who !== seen;
   seen = p.who;
   if (fresh) draft = start ? { ...start } : p.order ? { ...p.order } : { job: 'none' };
@@ -45,7 +51,8 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
     + supply('Meals', kept(g, 'meals'), lasts(g, 'meals')) + supply('Water', kept(g, 'water'), lasts(g, 'water'))
     + facts(['Air', air ? `enough for ${air}` : 'none'], ['Beds with power', `${min(sleep, n)} of ${n}`])
     + (air < n ? '<p class="stop">An oxygen plant with power makes air for four.</p>' : '') + (sleep < n ? '<p class="stop">Without a bed they get tired and work at half speed.</p>' : '')
-    + (kept(g, 'meals') < n || kept(g, 'water') < n ? '<p class="stop">Carry meals and water to the living quarters, or tell somebody to.</p>' : '');
+    + (kept(g, 'meals') < n || kept(g, 'water') < n ? '<p class="stop">Carry meals and water to the living quarters, or tell somebody to.</p>' : '')
+    + lost(g) + relief(g);
 
   const minerals = MINERALS.filter(k => crewCanDig(g, k)), takers = (test: (id: number) => boolean) => [SHIP, ...(g.s.walls ? [OUTER] : []), ...built.map(b => b.id)].filter(test).map(place);
   const things = draft.from === undefined || draft.to === undefined ? [] : ITEMS.filter(k => takes(g, draft.to!, k) && offers(g, draft.from!, k));
@@ -64,13 +71,14 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
         : '<p class="hint">They look around the base and wait.</p>';
   const next = finished(g), same = typeof next !== 'string' && orderText(g, next) === orderText(g, p.order);
   const right = `<h3>${nameOf(p)}</h3><p>${tradeOf(p).trade}. ${tradeOf(p).text}</p>` + (no ? `<p class="stop">${no}</p>` : m?.task.bad ? `<p class="stop">${m.task.text}</p>` : '')
-    + `<div class="needs3">${meter('Food', pct(p.food), p.food)}${meter('Water', pct(p.water), p.water)}${meter('Rest', pct(p.rest), p.rest)}</div>`
+    + `<div class="needs3">${meter('Food', pct(p.food), p.food)}${meter('Water', pct(p.water), p.water)}${meter('Rest', pct(p.rest), p.rest)}</div>` + (p.health === undefined ? '' : meter('Health', pct(p.health), p.health))
     + facts(['Orders', orderText(g, p.order)], ['Carrying', `${loadOf(p)}/${CREW.pack}`])
     + `<h4>New orders</h4><div class="pick jobs">${Object.entries(JOBS).map(([k, name]) => `<button data-id="job:${k}" aria-pressed="${draft.job === k}">${name}</button>`).join('')}</div>` + form
     + `<div class="moves">${act('give', typeof next !== 'string' && !same, typeof next === 'string' ? next : same ? next ? 'These are the orders now' : 'No orders now' : next ? 'Give the order' : 'Take the orders back')}</div>`;
 
   openSheet('Crew', deck(left, right), tap => {
     const [what, value] = [tap.slice(0, tap.indexOf(':') < 0 ? undefined : tap.indexOf(':')), tap.slice(tap.indexOf(':') + 1)];
+    if (what === 'relief') { askForCrew(g); return show(); }
     if (what === 'see') return openCrew(g, +value, undefined, true);
     if (what === 'give') { if (next !== null && typeof next === 'string') return; giveOrder(g, p, next as Order | null); return show(); }
     if (what === 'job') draft = { job: value as Draft['job'] };
@@ -80,6 +88,14 @@ export function openCrew(g: Game, who?: number, start?: Order, again = false): v
     if (what === 'at') draft.at = +value;
     show();
   }, undefined, 'crew', show);
+}
+/** Those who died, by name. */
+const lost = (g: Game): string => g.s.fallen?.length ? '<h4>In memory</h4>' + facts(...g.s.fallen.map((f): [string, string] => [`${nameOf(f)}, ${tradeOf(f).trade.toLowerCase()}`, `sol ${f.sol}`])) : '';
+/** Asking for others to take their place, or how long until they land. */
+export function relief(g: Game): string {
+  const r = g.s.resupply, no = noResupply(g), n = missing(g);
+  if (r) return '<h4>New crew</h4>' + meter(r.many > 1 ? `${r.many} on their way` : 'One on their way', clock(Math.ceil(r.left)), 1 - r.left / resupplyTime(g)) + '<p class="hint">Ship two goes on flying while the game is closed.</p>';
+  return n ? '<h4>New crew</h4>' + `<p>${n > 1 ? `${n} places are` : 'One place is'} empty. The Long Patience can send ${n > 1 ? 'others' : 'somebody else'} down. It takes ${span(resupplyTime(g))}.</p>` + act('relief', !no, no || (n > 1 ? `Ask for ${n} new crew` : 'Ask for somebody new')) : '';
 }
 const pct = (v: number) => round(v * 100) + '%';
 /** Something kept for them, and how long it lasts. A bar for one day away from the game would say less than the time itself. */

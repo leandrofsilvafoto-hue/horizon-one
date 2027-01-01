@@ -590,6 +590,85 @@ async function defenses() {
   files.close();
 }
 
+/** A burrow with its creatures, somebody who dies, and somebody new who comes down. */
+async function aliens() {
+  const { files, open, errors } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(800);
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.waitForSelector('#tour:not(.hide)');
+  await page.tap('#tourSkip');
+
+  // They notice the commander, and a rifle brings one down.
+  await page.evaluate(() => {
+    const g = window.horizon.game, s = g.s;
+    Object.assign(s, { x: 166, z: -596, heading: Math.atan2(-18, -12) });
+    s.upgrades.rifle = true; s.arms = { primary: 'rifle', loaded: {} }; s.pack.ammo = 20;
+    window.alive = setInterval(() => { s.body.health = Math.max(0.5, s.body.health); }, 50);
+  });
+  await page.waitForFunction(() => window.horizon.game.wild.all.some(a => a.goal), null, { timeout: 60000 });
+  await page.tap('#arms');
+  await page.waitForFunction(() => window.horizon.game.arms.aim !== null, null, { timeout: 30000 });
+  await page.waitForFunction(() => /Skitter|Spitter|Burrow/.test(document.querySelector('#callout').textContent), null, { timeout: 30000 });
+  await shot(page, '40-burrow');
+  const box = await page.locator('#action').boundingBox(), touch = await context.newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] });
+  await page.waitForFunction(() => window.horizon.game.s.wild?.killed > 0, null, { timeout: 60000 });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await shot(page, '41-down');
+
+  // From the seat of the heavy rover the cannon hurts a boss, and what it leaves goes into the rover.
+  await page.evaluate(() => {
+    const g = window.horizon.game, s = g.s; g.arms.out = null;
+    Object.assign(s.upgrades, { rover: true, cannon: true, siege: true });
+    Object.assign(s, { x: -232 + 62, z: -804, inRover: true }); s.rover = { x: s.x, z: s.z, heading: -Math.PI / 2, charge: 1, cargo: { ...s.pack, ammo: 0 } };
+    window.whole = setInterval(() => { s.rover.harm = 0; }, 50);
+  });
+  await page.waitForFunction(() => window.horizon.game.wild.all.some(a => a.what === 'matriarch'), null, { timeout: 30000 });
+  await page.tap('#arms');
+  await page.waitForFunction(() => document.querySelector('#action').textContent === 'Fire' && window.horizon.game.cannon.aim !== null, null, { timeout: 30000 });
+  await page.evaluate(() => { for (const a of window.horizon.game.wild.all) if (a.what === 'matriarch') a.health = 250; });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] });
+  await page.waitForFunction(() => window.horizon.game.s.wild.felled?.matriarch === 1, null, { timeout: 90000 });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await shot(page, '41-boss');
+  await page.tap('#scan');
+  await page.evaluate(() => { const g = window.horizon.game, o = g.s.wild.loot.at(-1); Object.assign(g.s.rover, { x: o.x + 3, z: o.z }); Object.assign(g.s, { x: o.x + 3, z: o.z }); });
+  await page.waitForFunction(() => document.querySelector('#action').textContent === 'Collect', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.waitForFunction(() => window.horizon.game.s.rover.cargo.organics > 30, null, { timeout: 30000 });
+  await page.evaluate(() => { clearInterval(window.whole); window.horizon.game.s.inRover = false; });
+
+  // One of the crew dies. The Crew page remembers them, and the hub sends for somebody new.
+  await page.evaluate(() => {
+    const g = window.horizon.game, s = g.s, b = (id, kind, x, z) => ({ id, kind, x, z, angle: 0, built: 1, charge: 50, jobs: [] });
+    Object.assign(s, { x: 5, z: 9, crew: 2, called: true }); g.arms.out = null;
+    s.buildings = [b(1, 'comms', 30, 0), b(2, 'solar', 0, 34), b(3, 'battery', -30, 0)]; s.cables = [1, 2, 3].map(id => ({ a: 0, b: id })); s.nextId = 9;
+  });
+  await page.waitForFunction(() => window.horizon.game.s.people?.length === 2, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const g = window.horizon.game, p = g.s.people[0];
+    g.s.people.shift(); g.s.crew = 1; g.s.fallen = [{ who: p.who, sol: 3, why: 'wound' }]; g.crew.delete(p.who);
+    g.events.push({ type: 'fallen', who: p.who, x: p.x, z: p.z });
+  });
+  await page.waitForSelector('#crewTab:not(.hide)', { state: 'attached' });
+  await page.evaluate(() => { const g = window.horizon.game; g.events.push({ type: 'openCrew', who: g.s.people[0].who }); });
+  await page.waitForSelector('[data-id=relief]');
+  assert.match(await page.textContent('#sheet'), /In memory.*Duarte.*sol 3/s);
+  await shot(page, '42-memory');
+  await page.tap('[data-id=relief]');
+  await page.waitForFunction(() => /on their way/i.test(document.querySelector('#sheet').textContent), null, { timeout: 30000 });
+  await shot(page, '43-asked');
+  await page.evaluate(() => { window.horizon.game.s.resupply.left = 0.2; });
+  await page.waitForFunction(() => window.horizon.game.s.crew === 2, null, { timeout: 30000 });
+  assert.notEqual((await state(page)).people[1].who, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+  files.close();
+}
+
 /** Find something, study it, read about it, and follow another mission. */
 async function missions() {
   const { files, open, errors, outside } = await device();
@@ -657,6 +736,6 @@ async function skills() {
   assert.deepEqual(errors, []);
 }
 
-const parts = { skills, missions, aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
+const parts = { skills, aliens, missions, aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

@@ -47,8 +47,12 @@ export type Arms = { primary?: WeaponId; loaded: Partial<Record<WeaponId, number
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number } & Worn;
 /** What somebody was told to do. Places are building ids, SHIP, or OUTER for the walls. item in carry: only this, or anything the place can use. guard: hold a turret or searchlight, or walk along the walls. mend: goes round the base, repairs with what the ship holds, and brushes off sand. */
 export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number } | { job: 'guard'; at: number } | { job: 'mend' };
-/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. wound: because of a wound, not radiation. */
-export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number; wound?: true };
+/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. wound: because something fell on them, not radiation. health: missing for unhurt. */
+export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number; wound?: true; health?: number };
+/** Somebody who did not make it. sol: which day. */
+export type Fallen = { who: number; sol: number; why: 'wound' };
+/** The creatures of Veyra, see aliens.ts. met: seen up close. raids: attacks that are over. cleared: when each burrow was destroyed, in seconds of play. raid: the attack that is coming or on. waiting: who has yet to come. */
+export type Wild = { met?: true; killed: number; raids: number; cleared: Record<number, number>; loot?: { x: number; z: number; organics: number; iridium: number }[]; harvest?: number; bosses?: Record<number, number>; felled?: Partial<Record<'matriarch' | 'colossus', number>>; raid?: { x: number; z: number; waiting: string[]; size: number; t: number; killed?: number; broke?: number } };
 /** What comes over the whole base, one at a time, see calendar.ts. */
 export type BigKind = 'solar' | 'dust' | 'attack' | 'meteors' | 'metal';
 /** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
@@ -92,6 +96,10 @@ export type State = {
   arms?: Arms; // missing: no weapon yet
   scars?: Scar[]; // craters that meteorites left, the newest last
   big?: Big; // missing: nothing has come yet
+  wild?: Wild; // missing: no creature met yet
+  fallen?: Fallen[]; // the crew who died
+  replaced?: number; // how many of them somebody has come to replace
+  resupply?: { left: number; many: number }; // new crew on their way from the Long Patience. left: seconds
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
@@ -272,6 +280,7 @@ function check(s: State): void {
     need(Array.isArray(s.people) && s.people.length <= 200 && new Set(s.people.map(p => p.who)).size === s.people.length);
     for (const p of s.people) {
       number(p.x, p.z, p.food, p.water, p.rest, ...Object.values(p.load));
+      need(p.health === undefined || (p.health >= 0 && p.health <= 1));
       need(Number.isInteger(p.who) && p.who >= 0 && Object.entries(p.load).every(([k, n]) => (ITEMS as string[]).includes(k) && n >= 0));
       const o = p.order;
       if (!o) { need(o === null); continue; }
@@ -294,6 +303,16 @@ function check(s: State): void {
     need(a.primary === undefined || (Object.hasOwn(WEAPONS, a.primary) && WEAPONS[a.primary].slot === 'primary' && !!s.upgrades[a.primary]));
     need(Object.entries(a.loaded).every(([k, n]) => Object.hasOwn(WEAPONS, k) && n >= 0)); number(...Object.values(a.loaded), a.best ?? 0);
   }
+  if (s.wild) {
+    const w = s.wild, r = w.raid;
+    number(w.killed, w.raids, ...Object.values(w.cleared)); need(w.met === undefined || w.met === true);
+    if (w.loot) { need(Array.isArray(w.loot) && w.loot.length <= 50); for (const o of w.loot) { number(o.x, o.z, o.organics, o.iridium); need(o.organics >= 0 && o.iridium >= 0); } }
+    number(w.harvest ?? 0, ...Object.values(w.bosses ?? {}), ...Object.values(w.felled ?? {}));
+    if (r) { number(r.x, r.z, r.size, r.t, r.killed ?? 0, r.broke ?? 0); need(Array.isArray(r.waiting) && r.waiting.length <= 200 && r.waiting.every(k => /^((skitter|spitter|breaker)[23]?|colossus)$/.test(k))); }
+  }
+  if (s.fallen) { need(Array.isArray(s.fallen) && s.fallen.length <= 500); for (const f of s.fallen) { number(f.who, f.sol); need(Number.isInteger(f.who) && f.who >= 0 && f.why === 'wound'); } }
+  if (s.replaced !== undefined) number(s.replaced);
+  if (s.resupply) { number(s.resupply.left, s.resupply.many); need(s.resupply.many >= 1 && s.resupply.many <= 20); }
   if (s.rested !== undefined) number(s.rested);
   need(s.aboard === undefined || s.aboard === true);
   if (s.found) { need(Array.isArray(s.found) && s.found.length <= 5000); number(...s.found); }
