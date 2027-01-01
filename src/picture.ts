@@ -19,13 +19,16 @@ const pass = (body: string, uniforms: Record<string, T.IUniform>, more: Partial<
 });
 const target = (samples = 0) => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples, depthBuffer: samples > 0 });
 
-const full = target(4), near = [target(), target()], steps = [target(), target(), target(), target()]; // 1/4, 1/8, 1/16, 1/32 of the screen
+const full = target(4), near = [target(), target()], steps = [2, 3, 4, 5, 6, 7].map(() => target()); // 1/4, 1/8, 1/16 of the screen and so on, down to 1/128
 full.depthTexture = new T.DepthTexture(4, 4);
 const four = (k: string) => `vec3 c = (texture2D(map, at + px * vec2(-${k}, -${k})).rgb + texture2D(map, at + px * vec2(${k}, -${k})).rgb + texture2D(map, at + px * vec2(-${k}, ${k})).rgb + texture2D(map, at + px * vec2(${k}, ${k})).rgb) * .25;`;
 const map = { value: null as T.Texture | null }, px = { value: new T.Vector2() };
 const bright = pass(`uniform float from; void main() { ${four('1.')} c = min(c, vec3(12.)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(from, from * 2.2, l), 1.); }`, { map, px, from: { value: P.glowFrom } });
-const down = pass(`void main() { ${four('1.')} gl_FragColor = vec4(c, 1.); }`, { map, px });
-const up = pass(`void main() { ${four('.9')} gl_FragColor = vec4(c, 1.); }`, { map, px }, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor });
+// Glow spreads through smaller and smaller copies, and back up again. Both ways take a soft round brush: a plain square one leaves square halos around flames.
+const at = (x: number, y: number) => `texture2D(map, at + px * vec2(${x.toFixed(1)}, ${y.toFixed(1)})).rgb`;
+const down = pass(`void main() { gl_FragColor = vec4((${at(-1, -1)} + ${at(1, -1)} + ${at(-1, 1)} + ${at(1, 1)} + ${at(0, 0)}) * .125
+  + (${at(0, -2)} + ${at(-2, 0)} + ${at(2, 0)} + ${at(0, 2)}) * .0625 + (${at(-2, -2)} + ${at(2, -2)} + ${at(-2, 2)} + ${at(2, 2)}) * .03125, 1.); }`, { map, px });
+const up = pass(`void main() { gl_FragColor = vec4((${at(0, 0)} * 4. + (${at(-1, 0)} + ${at(1, 0)} + ${at(0, -1)} + ${at(0, 1)}) * 2. + ${at(-1, -1)} + ${at(1, -1)} + ${at(-1, 1)} + ${at(1, 1)}) / 16. * .82, 1.); }`, { map, px }, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor });
 // Contact shadows: every dot looks around itself for things that close it in, so corners and feet go softly dark.
 const depthMap = { value: full.depthTexture }, lens = { value: new T.Vector4() };
 const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; uniform mat4 stand; uniform float thick, wind, shade, near; uniform bool corners; uniform vec3 centre;

@@ -145,7 +145,7 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   const at = descent(t);
   o.group.position.set(x - sin(heading) * at.back, ground + at.height, z - cos(heading) * at.back);
   o.group.rotation.set(-at.pitch, heading, 0);
-  o.pose({ ...at, time: t + 50 });
+  o.pose({ ...at, time: t + 50, ground });
   if (o === ship) rampOut = at.ramp;
   const shine = at.lift * at.boosters * smooth(38, 3, at.height);
   glare.visible = shine > 0.01;
