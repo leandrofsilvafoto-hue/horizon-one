@@ -492,6 +492,12 @@ async function aboard() {
   await page.waitForSelector('#sheet:not(.hide)');
   assert.match(await page.textContent('#sheet'), /Flight deck/);
   await shot(page, '21-flight-deck');
+  // A solar storm is on its way: the red panel counts down, and the alarm is sounded from here.
+  await page.evaluate(() => { const s = window.horizon.game.s; s.big = { next: 1e9, now: { kind: 'solar', from: s.time - 60, start: s.time + 150, end: s.time + 300, strength: 1 } }; });
+  await page.waitForFunction(() => /Solar storm/.test(document.getElementById('warning').textContent) && /2:\d\d/.test(document.getElementById('warning').textContent), null, { timeout: 30000 });
+  await page.tap('#sheet [data-id=alarm]');
+  await page.waitForFunction(() => window.horizon.game.s.big.alarm && /Stop the alarm/.test(document.getElementById('sheet').textContent), null, { timeout: 30000 });
+  await page.evaluate(() => { window.horizon.game.s.big = undefined; });
   await page.tap('#shut');
   await stand(0, -4.6);
   await page.waitForFunction(() => window.horizon.game.use?.station === 'bunk', null, { timeout: 30000 });
