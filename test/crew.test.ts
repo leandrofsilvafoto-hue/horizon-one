@@ -161,7 +161,7 @@ test('while the game is closed they carry on with their orders until the food or
 });
 
 test('an hour played and an hour away give about the same', () => {
-  const of = (go: (g: Game) => void) => { const g = base(); find(g); giveOrder(g, crewOf(g)[1], { job: 'mine', item: 'iron', to: SHIP }); go(g); return g.s.stores.iron; };
+  const of = (go: (g: Game) => void) => { const g = base(); find(g); g.s.big = { next: Infinity }; /* no storm, which would hurt them only in the hour that is played */ giveOrder(g, crewOf(g)[1], { job: 'mine', item: 'iron', to: SHIP }); go(g); return g.s.stores.iron; };
   const played = of(g => run(g, 3600)), away = of(g => { catchUp(g, 3600); });
   console.log(`  an hour of digging: ${played} played, ${away} away`);
   assert.ok(Math.abs(played - away) <= played * 0.25);
