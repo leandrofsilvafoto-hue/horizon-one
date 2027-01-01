@@ -35,7 +35,7 @@ function find(g: Game, from: Point & { up: number }): number | null {
   const c = g.cannon, h = g.s.rover!.heading;
   return g.marks.filter(m => m.armour !== 'brood' && distance(m, from) < CANNON.range).map(m => {
     const p = near(from, m);
-    return { m, cost: distance(m, from) * (0.7 + 0.5 * abs(angleBetween(h, atan2(p.x - from.x, p.z - from.z)))) * (m.id === c.aim ? 0.7 : 1) * (m.armour ? 0.55 : m.kind === 'nest' ? 1.1 : 1) };
+    return { m, cost: distance(m, from) * (0.7 + 0.5 * abs(angleBetween(h, atan2(p.x - from.x, p.z - from.z)))) * (m.id === c.aim ? 0.7 : 1) * (m.armour ? 0.3 : m.kind === 'nest' ? 1.1 : 1) };
   }).sort((a, b) => a.cost - b.cost).find(o => canHit(g, from, o.m, CANNON.range))?.m.id ?? null;
 }
 /** One step. trigger: the large button is held down. */
