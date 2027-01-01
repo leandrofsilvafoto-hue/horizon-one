@@ -175,7 +175,7 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .heads, .limbs { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 .heads span { position: relative; margin-right: calc((1 - var(--tile)) * 100%); padding: 0 0 7px; font: 400 12px/1.4 var(--display); color: var(--muted); } .heads .on { color: var(--text); }
 .heads span::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: var(--hair); } .heads .on::after { background: var(--text); }
-.limbs { position: relative; grid-template-rows: repeat(var(--rows), minmax(60px, auto)); grid-auto-rows: 1fr; }
+.limbs { position: relative; grid-template-rows: repeat(var(--rows), minmax(60px, 1fr)); }
 .limbs svg { position: absolute; inset: 0; width: 100%; height: 100%; } .limbs path { fill: none; stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; } .limbs .lit { stroke: color-mix(in srgb, var(--text) 85%, transparent); }
 #sheet .node { position: relative; display: flex; align-items: center; gap: 9px; margin: 4px calc((1 - var(--tile)) * 100%) 4px 0; padding: 5px 9px 6px 11px; min-height: 52px; text-align: left; background: var(--panel); }
 .node > i { flex: none; width: 20px; height: 20px; } .node > i::before { width: 20px; height: 20px; margin: 0; } .node span { flex: 1; }
@@ -186,4 +186,21 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .node.now::before { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--share, 0) * 100%); background: var(--action); }
 #sheet .node[aria-pressed=true] { border-color: var(--text); background: color-mix(in srgb, var(--text) 26%, var(--panel)); } .node[aria-pressed=true] b, .node[aria-pressed=true] small { color: var(--text); opacity: 1; }
 .node em { display: flex; gap: 5px; margin: 5px 0 1px 1px; } .node em i { width: 6px; height: 6px; border: 1px solid var(--muted); transform: rotate(45deg); } .node em .on { background: var(--text); border-color: var(--text); }
-@container (max-width: 430px) { .node > i { display: none; } #sheet .node { padding-inline: 9px 6px; } .node b { font-size: 13px; } }
+@container (max-width: 470px) { .node > i { display: none; } #sheet .node { padding-inline: 9px 6px; } .node b { font-size: 13px; } }
+
+/* Sections of a list (sections in sheets.ts): one is open at a time, and shows what is in it. */
+.sections { margin-bottom: 14px; } .sections .within { margin: 0 0 12px 9px; padding-left: 10px; border-left: 1px solid var(--hair); } .within > :last-child { margin-bottom: 0; }
+#sheet .head { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; margin-bottom: 7px; padding: 7px 12px 7px 14px; text-align: left; }
+.head > i:first-child { flex: none; width: 20px; height: 20px; } .head > i:first-child::before { width: 20px; height: 20px; margin: 0; } .head span { flex: 1; } .head b { display: block; font: 400 14px/1.4 var(--display); } .head small { font-size: 13px; color: var(--muted); }
+.head .fold { flex: none; width: 9px; height: 9px; margin-right: 3px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s; }
+#sheet .head[aria-expanded=true] { border-color: color-mix(in srgb, var(--text) 75%, transparent); } .head[aria-expanded=true] .fold { transform: translateY(-3px) rotate(45deg); border-color: var(--text); }
+@media (max-width: 999px) { .deck.grown { grid-template-rows: minmax(0, 52%) minmax(0, 1fr); } .mid { grid-area: 1 / 1 / 2 / 3; } }
+@media (max-width: 600px) {
+  .mid { display: block; } .mid .window { height: 20vh; } .mid .tree { max-height: none; margin: 4px 0 8px; }
+  .list:has(.sections) { display: block; order: -2; } .list:has(.sections) .item { flex: none; }
+  .list:has(.sections) > .wire { min-height: 46px !important; margin: 0 0 8px; } .list:has(.sections) > .wire small { display: none; } .list:has(.sections) > .sum { margin-bottom: 10px; } .list:has(.sections) > .sum div { display: flex; align-items: baseline; gap: 8px; } .list:has(.sections) > .sum b { font-size: 14px; }
+  .sections { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; } #sheet .head { flex: 1 0 auto; width: auto; min-height: 44px; margin: 0; padding: 6px 12px; gap: 8px; } .head .fold, .head small { display: none; } .head b { font: 500 14px/1.3 var(--body); } .head span { flex: none; }
+  #sheet .head[aria-expanded=true] { background: color-mix(in srgb, var(--text) 18%, var(--panel)); }
+  .sections .within { order: 1; display: flex; gap: 8px; width: 100%; margin: 0 0 10px; padding: 0; border: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; } #sheet .within .item { flex: 0 0 196px; margin: 0; } #sheet .within .wire { flex-basis: 270px; } .within > .toggle, .within > .hint { flex: 0 0 260px; margin: 0; }
+}
+@media (max-height: 480px) { .mid { grid-area: auto; } .deck.grown { grid-template-columns: 230px minmax(0, 1fr) 236px; grid-template-rows: none; } .mid .window { flex-basis: 0; } .mid .tree { max-height: 100%; } }

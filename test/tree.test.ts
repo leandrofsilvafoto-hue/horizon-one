@@ -14,6 +14,11 @@ test('a tree gives every node a place of its own, to the right of what it grows 
   assert.deepEqual([cols, rows], [4, 5]);
 });
 
+test('things of a later column share a line when there is room', () => {
+  const { spots, rows } = layOut([node('pistol', undefined, 0), node('shotgun', undefined, 0), node('rifle', undefined, 1), node('plasma', undefined, 2)]);
+  assert.deepEqual([spots.map(s => s.row), rows], [[0, 1, 1, 1], 2]);
+});
+
 test('a node whose parent is not shown still shows', () => assert.equal(layOut([node('core', 'arm')]).spots.length, 1));
 
 test('a line is lit once you have what it grows from', () => {
