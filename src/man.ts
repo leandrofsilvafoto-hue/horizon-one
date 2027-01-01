@@ -107,14 +107,15 @@ const armourShapes = new Map<string, T.BufferGeometry>();
 /** One piece of armour. Kept, as there are only a few. */
 function armourShape(id: GearId, level: 0 | 1 | 2): T.BufferGeometry {
   let g = armourShapes.get(id + level);
-  if (!g) armourShapes.set(id + level, g = skinOf(armourLayers(id), level));
+  if (!g) armourShapes.set(id + level, g = skinOf(armourLayers(id), level, level === 2 ? 1 : 1.4));
   return g;
 }
-function skinOf(all: Layer[], level: 0 | 1 | 2): T.BufferGeometry {
+/** rough: how many times coarser than the suit itself. */
+function skinOf(all: Layer[], level: 0 | 1 | 2, rough = 1): T.BufferGeometry {
   const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], bones: number[] = [], weights: number[] = [], c = new T.Color();
   let skin: Skin = { places: [], normals: [] };
   for (const l of all) {
-    skin = l.twin ? mirrored(skin) : cover(l.solid, l.size * (l.bone ? FINE[level] : Math.max(FINE[level], 1.1))); // a twin follows its left side; the soft suit has no edges to sharpen
+    skin = l.twin ? mirrored(skin) : cover(l.solid, l.size * rough * (l.bone ? FINE[level] : Math.max(FINE[level], 1.1))); // a twin follows its left side; the soft suit has no edges to sharpen
     c.set(l.colour);
     for (let i = 0; i < skin.places.length; i += 3) {
       const [x, y, z] = [skin.places[i], skin.places[i + 1], skin.places[i + 2]];
@@ -246,7 +247,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     for (const id of pieces) if (!plates.has(id)) plates.set(id, ([portrait ? 2 : 0, 1] as const).map((l, i) => {
       const p = new T.SkinnedMesh(armourShape(id, l), kitMaterial);
       p.bind(skeleton, levels[0].bindMatrix); // without it, the pose of this moment would count as standing straight
-      p.castShadow = p.receiveShadow = true;
+      p.castShadow = portrait; // out on the planet the suit under it throws nearly the same shadow
+      p.receiveShadow = true;
       p.frustumCulled = false;
       p.visible = closeBy === !i;
       group.add(p);
