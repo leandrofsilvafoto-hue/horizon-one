@@ -27,7 +27,7 @@ export const gunRate = (g: Game, b: Building): number => GAIN.shots[levelOf(b) -
 /** The nearest thing it can see. Practice drones belong to the commander. The shot leaves outside its own walls. */
 function pick(g: Game, b: Building, up: number): Mark | null {
   const range = gunRange(g, b), base = groundAt(b.x, b.z) + up;
-  const all = g.marks.filter(m => m.kind !== 'drone' && distance(b, m) < range).sort((p, q) => distance(b, p) - distance(b, q));
+  const all = g.marks.filter(m => m.kind !== 'drone' && !(m.armour && b.kind === 'turret') && distance(b, m) < range).sort((p, q) => distance(b, p) - distance(b, q));
   return all.find(m => { const at = near(b, m), far = distance(b, m) || 1, out = min(OUT, far * 0.8); return canHit(g, { x: b.x + (at.x - b.x) / far * out, z: b.z + (at.z - b.z) / far * out, up: base }, m, range); }) ?? null;
 }
 /** It looks around a few times a second, and in between keeps its eye on the same one. */

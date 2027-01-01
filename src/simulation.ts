@@ -23,6 +23,9 @@ import {
   LANDER, airHere, isAboard, atShip, bag, bagFull, bagSize, canMine, chargerFor, digProblem, findBuilding, hasOre, landingSite,
   airRover, drills, me, others, buildPace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
+import { lootNear, runWild, takeLoot } from './aliens.ts';
+import { runCannon } from './cannon.ts';
+import { runResupply } from './resupply.ts';
 import { postWorks, runPosts } from './defenses.ts';
 import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
 import { BODY, bodyOf, inTreatment, leaveBed, isSick, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
@@ -78,6 +81,8 @@ export function tick(g: Game): void {
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   runArms(g, TICK, g.input.mine);
+  runCannon(g, TICK, g.input.mine);
+  runWild(g, TICK);
   mine(g, TICK);
   runSweep(g, TICK);
   runStudy(g, TICK);
@@ -101,12 +106,12 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order) || labsBusy(g);
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || !!g.s.resupply || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order) || labsBusy(g);
 /** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g), lab = labsBusy(g);
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, resupplied = !!s.resupply, brought = g.brought, lay = inTreatment(g), lab = labsBusy(g);
   g.events = [];
   if (alarmOn(g) && !eventNow(g)) delete s.big!.alarm; // somebody forgot to turn it off
   g.away = true;
@@ -124,7 +129,7 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(lab && !labsBusy(g) ? ['the samples were examined'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(resupplied && !s.resupply ? ['new crew landed'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(lab && !labsBusy(g) ? ['the samples were examined'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
   return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}${short ? ` Your crew need you: ${short}.` : ''}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
@@ -393,8 +398,10 @@ function lookAround(g: Game): void {
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) {
+    if (g.cannon.out) { g.target = null; return; }
     if (!drills(g)) g.target = null;
     if (g.target) return;
+    if (lootNear(g, p, 7)) { g.use = { kind: 'loot' }; return; }
     // From the seat you reach the ship's hold, the bins of machines and building sites.
     const b = s.buildings.find(b => (isSite(b) || (b.built >= 1 && isMachine(b.kind))) && distance(b, p) - radiusOf(b) < 5);
     const w = b ? null : nearestWall(s, p, 5, w => !!w.fed);
@@ -415,6 +422,7 @@ function lookAround(g: Game): void {
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
+  if (!g.use && lootNear(g, p, 3.4)) { g.target = null; g.use = { kind: 'loot' }; }
   const strange = studyHere(g);
   if (strange) g.use = { kind: 'place', place: strange.id };
   const cache = cacheHere(g);
@@ -437,7 +445,7 @@ function lookAround(g: Game): void {
 
 function mine(g: Game, d: number): void {
   const s = g.s, t = g.target ?? g.dig;
-  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && canMine(g);
+  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && !g.cannon.out && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
   g.mineTimer += d;
@@ -472,6 +480,7 @@ function runBase(g: Game, d: number, away = false): void {
   runCalendar(g, d, () => wakeUp(g));
   runStorms(g, d);
   runPeople(g, d);
+  runResupply(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {
       if (ITEMS.some(k => siteNeeds(b, k))) continue;
@@ -543,7 +552,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   if (g.walling) return buildWall(g);
-  if (inTreatment(g) || g.arms.out) return;
+  if (inTreatment(g) || g.arms.out || g.cannon.out) return;
   const u = g.use;
   if (u?.kind === 'aboard') {
     g.input.mine = false;
@@ -555,6 +564,7 @@ export function pressAction(g: Game): void {
   if (u?.kind === 'place') { g.input.mine = false; const p = PLACES.find(p => p.id === u.place)!, no = startStudy(g, p); if (no) { toast(g, no, 4); sound(g, 'refuse'); } return; }
   if (u?.kind === 'cache') { g.input.mine = false; const c = cacheOf(g, u.cache); if (c) openCache(g, c); return; }
   if (u?.kind === 'lab') { g.input.mine = false; return handIn(g, u.lab); }
+  if (u?.kind === 'loot') { g.input.mine = false; const o = lootNear(g, me(g), 7), no = o && takeLoot(g, o); if (no) { toast(g, no + '.'); sound(g, 'refuse'); } return; }
   if (u?.kind === 'wall') { g.input.mine = false; g.events.push({ type: 'openWall', wall: u.wall }); return; }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');
@@ -891,7 +901,8 @@ function stepCutscene(g: Game, d: number): void {
   if ((c.t += d) < c.length) return;
   g.cutscene = null;
   if (c.kind === 'blackout') {
-    Object.assign(g.s, { x: 5, z: 9, heading: 0 });
+    // Out of reach of whatever did it: inside the ship, or else at the foot of it.
+    Object.assign(g.s, c.why === 'wound' ? { ...offShip(g.ship.heading, { x: 0.4, z: 1.9 }), heading: g.ship.heading } : { x: 5, z: 9, heading: 0 });
     radio(g, RADIO.blackout(!!c.lost, c.why ?? 'air'));
     return;
   }

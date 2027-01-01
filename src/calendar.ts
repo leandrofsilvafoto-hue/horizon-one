@@ -6,6 +6,7 @@ import type { Game } from './game.ts';
 import { inTreatment } from './body.ts';
 import { dustComes, dustGoes, solarComes, solarGoes, solarHits, stormsMayCome, type Warning, dustWords, solarWords, dustHits } from './storms.ts';
 import { DROP, dropComes, dropGoes, dropHits, dropReady, dropWords } from './salvage.ts';
+import { raidComes, raidGoes, raidHits, raidMayCome, raidWords } from './aliens.ts';
 import type { Big, BigKind } from './state.ts';
 
 export const CALENDAR = {
@@ -30,6 +31,7 @@ export const KINDS: Partial<Record<BigKind, Kind>> = {
   dust: { ready: stormsMayCome, often: 1, warn: 180, lasts: () => between(0.8 * DAY, 1.3 * DAY), comes: dustComes, hits: dustHits, goes: dustGoes, words: dustWords },
   // Good news, and no danger, so something else may follow soon.
   drop: { ready: dropReady, often: 1.3, warn: DROP.warn, lasts: () => 20, calm: [0.3 * DAY, 0.7 * DAY], comes: dropComes, hits: dropHits, goes: dropGoes, words: dropWords },
+  attack: { ready: raidMayCome, often: 1.1, warn: 100, lasts: () => null, wakes: true, waits: true, comes: raidComes, hits: raidHits, goes: raidGoes, words: raidWords },
 };
 
 /** stage: only warned of, or on. left: seconds to the next stage, or null when nobody knows. share: how far through this stage it is, 0 to 1. */

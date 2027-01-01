@@ -1,53 +1,30 @@
 // The vehicles. Their shapes are modelled in Blender by the scripts in tools/blender and arrive as files; colours, finishes, lettering and moving parts are given here.
 import * as T from 'three';
 import { LOOK } from './look.ts';
-import { decal, decalMaterial, type Finish } from './models.ts';
+import { decal, decalMaterial } from './models.ts';
+import { packed, type Paint } from './packed.ts';
 import { clamp, lerp } from './maths.ts';
+import cannonFile from './scans/cannon.bin?url';
 import diggerFile from './scans/digger.bin?url';
 import lightFile from './scans/light.bin?url';
 import heavyFile from './scans/rover.bin?url';
-import { also, kitMaterial } from './surfaces.ts';
+import { kitMaterial } from './surfaces.ts';
 import { wearAlone } from './worn.ts';
 import type { VehicleKind } from './vehicles.ts';
 
-const C = LOOK.model, { PI, abs, sin, cos, atan2, acos, hypot, min, max, sqrt } = Math;
+const C = LOOK.model, { PI, sin, cos, atan2, acos, hypot, min, max, sqrt } = Math;
 /** Paints in the order of PAINTS in kit.py. The last number of a finish is how strongly it shines. Seams are modelled, so painted panelling is faint. */
-const PAINTS: [colour: string, finish: Finish][] = [
+const PAINTS: Paint[] = [
   [C.hull, [0.1, 0.36, 2.3, 0]], [LOOK.ship.pale, [0.15, 0.42, 2.45, 0]], [C.dark, [0.5, 0.5, 2.2, 0]], [C.band, [0.45, 0.42, 2.25, 0]], [C.frame, [0.75, 0.4, 0, 0]], [C.metal, [0.95, 0.28, 0, 0]],
   [LOOK.accent, [0.1, 0.4, 0, 0]], [C.solarCell, [0.9, 0.06, 0, 0]], [C.lamp, [0, 0.5, 0, 5]], [C.lamp, [0, 0.5, 0, 3]], [C.signal, [0, 0.5, 0, 4]], [C.tyre, [0, 0.88, 0, 0]],
   [C.drill, [1, 0.3, 0, 0]], [LOOK.ship.gold, [1, 0.26, 0, 0]], [C.cloth, [0, 0.85, 0, 0]], [C.screen, [0, 0.3, 0, 1]],
 ];
 
 /** The parts in each file, in the order its script writes them. */
-const FILES = { heavy: [heavyFile, 'body', 'wheel', 'arm', 'rack'], light: [lightFile, 'body', 'wheel'], digger: [diggerFile, 'base', 'pad', 'house', 'boom', 'stick', 'bucket', 'barrel', 'rod'] } as const;
+const FILES = { heavy: [heavyFile, 'body', 'wheel', 'arm', 'rack'], light: [lightFile, 'body', 'wheel'], cannon: [cannonFile, 'base', 'gun', 'siege'], digger: [diggerFile, 'base', 'pad', 'house', 'boom', 'stick', 'bucket', 'barrel', 'rod'] } as const;
 /** Every vehicle of a kind shares these. They are empty until the file is here. */
 const shapes: Record<string, T.BufferGeometry> = {};
-for (const [kind, [, ...names]] of Object.entries(FILES)) for (const n of names) shapes[kind + n] = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([], 3));
-
-function unpack(kind: VehicleKind, file: ArrayBuffer): void {
-  const bytes = new Uint8Array(file), numbers = new DataView(file), colour = new T.Color();
-  let at = 0;
-  const pairs = (n: number) => { const from = at; at += n * 2; return (i: number) => bytes[from + i] | bytes[from + n + i] << 8; };
-  for (const name of FILES[kind].slice(1)) {
-    const n = numbers.getUint32(at, true), corners = numbers.getUint32(at + 4, true);
-    at += 8;
-    const steps = pairs(n * 3), back = pairs(corners), ways = new Int8Array(file, at, n * 3), paints = bytes.subarray(at += n * 3, at + n), shade = bytes.subarray(at += n, at += n);
-    const place = new Float32Array(n * 3), normal = new Float32Array(n * 3), paint = new Float32Array(n * 3), finish = new Float32Array(n * 4), panel = new Float32Array(n * 2), index = new Uint16Array(corners);
-    for (let k = 0; k < 3; k++) for (let i = 0, sum = 0; i < n; i++) { const s = steps(k * n + i); place[i * 3 + k] = (sum += s >> 1 ^ -(s & 1)) / 1000; normal[i * 3 + k] = ways[k * n + i] / 40; }
-    for (let i = 0, next = 0; i < corners; i++) { const b = back(i); index[i] = next - b; if (!b) next++; }
-    for (let i = 0; i < n; i++) {
-      const [c, f] = PAINTS[paints[i]], open = f[3] ? 1 : 0.22 + 0.84 * (shade[i] / 60) ** 0.8, x = i * 3, nx = abs(normal[x]), ny = abs(normal[x + 1]), nz = abs(normal[x + 2]);
-      colour.set(c).multiplyScalar(open).toArray(paint, x);
-      finish.set(f, i * 4);
-      panel.set(nx > ny && nx > nz ? [place[x + 2], place[x + 1]] : ny > nz ? [place[x], place[x + 2]] : [place[x], place[x + 1]], i * 2);
-    }
-    const g = shapes[kind + name];
-    for (const [key, list, size] of [['position', place, 3], ['normal', normal, 3], ['color', paint, 3], ['finish', finish, 4], ['panel', panel, 2]] as const) g.setAttribute(key, new T.BufferAttribute(list, size));
-    g.setIndex(new T.BufferAttribute(index, 1));
-    g.computeBoundingSphere();
-  }
-}
-for (const kind of Object.keys(FILES) as VehicleKind[]) also(fetch(FILES[kind][0]).then(r => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(f => unpack(kind, f)));
+for (const [kind, [file, ...names]] of Object.entries(FILES)) for (const [n, s] of Object.entries(packed(file, names, PAINTS))) shapes[kind + n] = s;
 
 const solid = (name: string): T.Mesh => {
   const m = new T.Mesh(shapes[name], kitMaterial);
@@ -58,7 +35,7 @@ const solid = (name: string): T.Mesh => {
 export const STAND = {
   heavy: { x: 1.45, z: [-2, 0, 2], r: 0.74, ahead: 2.2, side: 1.4 }, light: { x: 0.8, z: [-1, 1], r: 0.44, ahead: 1, side: 0.8 }, digger: { x: 1.34, z: [] as number[], r: 0.45, ahead: 1.7, side: 1.34 },
 } as const;
-export type VehicleMesh = { kind: VehicleKind; group: T.Group; body: T.Group; wheels: T.Mesh[]; arm?: T.Mesh; rack?: T.Mesh; digger?: DiggerMesh; wear?: ReturnType<typeof wearAlone> };
+export type VehicleMesh = { kind: VehicleKind; group: T.Group; body: T.Group; wheels: T.Mesh[]; arm?: T.Mesh; rack?: T.Mesh; cannon?: { ring: T.Group; gun: T.Group; barrels: T.Mesh[] }; digger?: DiggerMesh; wear?: ReturnType<typeof wearAlone> };
 
 export function makeVehicle(kind: VehicleKind): VehicleMesh {
   const group = new T.Group(), body = new T.Group(), made: VehicleMesh = { kind, group, body, wheels: [] };
@@ -73,6 +50,10 @@ export function makeVehicle(kind: VehicleKind): VehicleMesh {
       decal('PRESSURISED\nCABIN', 0.34, 0.1, [s * 1.274, 1.72, 1.55], 0, s * PI / 2, C.dark),
     ]), decal('@', 0.3, 0.3, [-0.33, 3.262, 1.52], -PI / 2, 0, C.hull), decal('07', 0.42, 0.3, [0.42, 3.262, 1.62], -PI / 2, 0, C.hull));
     body.add(made.arm = solid('heavyarm'), made.rack = solid('heavyrack'));
+    const ring = new T.Group(), gun = new T.Group(), barrels = [solid('cannongun'), solid('cannonsiege')];
+    ring.position.set(0, 3.25, 0.3); gun.position.y = 0.62;
+    gun.add(...barrels); ring.add(solid('cannonbase'), gun); body.add(ring);
+    made.cannon = { ring, gun, barrels };
   }
   if (kind === 'light') letter(body, ...[-1, 1].map(s => decal('@HELIX', 0.32, 0.085, [s * 0.632, 0.88, -1.19], 0, s * PI / 2, C.dark)), decal('03', 0.15, 0.11, [0, 0.93, 1.29], -1.03, 0, C.dark));
   const { x, z, r } = STAND[kind];
@@ -87,7 +68,18 @@ export function makeVehicle(kind: VehicleKind): VehicleMesh {
   return made;
 }
 /** The equipment is only seen once it has been made. */
-export function fit(v: VehicleMesh, arm: boolean, rack: boolean): void { if (v.arm) v.arm.visible = arm; if (v.rack) v.rack.visible = rack; }
+export function fit(v: VehicleMesh, arm: boolean, rack: boolean, cannon: 0 | 1 | 2 = 0): void {
+  if (v.arm) v.arm.visible = arm;
+  if (v.rack) v.rack.visible = rack;
+  if (v.cannon) { v.cannon.ring.visible = cannon > 0; v.cannon.barrels.forEach((b, i) => b.visible = cannon === i + 1); }
+}
+/** Point the cannon. yaw: from straight ahead. since: seconds since it fired, when it is thrown back. */
+export function aimCannon(v: VehicleMesh, yaw: number, pitch: number, since: number): void {
+  if (!v.cannon) return;
+  v.cannon.ring.rotation.y = yaw;
+  v.cannon.gun.rotation.x = -pitch;
+  v.cannon.gun.position.z = -0.38 * Math.exp(-since * 5);
+}
 
 /* ---------- The excavator ---------- */
 // The pins, as in tools/blender/digger.py. boom and stick: how long each is between its pins. Rams run from a place on one part to a place on the next, as [height, forwards].

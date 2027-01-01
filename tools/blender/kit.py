@@ -133,7 +133,7 @@ def pad(at, w, d, paint='hull', h=0.03):
     box(paint, w, h, d, at, min(0.012, h * 0.4))
 
 # ---------- Soft shadows, and out ----------
-def finish(path):
+def finish(path, soft=0.80):
     """Bake the soft shadows of every group and pack them all into one file."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -154,7 +154,7 @@ def finish(path):
                 for l in f.loops:  # big faces win, so plates stay flat and only true curves are smooth
                     n = V((0, 0, 0))
                     for g in l.vert.link_faces:
-                        if g.normal.dot(f.normal) > 0.80: n += g.normal * area[g.index]
+                        if g.normal.dot(f.normal) > soft: n += g.normal * area[g.index]
                     places.append(l.vert.co[:]); ways.append(n.normalized()[:]); paints.append(paint)
             bm.free()
         P, N, C = np.array(places, np.float32), np.array(ways, np.float32), np.array(paints)
@@ -174,19 +174,19 @@ def finish(path):
         got = np.empty(n * 4, np.float32); mesh.color_attributes['shade'].data.foreach_get('color', got); shade = np.clip(got[::4], 0, 1)
         key = np.concatenate([np.round(P * 4000).astype(np.int64), np.round(N * 100).astype(np.int64), C[:, None]], axis=1)
         _, first, own = np.unique(key, axis=0, return_index=True, return_inverse=True); own = own.ravel()
-        soft = np.bincount(own, shade) / np.bincount(own)
+        gentle = np.bincount(own, shade) / np.bincount(own)
         # Corners in the order they are first used.
         order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); first = first[order]
-        index = rank[own].astype(np.uint16); soft = soft[order]
+        index = rank[own].astype(np.uint16); gentle = gentle[order]
         assert len(first) < 65536
-        print(f'{name}: {n // 3} triangles, {len(first)} corners, shade {soft.mean():.2f}', flush=True)
+        print(f'{name}: {n // 3} triangles, {len(first)} corners, shade {gentle.mean():.2f}', flush=True)
         # Packed so that it squeezes well: places in millimetres as steps from the corner before, triangles as how far back each corner is from the newest one.
         steps = np.diff(np.round(P[first] * 1000).astype(np.int32), axis=0, prepend=0)
         steps = ((steps << 1) ^ (steps >> 31)).astype(np.uint16).T.ravel()
         newest = np.maximum.accumulate(np.concatenate([[-1], index.astype(np.int64)]))[:-1]
         back = (newest + 1 - index.astype(np.int64)).astype(np.uint16)
         split = lambda a: (a & 255).astype(np.uint8).tobytes() + (a >> 8).astype(np.uint8).tobytes()
-        out += struct.pack('<II', len(first), len(index)) + split(steps) + split(back) + np.round(N[first] * 40).astype(np.int8).T.tobytes() + C[first].astype(np.uint8).tobytes() + np.round(soft * 60).astype(np.uint8).tobytes()
+        out += struct.pack('<II', len(first), len(index)) + split(steps) + split(back) + np.round(N[first] * 40).astype(np.int8).T.tobytes() + C[first].astype(np.uint8).tobytes() + np.round(gentle * 60).astype(np.uint8).tobytes()
     out = gzip.compress(out, 9, mtime=0)
     Path(path).write_bytes(out)
     print(len(out) // 1024, 'KB')

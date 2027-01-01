@@ -1,4 +1,5 @@
 // The round map: real height lines, what is around you, and a compass ring.
+import { nestCleared, nests } from './aliens.ts';
 import { BLD } from './data.ts';
 import { others, rovers, hasOre, me, type Game } from './game.ts';
 import { LOOK } from './look.ts';
@@ -174,6 +175,15 @@ export function drawRadar(g: Game): void {
   }
   c.globalAlpha = 1;
   for (const o of s.people ?? []) dot(o, 4 * small, R.home);
+  for (const o of s.wild?.loot ?? []) dot(o, 6 * small, LOOK.wild.glow);
+  for (const a of g.wild.all) dot(a, (a.armour ? 15 : a.what === 'breaker' ? 8 : 5) * small, LOOK.wild.dot);
+  for (const n of nests) if (g.wild.nests.has(n.id) || s.wild?.cleared[n.id] !== undefined) { // a nest you know: a ring with a cross through it once it is empty, and a second ring around a hive
+    const at = near(p, n), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, r = { burrow: 10, little: 7, hive: 11, pod: 6 }[n.kind] * small;
+    c.strokeStyle = LOOK.wild.dot; c.lineWidth = 4; c.globalAlpha = nestCleared(g, n.id) ? 0.45 : 1;
+    if (n.kind === 'hive') { c.beginPath(); c.arc(x, y, r * 1.7, 0, 7); c.stroke(); }
+    c.beginPath(); c.arc(x, y, r, 0, 7); if (nestCleared(g, n.id)) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); } c.stroke();
+    c.globalAlpha = 1; c.lineWidth = 2;
+  }
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
 

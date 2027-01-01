@@ -1,4 +1,6 @@
 // What the commander hears while you play: steps, vehicles, drills, work in the buildings, and the planet itself. Runs every frame, and never changes the game.
+import type { AlienCall, AlienKind, Tier } from './aliens.ts';
+import type { Mark } from './weapons.ts';
 import { vents as cracks } from './air.ts';
 import type { BuildingKind, DepositKind, WeaponId } from './data.ts';
 import { CREW_FILM, descent } from './flight.ts';
@@ -144,11 +146,37 @@ export function gunSound(id: WeaponId): void {
   if (id === 'shotgun') { shot('gunBig', { gain: 0.85, rate: 0.95 * r, wet }); shot('gunPump', { gain: 0.45, wait: 0.38, rate: r }); return; }
   shot('gunPlasma', { gain: 0.8, rate: 0.9 * r, wet }); shot('boom', { gain: 0.35, rate: 1.5, wet });
 }
+/** The cannon on the rover: the rails let go, the whole cabin rings, and the blast follows from where it landed. */
+export function cannonSound(e: { end: Point; hit: boolean; level: 1 | 2 }): void {
+  const r = (e.level > 1 ? 0.82 : 1) * (0.97 + random() * 0.06);
+  shot('gunPlasma', { gain: 0.95, rate: 0.55 * r, wet: 0.6 }); shot('gunBig', { gain: 0.9, rate: 0.6 * r, wet: 0.6 }); shot('boom', { gain: 0.8, rate: 1.15 * r, wet: 0.5 }); shot('gunPump', { gain: 0.5, wait: 0.55, rate: 0.6 });
+  if (e.hit) { once(['gunBurst'], e.end, 200, 1, { rate: 0.8, wet: 0.6 }); once(['boom'], e.end, 220, 1, { rate: 0.75 }); }
+}
 export function burstSound(p: Point): void { once(['gunBurst'], p, 130, 1, { wet: 0.5 }); once(['boom'], p, 130, 0.8, { rate: 0.9 }); }
-export function struckSound(p: Point, down: boolean): void {
+export function struckSound(p: Point, down: boolean, kind?: Mark['kind']): void {
+  if (kind === 'alien' || kind === 'nest') return once(BLOB, p, 80, 0.3, { rate: 1.7 + random() * 0.4 });
   once(down ? ['clatter'] : ['ore0', 'ore1'], p, 90, down ? 0.7 : 0.35, { rate: down ? 0.8 : 1.4 });
   if (down) once(['boom'], p, 90, 0.5, { rate: 1.7 });
 }
+
+/** What the creatures sound like. Each kind has a voice of its own size. */
+export function alienSound(e: Point & { name: AlienCall; what: AlienKind; tier: Tier }): void {
+  const boss = e.what === 'matriarch' ? 0.5 : e.what === 'colossus' ? 0.34 : 0, big = e.what === 'breaker', tall = e.what === 'spitter', r = (boss || (big ? 0.62 : tall ? 0.85 : 1.15) * [1, 0.88, 0.76][e.tier - 1]) * (0.92 + random() * 0.16);
+  if (boss && e.name === 'notice') { once(['beastRoar'], e, 320, 1, { rate: r, wet: 0.8 }); return once(['boom'], e, 320, 0.8, { rate: 0.5 }); }
+  if (boss && e.name === 'bite') { once(['beastBite0', 'beastBite1'], e, 200, 1, { rate: r }); return once(['boom', 'thud'], e, 240, 1, { rate: 0.7 }); }
+  if (boss && e.name === 'die') { once(['beastRoar'], e, 400, 1, { rate: r * 0.8, wet: 1 }); once(['beastDie0', 'beastDie1'], e, 400, 1, { rate: r, wait: 0.9 }); return once(['boom'], e, 400, 1, { rate: 0.45, wait: 1.6 }); }
+  if (e.name === 'notice') once(big ? ['beastRoar'] : ['beastHiss0', 'beastHiss1'], e, 110, big ? 1 : 0.7, { rate: r });
+  else if (e.name === 'bite') { once(['beastBite0', 'beastBite1'], e, 60, big ? 0.9 : 0.5, { rate: r }); if (big) once(['boom', 'thud'], e, 110, 0.6, { rate: 1.2 }); }
+  else if (e.name === 'spit') once(['beastSpit'], e, 90, 0.7, { rate: r });
+  else if (e.name === 'splash') once([...BLOB, 'beastSplash'], e, 70, 0.6, { rate: 0.9 + random() * 0.2 });
+  else if (e.name === 'die') once(['beastDie0', 'beastDie1'], e, 100, big ? 1 : 0.75, { rate: r });
+  else if (e.name === 'burst') { once(['beastDie0'], e, 200, 1, { rate: 0.5 }); once(['boom'], e, 200, 1, { rate: 0.7 }); }
+  else shot('beastRoar', { gain: 0.5, rate: 0.55, wet: 1, cut: 2200 }); // an attack begins, from far off
+}
+/** A guard's rifle, from where they stand. */
+export const guardSound = (p: Point): void => once(['gunFast0', 'gunFast1'], p, 120, 0.4);
+/** A bite on the commander's own suit. */
+export function hurtSound(share: number): void { anyOf(['clatter', 'thud'], { gain: min(0.8, 0.3 + share * 3), rate: 0.8 + random() * 0.2 }); }
 
 /* ---------- Moving ---------- */
 

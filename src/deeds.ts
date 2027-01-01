@@ -2,6 +2,7 @@
 // Nothing has to report here. Each kind of deed is a number that only grows, and whatever it grew by is paid once.
 // So a save from before there was experience is paid for all of it the first time it is opened.
 // Something that leaves no number behind, such as opening a crate, calls gain() in skills.ts instead.
+import { everCleared } from './aliens.ts';
 import { SKILL, type DepositKind } from './data.ts';
 import { me, total, type Game } from './game.ts';
 import { isBelow } from './mines.ts';
@@ -12,8 +13,6 @@ import { stepNumber } from './story.ts';
 import { TRUNK, SKILLS, gain, learned, newLearned, pointsLeft, rankOf } from './skills.ts';
 
 const sum = (s: State, ...all: DepositKind[]) => all.reduce((n, k) => n + s.mined[k], 0);
-// Until the creatures join, a game has none to count.
-const wildOf = (g: Game) => (g.s as { wild?: { killed: number; raids: number; cleared: Record<number, number> } }).wild;
 /** name: as the skill page shows it, and as saves keep it. xp: for each one. */
 export type Deed = { id: string; name: string; xp: number; count: (g: Game) => number };
 /** Every number is a guess, made to be changed after playing. Names may be shared. Never rename an id. */
@@ -33,9 +32,12 @@ export const DEEDS: Deed[] = [
   { id: 'salvage', name: 'Salvage', xp: 60, count: g => Object.keys(g.s.loot?.left ?? {}).length },
   { id: 'package', name: 'Salvage', xp: 80, count: g => g.s.loot?.count ?? 0 },
   { id: 'storm', name: 'Storms survived', xp: 50, count: g => (g.s.big?.seen?.solar ?? 0) + (g.s.big?.seen?.dust ?? 0) },
-  { id: 'kill', name: 'Fighting', xp: 12, count: g => wildOf(g)?.killed ?? 0 },
-  { id: 'raid', name: 'Fighting', xp: 150, count: g => wildOf(g)?.raids ?? 0 },
-  { id: 'burrow', name: 'Fighting', xp: 200, count: g => Object.keys(wildOf(g)?.cleared ?? {}).length },
+  { id: 'kill', name: 'Fighting', xp: 12, count: g => g.s.wild?.killed ?? 0 },
+  { id: 'raid', name: 'Fighting', xp: 150, count: g => g.s.wild?.raids ?? 0 },
+  { id: 'burrow', name: 'Fighting', xp: 200, count: g => everCleared(g, 'burrow') },
+  { id: 'nest', name: 'Fighting', xp: 50, count: g => everCleared(g, 'little') + everCleared(g, 'pod') },
+  { id: 'hive', name: 'Fighting', xp: 400, count: g => everCleared(g, 'hive') },
+  { id: 'boss', name: 'Fighting', xp: 600, count: g => (g.s.wild?.felled?.matriarch ?? 0) + (g.s.wild?.felled?.colossus ?? 0) },
 ];
 
 /** Metres across a square of ground that counts as explored once the commander has been in it. */

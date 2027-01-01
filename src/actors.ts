@@ -6,7 +6,7 @@ import { landingSite, hasOre, isAboard, others, rovers, total, type Game } from 
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp, near, smooth, turn } from './maths.ts';
 import { discard, meshes, wreckModel } from './models.ts';
-import { FOLDED, STAND, fit, loadSkip, makeVehicle, poseDigger, rollTracks, type Reach, type VehicleMesh } from './rover.ts';
+import { aimCannon, FOLDED, STAND, fit, loadSkip, makeVehicle, poseDigger, rollTracks, type Reach, type VehicleMesh } from './rover.ts';
 import { cargoSize, kindOf, vehicleOf } from './vehicles.ts';
 import type { RoverState } from './state.ts';
 import { resetCrew, showCrew } from './crew.ts';
@@ -216,7 +216,9 @@ function meshOf(r: RoverState): VehicleMesh {
 /** now: the one being driven, or driven last. */
 function showRover(g: Game, state: RoverState, r: Pose, now: boolean, d: number): VehicleMesh {
   const mesh = meshOf(state), { group, body, wheels, arm, kind } = mesh, { x: apart, z: rows, r: size, ahead: A, side: S } = STAND[kind], sx = sin(r.heading), cz = cos(r.heading);
-  fit(mesh, !!g.s.upgrades.arm, !!g.s.upgrades.rack);
+  const up = g.s.upgrades, out = now && g.cannon.out;
+  fit(mesh, !!up.arm, !!up.rack, up.siege ? 2 : up.cannon ? 1 : 0);
+  aimCannon(mesh, out ? g.cannon.yaw - r.heading : 0, out ? g.cannon.pitch : 0, now ? g.cannon.since : 99);
   mesh.wear?.(state);
   // Sit on the ground under the four corners.
   const h = (ahead: number, side: number) => { const p = { x: r.x + sx * ahead + cz * side, z: r.z + cz * ahead - sx * side }; return groundAt(p.x, p.z) + floorUnder(g.s.buildings, p); };

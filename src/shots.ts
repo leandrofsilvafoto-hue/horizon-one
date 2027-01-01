@@ -55,6 +55,22 @@ export function showShot(id: WeaponId, at: T.Vector3, ends: { x: number; z: numb
     if (e.up - groundAt(e.x, e.z) < 0.7) kickDust(to.x, e.up + 0.15, to.z, 2, 1.8, 0.9, 1.2);
   }
 }
+/** The cannon on the rover: a bolt as thick as an arm, and a blast where it lands. */
+export function showCannon(e: { from: { x: number; z: number; up: number }; end: { x: number; z: number; up: number }; hit: boolean; level: 1 | 2 }): void {
+  const at = new T.Vector3(e.from.x, e.from.up, e.from.z), to = near(at, e.end), line = new T.Vector3(to.x - at.x, e.end.up - at.y, to.z - at.z), big = e.level > 1 ? 1.35 : 1, [white, blue] = L.plasma;
+  flash(at.x, at.y, at.z, blue, 5, 2.6 * big, 0.2, 2); flash(at.x, at.y, at.z, white, 9, 1 * big, 0.1, 2); onGround(at.x, at.z, blue, 1.1, 16, 0.2);
+  kickDust(at.x, groundAt(at.x, at.z) + 0.3, at.z, 10, 6, 2.4, 0.8);
+  // The bolt leaves sparks all the way, and they hang in the air for a moment.
+  const far = line.length(), n = min(46, Math.ceil(far / 1.6));
+  for (let i = 1; i <= n; i++) { const k = i / n; puff(at.x + line.x * k, at.y + line.y * k, at.z + line.z * k, i % 3 ? blue : white, 2, 0.7, 0.55); }
+  const unit = line.clone().normalize();
+  for (let i = 0; i < 3; i++) if (darts.length < MANY) darts.push({ from: at.clone(), way: unit, far, gone: 4 + i * 3, long: 11 });
+  if (!e.hit) return;
+  const ground = groundAt(e.end.x, e.end.z);
+  flash(to.x, e.end.up, to.z, L.flash, 6, 4.5 * big, 0.45, 5); flash(to.x, e.end.up, to.z, white, 9, 2.2 * big, 0.16, 3); onGround(to.x, to.z, blue, 1.6, 20 * big, 0.5);
+  puff(to.x, e.end.up, to.z, L.spark, 34 * big, 14, 1); puff(to.x, e.end.up, to.z, blue, 18, 9, 0.8);
+  if (e.end.up - ground < 5) kickDust(to.x, ground + 0.5, to.z, 22, 10, 3.4, 1.8);
+}
 /** Plasma lets go of everything at once. */
 export function showBurst(b: { x: number; z: number; up: number }): void {
   flash(b.x, b.up, b.z, L.plasma[1], 4, 2.6, 0.4, 3.5);
@@ -64,7 +80,8 @@ export function showBurst(b: { x: number; z: number; up: number }): void {
   puff(b.x, b.up, b.z, L.plasma[0], 10, 6, 0.7);
   if (b.up - groundAt(b.x, b.z) < 3) kickDust(b.x, groundAt(b.x, b.z) + 0.4, b.z, 12, 8, 2.6, 1.4);
 }
-export function showStruck(e: { x: number; z: number; up: number; down: boolean }): void {
+export function showStruck(e: { x: number; z: number; up: number; down: boolean; kind?: Mark['kind'] }): void {
+  if (e.kind === 'alien' || e.kind === 'nest') return puff(e.x, e.up, e.z, LOOK.wild.glow, 4, 3.5, 0.5); // how they fall is in wild.ts
   puff(e.x, e.up, e.z, L.spark, e.down ? 22 : 3, e.down ? 8 : 4, e.down ? 0.9 : 0.5);
   if (!e.down) return;
   flash(e.x, e.up, e.z, L.flash, 5, 2.4, 0.3, 4);
@@ -98,6 +115,7 @@ const way4 = new T.Quaternion();
 function showDrones(g: Game, facing: T.Quaternion, d: number): void {
   for (const [m, o] of drones) if (!g.marks.includes(m)) { discard(o); drones.delete(m); }
   for (const m of g.marks) {
+    if (m.kind === 'alien' || m.kind === 'nest') continue; // see wild.ts
     let o = drones.get(m);
     if (!o) { drones.set(m, o = meshes(droneModel())); o.rotation.order = 'YXZ'; o.scale.setScalar(1.5); o.add(new T.Mesh(spot, beacon)); o.userData.was = new T.Vector3(m.x, 0, m.z); scene.add(o); }
     const to = near(g.s, m), was = o.userData.was as T.Vector3, ease = min(1, d * 14), gone = d > 0 ? { x: (m.x - was.x) / d, z: (m.z - was.z) / d } : { x: 0, z: 0 };

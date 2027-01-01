@@ -22,6 +22,7 @@ Everything here may be used and shared for free. Thank you to the people who mad
 | Blasts under the larger weapons | `src/sounds/effects.bin`, from [25-cc0-bang-firework-sfx](https://opengameart.org/content/25-cc0-bang-firework-sfx) | rubberduck | CC0 |
 | Pump of the shotgun | `src/sounds/effects.bin`, from [gun-reload-sounds](https://opengameart.org/content/gun-reload-sounds) | SpringySpringo | CC0 |
 | Loading | `src/sounds/effects.bin`, from [handgun-reload-sound-effect](https://opengameart.org/content/handgun-reload-sound-effect), [shotgun-reload-sound-effects](https://opengameart.org/content/shotgun-reload-sound-effects) | zer0_sol | CC0 |
+| Voices of the creatures | `src/sounds/effects.bin`, from [80-cc0-creature-sfx](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | CC0 |
 | Falling gravel | `src/sounds/effects.bin`, from [cave-in](https://opengameart.org/content/cave-in) | StarNinjas | CC0 |
 | Electric crackle, power up and down | `src/sounds/effects.bin`, from [electricity-game-sound-pack](https://opengameart.org/content/electricity-game-sound-pack) | faxcorp | CC0 |
 | Footsteps | `src/sounds/effects.bin`, from [42-snow-and-gravel-footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) | Corsica_S | CC0 |

@@ -11,14 +11,14 @@ import { isBelow, mineAt, rockAt } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { FOOT, WALL, planOf, toPlan } from './plans.ts';
 import { isPowered } from './power.ts';
-import { levelOf, type Arms, type Building } from './state.ts';
+import { finished, levelOf, type Arms, type Building } from './state.ts';
 import { WALLS, crossing, onWall, stopsShots, wallHigh, wallsOf } from './walls.ts';
 import { vehicleOf } from './vehicles.ts';
 
 const { sin, cos, min, max, hypot, atan2, abs, PI, random } = Math;
 
-/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target for the commander, target one for turrets. Aliens go here too. */
-export type Mark = Point & { id: number; kind: 'drone' | 'target'; up: number; r: number; health: number; whole: number };
+/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target for the commander, target one for turrets. alien and nest: see aliens.ts. armour: plate only lets the cannon of a rover through, brood lets nothing through. */
+export type Mark = Point & { id: number; kind: 'drone' | 'target' | 'alien' | 'nest'; up: number; r: number; health: number; whole: number; armour?: 'plate' | 'brood' };
 /** A ball of plasma on its way. up: height as the ground counts it, not above the ground. dx, dz, du: which way. left: metres it still has. */
 export type Bolt = Point & { up: number; dx: number; dz: number; du: number; left: number };
 /** What the commander's weapons are doing now. None of it is saved. */
@@ -146,7 +146,7 @@ export function canHit(g: Game, from: Point & { up: number }, m: Mark, range: nu
   return w.far <= range && clearWay(g, from, w, w.far) >= w.far - m.r;
 }
 /** The first mark on a line, and how far along it is. */
-function firstOn(g: Game, from: Point & { up: number }, way: { dx: number; dz: number; du: number }, far: number, wide = 0): { mark: Mark; at: number } | null {
+export function firstOn(g: Game, from: Point & { up: number }, way: { dx: number; dz: number; du: number }, far: number, wide = 0): { mark: Mark; at: number } | null {
   let best: { mark: Mark; at: number } | null = null;
   for (const m of g.marks) {
     if (isBelow(m) !== isBelow(from)) continue;
@@ -158,9 +158,10 @@ function firstOn(g: Game, from: Point & { up: number }, way: { dx: number; dz: n
 }
 
 /** Hit a mark. Takes it away and returns true when that was the end of it. The one way anything loses health to a weapon, a turret included. */
-export function strike(g: Game, m: Mark, amount: number): boolean {
+export function strike(g: Game, m: Mark, amount: number, by?: 'cannon'): boolean {
   if (!g.marks.includes(m)) return false;
-  m.health -= amount;
+  if (m.armour && !(m.armour === 'plate' && by === 'cannon')) { g.events.push({ type: 'struck', x: m.x, z: m.z, up: groundAt(m.x, m.z) + m.up, kind: 'drone', down: false }); return false; } // it glances off
+  m.health -= amount * (m.kind === 'alien' && finished(g.s, 'contact') ? 1.25 : 1); // you know where they are soft
   const down = m.health <= 0;
   g.events.push({ type: 'struck', x: m.x, z: m.z, up: groundAt(m.x, m.z) + m.up, kind: m.kind, down });
   if (down) g.marks = g.marks.filter(o => o !== m);

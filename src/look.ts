@@ -132,6 +132,9 @@ export const LOOK = {
   picture: { exposure: 1.25, contrast: 0.32, glow: 0.34, glowFrom: 1.1, vignette: 0.38, grain: 0.018, contact: 0.85 },
 
   // Weapons fire. round: tracers. plasma: [core, edge]. eye: the lamp of a practice drone.
+  // The creatures: graphite shells, bone, and a glow like acid. light: what a burrow throws on the ground. hurt: the edge of the screen when one bites.
+  wild: { shell: '#353c46', ridge: '#1d2127', flesh: '#5a302c', bone: '#aaa496', glow: '#a8ff2e', eye: '#dcff5a', sac: '#93b52c', rock: '#474d57', light: '#86d420', dot: '#ff4a2a',
+    tiers: [{}, { shell: '#4d3327', ridge: '#35231e', bone: '#ad9b7c', glow: '#ffad38', eye: '#ffce6c', sac: '#da8b30' }, { shell: '#9b958e', ridge: '#3f2227', flesh: '#7c2730', bone: '#cec7bc', glow: '#ff3045', eye: '#ff6159', sac: '#c4273f' }] }, // what the second and third tier change
   shots: { round: '#ffd9a0', flash: '#ffb45e', plasma: ['#eafcff', '#3fb6ff'], eye: '#ff5a24', spark: '#ffc27a' },
   caches: { fall: '#ffb27a' }, // a care package burning its way down
   // Armour: pressed steel, white titanium, and the pearl and gold of the Meridian suit. mark: HELIX orange.
