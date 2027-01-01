@@ -1,4 +1,5 @@
 // Weapons: drawing, aiming, firing, reloading, what stops a shot, and target practice at the armory. Rules only, no drawing.
+import { has } from './skills.ts';
 import { less, more } from './bonus.ts';
 import { BLD, PRACTICE, RES, WEAPONS, WEAPON_IDS, type WeaponId } from './data.ts';
 import { inTreatment } from './body.ts';
@@ -245,7 +246,7 @@ export function runArms(g: Game, d: number, trigger: boolean): void {
     if ((a.reload -= d / less(g.s, 'reload')) > 0) return;
     a.reload = 0;
     a.dry = false;
-    if (useUp(g, w.takes, 1)) armsOf(g).loaded[id] = w.holds;
+    if ((has(g.s, 'spare') && random() < 1 / 3) || useUp(g, w.takes, 1)) armsOf(g).loaded[id] = w.holds;
     return;
   }
   if (!wants || a.rest > 0) return;
