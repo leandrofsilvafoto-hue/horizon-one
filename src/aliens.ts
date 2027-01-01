@@ -30,11 +30,11 @@ type Stats = { name: string; health: number; pace: number; reach: number; every:
  * boss: only the cannon of a rover gets through its armour.
  */
 export const ALIENS: Record<AlienKind, Stats> = {
-  skitter: { name: 'Skitter', health: 45, pace: 6.2, reach: 1.5, every: 1.1, bite: 0.07, blow: 2.6, r: 0.6, up: 0.55, wide: 0.6, cost: 1, shy: 0 },
-  spitter: { name: 'Spitter', health: 90, pace: 4, reach: 2, every: 3.2, bite: 0.13, blow: 9, r: 0.85, up: 1.6, wide: 0.9, cost: 3, shy: 1, range: 26 },
-  breaker: { name: 'Breaker', health: 560, pace: 3.1, reach: 3.4, every: 2.4, bite: 0.34, blow: 30, r: 1.6, up: 1.7, wide: 1.8, cost: 8, shy: 3 },
-  matriarch: { name: 'The Matriarch', health: 3200, pace: 3.4, reach: 6.5, every: 2.6, bite: 0.42, blow: 42, r: 2.7, up: 3.4, wide: 2.6, cost: 0, shy: 99, range: 40, boss: true },
-  colossus: { name: 'The Colossus', health: 4400, pace: 2.7, reach: 7.5, every: 3, bite: 0.6, blow: 75, r: 3.4, up: 4.6, wide: 3, cost: 0, shy: 99, boss: true },
+  skitter: { name: 'Skitter', health: 45, pace: 3.6, reach: 1.5, every: 1.1, bite: 0.07, blow: 2.6, r: 0.6, up: 0.55, wide: 0.6, cost: 1, shy: 0 },
+  spitter: { name: 'Spitter', health: 90, pace: 2.5, reach: 2, every: 3.2, bite: 0.13, blow: 9, r: 0.85, up: 1.6, wide: 0.9, cost: 3, shy: 1, range: 26 },
+  breaker: { name: 'Breaker', health: 560, pace: 2, reach: 3.4, every: 2.4, bite: 0.34, blow: 30, r: 1.6, up: 1.7, wide: 1.8, cost: 8, shy: 3 },
+  matriarch: { name: 'The Matriarch', health: 3200, pace: 2.3, reach: 6.5, every: 2.6, bite: 0.42, blow: 42, r: 2.7, up: 3.4, wide: 2.6, cost: 0, shy: 99, range: 40, boss: true },
+  colossus: { name: 'The Colossus', health: 4400, pace: 1.9, reach: 7.5, every: 3, bite: 0.6, blow: 75, r: 3.4, up: 4.6, wide: 3, cost: 0, shy: 99, boss: true },
 };
 /** They grow up twice. size, tough, hard, cost: times what the first tier has. */
 export const TIERS = [{ size: 1, tough: 1, hard: 1, cost: 1 }, { size: 1.18, tough: 1.8, hard: 1.4, cost: 1.8 }, { size: 1.4, tough: 3.2, hard: 2, cost: 3.2 }];
@@ -60,7 +60,7 @@ export const WILD = {
   enough: 3, // buildings and vehicles they break before they go home. One more with every attack, up to enoughTop
   enoughTop: 8,
   flees: 0.15, // share that is left when the rest lose heart
-  ram: 7, hit: 9, hurts: 2.5, // metres a second from which a vehicle runs over a small one, damage to it for each, and what that does to the vehicle
+  ram: 4, hit: 20, hurts: 2.5, // metres a second from which a vehicle runs over a small one, damage to it for each, and what that does to the vehicle
   spit: 15, splash: 2.2, // metres a second, and metres around the place where it lands
   guard: { range: 30, every: 0.45, hit: 9 }, // guards on foot, once there is an armory
 };
@@ -523,4 +523,4 @@ export function runWild(g: Game, d: number): void {
 export const danger = (g: Game, p: Point, reach: number): boolean => g.wild.all.some(a => distance(a, p) < reach && (!a.home || a.goal));
 
 /** Start one by hand, for tests. */
-export const sendRaid = (g: Game, warn = 100): boolean => beginEvent(g, 'attack', { warn });
+export const sendRaid = (g: Game, warn = 160): boolean => beginEvent(g, 'attack', { warn });

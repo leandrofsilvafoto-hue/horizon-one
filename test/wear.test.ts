@@ -110,7 +110,7 @@ test('driving into something hard does damage, slowly or into nothing does not, 
   g.deposits.forEach(d => { d.amount = 0; });
   run(g, 0.6, { x: 0, z: 1, mine: false });
   assert.ok(harmOf(g.s.rover!) < 0.01, 'open ground');
-  run(g, 4, { x: 0, z: 1, mine: false });
+  run(g, 8, { x: 0, z: 1, mine: false });
   const hit = harmOf(g.s.rover!);
   assert.ok(hit > 0.05 && hit < 0.4, String(hit));
   run(g, 3, { x: 0, z: 1, mine: false });

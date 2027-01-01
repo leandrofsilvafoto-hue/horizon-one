@@ -6,6 +6,10 @@ export const angleBetween = (a: number, b: number) => Math.atan2(Math.sin(b - a)
 /** Turn from angle a towards angle b, the short way round. */
 export const turn = (a: number, b: number, k: number) => a + angleBetween(a, b) * k;
 
+/** Metres one stride (two steps) covers at a speed on foot. Walking up to GAIT[0] metres a second, running from GAIT[1]. Both the legs and the sound of the steps go by this. */
+export const strideAt = (speed: number): number => speed < 2.1 ? 1.05 + 0.35 * speed : 1.785 + 0.5 * (speed - 2.1);
+export const GAIT = [1.9, 2.9] as const;
+
 /* The planet is round: go this far in a straight line and you are back. x and z run from -HALF to HALF, and each side joins up with the opposite one.
    Mines lie far outside that, see mines.ts, so anything further apart than this in x is not on the same surface. */
 export const ROUND = 2400, HALF = ROUND / 2;

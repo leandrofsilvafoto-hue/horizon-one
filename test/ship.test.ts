@@ -59,7 +59,7 @@ test('nobody walks through the walls, the hull or the side of the ramp', () => {
   Object.assign(g.s, offShip(g.ship.heading, { x: 6, z: 2 })); goAboard(g);
   assert.ok(isAboard(g));
   for (const [x, z] of [[-9, 2], [0, 12], [9, -4], [-9, -9], [0, -12], [9, 5]]) {
-    walkTo(g, 0, 2, 3); walkTo(g, x, z, 3);
+    walkTo(g, 0, 2); walkTo(g, 0, z === 2 ? 2 : Math.max(-9, Math.min(9, z))); walkTo(g, x, z, 5);
     assert.ok(isAboard(g), `out at ${x}, ${z}`);
   }
   goOutside(g);

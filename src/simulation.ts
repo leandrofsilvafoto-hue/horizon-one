@@ -7,7 +7,7 @@ import { center, runUpgrades } from './levels.ts';
 import { cragsLeft } from './crags.ts';
 import { blocksRamp, keepAboard, offShip, shipStation, toDoor, toRamp } from './aboard.ts';
 import { clockAt, isRested, lieDown, sleepLength, sleepProblem } from './sleep.ts';
-import { angleBetween, clamp, distance, lerp, near as seenFrom, turn, wrap, type Point } from './maths.ts';
+import { angleBetween, clamp, distance, lerp, near as seenFrom, strideAt, turn, wrap, type Point } from './maths.ts';
 import { atMouth, goingIn, isBelow, keepInTunnels, keepOutOfMouth, mineAt, nearMouth } from './mines.ts';
 import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
@@ -20,7 +20,7 @@ import { inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy,
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, hasSwitch, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State, type Wall } from './state.ts';
 import {
-  LANDER, airHere, isAboard, atShip, bag, bagFull, bagSize, canMine, chargerFor, digProblem, findBuilding, hasOre, landingSite,
+  LANDER, airHere, inside, isAboard, atShip, bag, bagFull, bagSize, canMine, chargerFor, digProblem, findBuilding, hasOre, landingSite,
   airRover, drills, me, others, buildPace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { lootNear, runWild, takeLoot } from './aliens.ts';
@@ -164,9 +164,13 @@ function drive(g: Game, d: number): void {
   const v = vehicleOf(r), top = (r.charge > 0 && !broken(r) ? v.speed * fitness(r) : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
   if (push > 0.08) {
     const off = angleBetween(r.heading, heading);
-    r.heading += clamp(off, -1, 1) * d * v.turn * min(1, 0.35 + g.speed / 8);
-    g.speed = lerp(g.speed, top * push * max(0.25, cos(off)), min(1, d * v.pull));
-  } else g.speed = lerp(g.speed, 0, min(1, d * 3));
+    // The wheel takes a moment to come round, and the last bit of speed takes longest to gain.
+    g.steering = lerp(g.steering, clamp(off * 1.6, -1, 1) * v.turn * min(1, 0.4 + g.speed / 5), min(1, d * 6));
+    const wanted = top * push * max(0.25, cos(off));
+    g.speed += clamp(wanted - g.speed, -v.brake * d, v.pull * clamp(1.25 - g.speed / top, 0.15, 1) * d);
+  } else { g.steering = lerp(g.steering, 0, min(1, d * 8)); g.speed = max(0, g.speed - v.brake * d); }
+  r.heading += g.steering * d;
+  g.pace.x = g.pace.z = 0;
   const before = { x: r.x, z: r.z }, sx = sin(r.heading), cz = cos(r.heading);
   const slope = (groundAt(r.x + sx * 2, r.z + cz * 2) - groundAt(r.x, r.z)) / 2, grip = clamp(1 - slope * 0.7, 0.25, 1.2);
   r.x += sx * g.speed * grip * d;
@@ -176,7 +180,7 @@ function drive(g: Game, d: number): void {
   for (const o of others(g.s)) keepOffRover(o, r);
   // Something solid took the speed out of it.
   const lost = (along - (r.x - before.x) * sx - (r.z - before.z) * cz) / d;
-  if (lost > g.speed * 0.5 && g.speed > 0) { crash(g, r, lost); g.speed = max(g.speed - lost, g.speed * 0.3); }
+  if (lost > g.speed * 0.5 && g.speed > 0) { crash(g, r, lost); g.speed = max(g.speed - lost, g.speed * 0.3, min(g.speed, 1.2)); } // enough is left to slide along it and get away
   const went = distance(r, before);
   wearDown(r, went, bareGround(g.s.buildings, g.s.roads, r));
   r.charge = max(0, r.charge - went / roverRange(g));
@@ -212,16 +216,23 @@ export function blocked(g: Game, p: Point, radius: number, onFoot: boolean): boo
 function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z), aims = g.arms.facing !== null;
   if (aims) s.heading = turn(s.heading, g.arms.facing!, min(1, d * 14));
-  g.stride = push > 0.08 ? push : 0;
+  const goes = push > 0.08;
   breathe(g, d, push > 0.9 && !aims);
-  if (g.stride) {
-    const cabin = isAboard(g), run = g.running ? TUNE.run.pace * (has(s, 'sprint') ? 1.15 : 1) : 1, v = run * TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * windPace(g) * more(s, 'pace') * (aims ? 0.55 : 1);
+  g.speed = g.steering = 0;
+  // Legs take a moment to get going and to stop, and to change direction.
+  let wish = 0;
+  if (goes) {
+    const cabin = isAboard(g), run = g.running ? TUNE.run.pace * (has(s, 'sprint') ? 1.15 : 1) : 1, v = run * TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin || inside(g) ? TUNE.indoors : 1) * vigour(g) * windPace(g) * more(s, 'pace') * (aims ? 0.55 : 1);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
-    s.x += sin(heading) * v * k * d;
-    s.z += cos(heading) * v * k * d;
-    if (!aims) s.heading = turn(s.heading, heading, min(1, d * 11));
-    g.walked += v * d * 1.5 * (cos(angleBetween(s.heading, heading)) < -0.3 ? -1 : 1); // backwards, away from what is being shot at
+    wish = v * k;
+    if (!aims) s.heading = turn(s.heading, heading, min(1, d * 9));
   }
+  const p = g.pace, dx = sin(heading) * wish - p.x, dz = cos(heading) * wish - p.z, off = hypot(dx, dz), change = min(1, (wish ? TUNE.legs.starts : TUNE.legs.stops) * d / (off || 1));
+  p.x += dx * change; p.z += dz * change;
+  const speed = hypot(p.x, p.z);
+  s.x += p.x * d; s.z += p.z * d;
+  g.stride = speed > 0.15 ? min(1, speed / TUNE.walkSpeed) : 0;
+  if (g.stride) g.walked += speed * d / strideAt(speed) * 2 * Math.PI;
   if (!keepAboard(g.ship.heading, s, g.ramp >= 1)) {
     keepClear(g, s, 0.5);
     for (const r of rovers(s)) keepOffRover(r, s);

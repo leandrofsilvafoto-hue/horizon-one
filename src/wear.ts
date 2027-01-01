@@ -22,8 +22,8 @@ export const WEAR = {
   settles: 0.25 / (24 * 3600), dustTop: 0.25, // dust a second that the thin wind brings, and where that ends. Storms go on to 1
   gathers: 0.4 / 6000, wheelTop: 0.5, // the same for a vehicle, by the metre off the road
   sun: 0.7, // share of its power a solar array loses under a full cover of sand
-  crash: 9, // metres a second at which driving into something begins to do harm
-  crashes: 0.014, // damage for every metre a second above that
+  crash: 4.5, // metres a second at which driving into something begins to do harm
+  crashes: 0.034, // damage for every metre a second above that
   parts: 0.35, partsMost: 18, // share of its materials that a complete repair takes, and never more units than this, so that one backpack is enough
   mends: 0.12, mendLeast: 60, mendMost: 30 * 60, // share of its building time that a complete repair takes, and the limits
   depot: 2, // times as fast for a vehicle in a garage with power

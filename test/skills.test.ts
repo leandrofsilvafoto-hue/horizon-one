@@ -129,8 +129,8 @@ test('running is faster, uses up stamina, and it comes back', () => {
   const walk = far(false), ran = far(true), legs = far(true, 'legs');
   assert.ok(ran.m > walk.m * 1.25, `${ran.m} and ${walk.m}`);
   assert.equal(walk.g.breath, 1);
-  assert.ok(ran.g.breath < 0.7 && legs.g.breath > ran.g.breath);
-  run(ran.g, 12);
+  assert.ok(ran.g.breath < 0.85 && legs.g.breath > ran.g.breath);
+  run(ran.g, 21);
   assert.ok(ran.g.winded || ran.g.breath < 0.4, 'out of breath in the end');
   ran.g.input = { x: 0, z: 0, mine: false };
   run(ran.g, TUNE.run.back + 1);

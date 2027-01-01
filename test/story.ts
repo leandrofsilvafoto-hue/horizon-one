@@ -8,7 +8,8 @@ import { newState } from '../src/state.ts';
 import { currentStep } from '../src/story.ts';
 import { Bot } from './bot.ts';
 
-for (const corp of Object.keys(CORPS) as CorpId[]) {
+/** One file for each company, story-helix.test.ts and so on, so that they run side by side. */
+export function playStory(corp: CorpId): void {
   test(`the whole story can be played with ${CORPS[corp].name}, from landing to Horizon Zero`, () => {
     const bot = new Bot(makeGame(newState(corp)));
     bot.wait(FILM.end + 1);

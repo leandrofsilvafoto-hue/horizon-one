@@ -1,6 +1,6 @@
 // Draws the lander, commander, rover, crew ship and wreck. Reads the game, never changes it.
 import * as T from 'three';
-import { TUNE, ZERO } from './data.ts';
+import { ZERO } from './data.ts';
 import { BUNK, DECK, offShip, shipFloor } from './aboard.ts';
 import { landingSite, hasOre, isAboard, others, rovers, total, type Game } from './game.ts';
 import { LOOK } from './look.ts';
@@ -180,7 +180,7 @@ function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   const a = g.arms, mark = aimedAt(g), eye = mark && near(m, mark);
   man.wear(primaryOf(g), sidearmOf(g), a.out);
   man.dress(piecesOn(g.s));
-  man.move({ ...m, working: g.mining && !g.s.inRover, aim: a.facing !== null && !a.reload, pitch: mark && eye ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(m.x, m.z) - SHOULDER, Math.hypot(eye.x - m.x, eye.z - m.z)) : 0 }, d, TUNE.walkSpeed);
+  man.move({ ...m, working: g.mining && !g.s.inRover, aim: a.facing !== null && !a.reload, pitch: mark && eye ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(m.x, m.z) - SHOULDER, Math.hypot(eye.x - m.x, eye.z - m.z)) : 0 }, d);
   man.group.position.y = lift ? groundAt(m.x, m.z) + lift : floorAt(g, m);
   const b = sickbed(g);
   if (b) {
@@ -238,8 +238,8 @@ function showRover(g: Game, state: RoverState, r: Pose, now: boolean, d: number)
       moveArm(g, mesh.digger, r, now, d);
     } else {
       const soft = kind === 'light' ? 1.35 : 1; // the light one bounces about more
-      s.diveV += (-s.dive * 60 - s.diveV * 7 - pull * 0.12 * soft) * k; s.dive = clamp(s.dive + s.diveV * k, -0.07, 0.07);
-      s.rollV += (-s.roll * 60 - s.rollV * 7 + bend * speed * 0.24 * soft) * k; s.roll = clamp(s.roll + s.rollV * k, -0.08, 0.08);
+      s.diveV += (-s.dive * 60 - s.diveV * 7 - pull * 0.5 * soft) * k; s.dive = clamp(s.dive + s.diveV * k, -0.07, 0.07);
+      s.rollV += (-s.roll * 60 - s.rollV * 7 + bend * speed * 0.5 * soft) * k; s.roll = clamp(s.roll + s.rollV * k, -0.08, 0.08);
       s.sinkV += (-s.sink * 80 - s.sinkV * 6 - bump * 1.6 + (Math.abs(speed) > 2 ? sin(g.wheel * 5.3) * sin(g.wheel * 2.1) * 3 : 0)) * k; s.sink = clamp(s.sink + s.sinkV * k, kind === 'light' ? -0.06 : -0.12, kind === 'light' ? 0.07 : 0.12);
     }
     s.steer = lerp(s.steer, clamp(bend * 0.3, -0.45, 0.45), Math.min(1, d * 8));
@@ -303,8 +303,8 @@ export function actorDust(g: Game): void {
   const r = g.s.rover, t = g.target;
   if (g.mining && t && hasOre(t) && Math.random() < 0.35) puff(t.x, groundAt(t.x, t.z) + 1, t.z, LOOK.mineral[t.kind], 1, 4, 0.8);
   // Every wheel throws up its own dust, more of it the faster it goes. Roads are clean.
-  if (g.s.inRover && r && g.speed > 2) {
-    const s = sin(r.heading), c = cos(r.heading), v = vehicleOf(r), kind = kindOf(r), W = STAND[kind].x + 0.05, L = kind === 'light' ? 1.3 : 2.4, much = g.speed / (kind === 'digger' ? 12 : 19) * (v.wide / 1.9) * (bareGround(g.s.buildings, g.s.roads, r) ? 1 : 0.12);
+  if (g.s.inRover && r && g.speed > 1) {
+    const s = sin(r.heading), c = cos(r.heading), v = vehicleOf(r), kind = kindOf(r), W = STAND[kind].x + 0.05, L = kind === 'light' ? 1.3 : 2.4, much = g.speed / (kind === 'digger' ? 5.5 : 9) * (v.wide / 1.9) * (bareGround(g.s.buildings, g.s.roads, r) ? 1 : 0.12);
     for (const side of [-W, W]) for (const back of [-L, 0]) if (Math.random() < much * (back ? 0.75 : 0.3)) { const x = r.x + s * back + c * side, z = r.z + c * back - s * side; kickDust(x, groundAt(x, z) + 0.25, z, 1, 1.6 + much * 1.2, 1.3 + much * 1.1, 1.1); }
   }
 }

@@ -185,7 +185,7 @@ let stepped = 0, speedWas = 0, pull = 0;
 function moving(g: Game, d: number, here: unknown): void {
   if (g.s.inRover) {
     const kind = kindOf(g.s.rover!), v = clamp(g.speed / vehicleOf(g.s.rover!).speed, 0, 1.2);
-    pull += (clamp((g.speed - speedWas) / max(d, 0.001) / 9, 0, 1) - pull) * min(1, d * 5); // pulling away is louder than rolling
+    pull += (clamp((g.speed - speedWas) / max(d, 0.001) / 3.4, 0, 1) - pull) * min(1, d * 5); // pulling away is louder than rolling
     // The light one is all electric and whines, the excavator growls and clatters on its tracks.
     const [whine, growl, pitch] = { light: [1.25, 0, 1.35], heavy: [1, 1, 1], digger: [0.45, 1.45, 0.72] }[kind];
     hum('motor', (0.08 + 0.34 * v + 0.2 * pull) * whine, { rate: (0.55 + v * 0.85 + pull * 0.12) * pitch, bus: 'near' });

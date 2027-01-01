@@ -66,7 +66,7 @@ export class Bot {
   }
 
   /** Head for a point until arrive() is true, going round whatever is in the way. */
-  goTo(to: Point, arrive: () => boolean, seconds = 200): boolean {
+  goTo(to: Point, arrive: () => boolean, seconds = 500): boolean {
     let path: Point[] = [], last = { x: Infinity, z: 0 }, { hides } = this;
     for (let i = 0; i < seconds * 60; i++) {
       if (arrive()) { this.stop(); return true; }
@@ -132,7 +132,7 @@ export class Bot {
   airFor(to: Point): boolean {
     if (this.g.s.inRover) return true;
     const metres = distanceTo(me(this.g), to) + distanceTo(to, { x: 0, z: 0 });
-    return this.g.s.oxygen * suitAir(this.g) > metres / 5 + 15;
+    return this.g.s.oxygen * suitAir(this.g) > metres / 2.2 + 15;
   }
   /** Close the game for a while. */
   sleep(seconds: number): void { const before = this.g.s.time; catchUp(this.g, seconds); this.away += this.g.s.time - before; this.step(); }

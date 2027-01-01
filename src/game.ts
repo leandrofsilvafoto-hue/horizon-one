@@ -125,7 +125,9 @@ export type Game = {
   choking: boolean; hot: boolean; // to say it once
   speed: number; // rover, metres per second
   mineTimer: number;
-  walked: number; // drives the walking animation
+  pace: Point; // on foot: metres a second along x and z
+  steering: number; // rover, radians a second
+  walked: number; // radians of stride, for the sound of the steps
   stride: number; // 0 to 1
   wheel: number;
   grids: Map<number, Grid>; // by building id; joined buildings share one
@@ -152,7 +154,7 @@ export function makeGame(s: State): Game {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, prying: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), cannon: newCannon(), marks: [], wild: newWild(), exposed: 0, breath: 1, winded: false, running: false, deedTimer: 0, rising: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, prying: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), cannon: newCannon(), marks: [], wild: newWild(), exposed: 0, breath: 1, winded: false, running: false, deedTimer: 0, rising: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, pace: { x: 0, z: 0 }, steering: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, falls: [], regrowTimer: 0, saveTimer: 0,
   };
 }

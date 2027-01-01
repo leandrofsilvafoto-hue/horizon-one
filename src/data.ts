@@ -245,14 +245,16 @@ export const DAY = 24 * HOUR; // seconds in one Veyra day: half of it light, hal
 export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'turret', 'habitat', 'command', 'hydro', 'searchlight', 'comms', 'spaceport', 'pad', 'workshop', 'foundry', 'armory', 'depot', 'well', 'collector', 'rig', 'quarry'];
 
 export const TUNE = {
-  walkSpeed: 7,
-  roverFlatBattery: 4,
-  run: { pace: 1.45, lasts: 14, back: 16, winded: 0.3 }, // on foot: how much faster, seconds until out of breath and back to full, and how much breath it takes to run again after running out
+  walkSpeed: 2.8, // metres a second with the stick all the way: an easy jog in a suit. Pushed halfway it is a walk
+  indoors: 0.6, // share of that in a room, or in the ship
+  legs: { starts: 7, stops: 11 }, // metres a second gained or lost each second: nobody starts or stops at once
+  roverFlatBattery: 3,
+  run: { pace: 1.8, lasts: 25, back: 20, winded: 0.3 }, // on foot: how much faster, seconds until out of breath and back to full, and how much breath it takes to run again after running out
   packSize: [20, 40], // without, with the freight pack
   roverAir: 20, // seconds the heavy rover takes to fill an empty suit
   roverAirFills: 120, // seconds its own tank takes to fill where it charges
   dig: { time: 1.3, ahead: 7, wide: 6.2, perUnit: 0.12, deepest: 5, ship: 45 }, // the excavator: seconds a unit, metres ahead it digs, metres across, metres of ground a unit takes, the deepest hole, and how far from the ship
-  suitAir: 420, // seconds
+  suitAir: 600, // seconds
   shipAir: 12, // seconds the ship takes to fill an empty suit
   basePower: 40, // kWh in the ship's own battery
   batteryPower: 60, // kWh in one battery bank

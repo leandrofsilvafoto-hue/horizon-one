@@ -55,9 +55,9 @@ test('a solar storm makes the commander sick in the open, and does nothing insid
     if (inside) Object.assign(g.s, fromPlan(g.s.buildings[4], planOf(g.s.buildings[4])!.stations[0]));
     beginEvent(g, 'solar', { strength: 1, lasts: 180 });
     const say = heard(g);
-    assert.match(say.radio, /four minutes/);
+    assert.match(say.radio, /five minutes/);
     assert.ok(say.sounds.includes('warning'));
-    run(g, 239);
+    run(g, 299);
     assert.ok(g.s.body!.dose < 0.2, 'the warning itself is harmless');
     run(g, 60);
     assert.equal(g.s.body!.dose > 0.7, !inside);
@@ -85,7 +85,7 @@ test('the alarm brings the crew inside in time, and work goes on afterwards', ()
   run(g, 60);
   soundAlarm(g, true);
   assert.ok(crewOf(g).every(p => hides(g, p)));
-  run(g, 178);
+  run(g, 238);
   assert.deepEqual(crewOf(g).map(p => outdoors(g, p)), [false, false, false, false]);
   run(g, 140);
   assert.ok(crewOf(g).every(p => p.ill === undefined && !p.dose));

@@ -3,7 +3,7 @@ import * as T from 'three';
 import type { WeaponId } from './data.ts';
 import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
-import { clamp, distance, lerp } from './maths.ts';
+import { GAIT, clamp, distance, lerp, smooth, strideAt } from './maths.ts';
 import { decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
 import { clothMaterial, pieceShape, suitShape } from './clothes.ts';
 import { GEAR, type ArmourSlot, type GearId } from './gear.ts';
@@ -70,7 +70,7 @@ export type Mood = { x: number; z: number; heading: number; working: boolean; ai
 export type Man = {
   group: T.Group;
   /** Move the body to suit how fast it is going. x, z and heading say where it is now. */
-  move(m: Mood, d: number, walkSpeed?: number): void;
+  move(m: Mood, d: number): void;
   /** Which weapons they wear, and which of the two is in their hands. */
   wear(primary: WeaponId | null, sidearm: WeaponId | null, out: WeaponId | null): void;
   /** Which armour they wear: the pieces, in any order. */
@@ -292,14 +292,14 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     group, wear, dress,
     kick(kick) { recoil = max(recoil, 0.35 + kick * 0.65); },
     muzzle() { return inHand && held.visible ? held.localToWorld(new T.Vector3(...GUNS[inHand].muzzle)) : null; },
-    move(m, d, walkSpeed = 7) {
+    move(m, d) {
       if (heading !== heading || distance(m, { x: lastX, z: lastZ }) > 3) { heading = m.heading; lastX = m.x; lastZ = m.z; }
       const moved = distance(m, { x: lastX, z: lastZ }), speed = d > 0 ? moved / d : 0, ease = (rate: number) => 1 - exp(-rate * d);
       let turned = m.heading - heading;
       turned -= Math.round(turned / (2 * PI)) * 2 * PI;
       const before = going * (1 + running);
-      going += (clamp(speed / 1.2, 0, 1) - going) * ease(speed > 0.3 ? 9 : 7);
-      running += (clamp((speed - 2.2) / (walkSpeed * 0.8 - 2.2), 0, 1) - running) * ease(6);
+      going += (clamp(speed / 0.9, 0, 1) - going) * ease(speed > 0.3 ? 9 : 7);
+      running += (smooth(GAIT[0], GAIT[1], speed) - running) * ease(6);
       const out = held.children.length > 0;
       armed += ((out ? 1 : 0) - armed) * ease(out ? 12 : 9);
       raised += ((out && m.aim ? 1 : 0) - raised) * ease(m.aim ? 24 : 5);
@@ -308,7 +308,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       working += ((m.working ? 1 : 0) - working) * ease(8);
       // Backwards, away from what they face.
       const back = m.aim && moved > 1e-4 && (m.x - lastX) * sin(m.heading) + (m.z - lastZ) * cos(m.heading) < -0.3 * moved;
-      phase += moved / lerp(1.55, 3.7, running) * (back ? -1 : 1);
+      phase += moved / strideAt(speed) * (back ? -1 : 1);
       if (d > 0) {
         leanSide += (clamp(-turned / d * 0.055, -0.3, 0.3) * running - leanSide) * ease(6);
         leanAhead += (clamp((going * (1 + running) - before) / d * 0.06, -0.22, 0.2) - leanAhead) * ease(7);

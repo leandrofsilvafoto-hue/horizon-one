@@ -29,13 +29,13 @@ type Kind = {
 };
 const between = (from: number, to: number) => from + Math.random() * (to - from);
 export const KINDS: Partial<Record<BigKind, Kind>> = {
-  solar: { ready: stormsMayCome, often: 1, warn: 240, lasts: () => between(150, 210), wakes: true, shelter: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
+  solar: { ready: stormsMayCome, often: 1, warn: 300, lasts: () => between(150, 210), wakes: true, shelter: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
   dust: { ready: stormsMayCome, often: 1, warn: 180, lasts: () => between(0.8 * DAY, 1.3 * DAY), comes: dustComes, hits: dustHits, goes: dustGoes, words: dustWords },
   // Good news, and no danger, so something else may follow soon.
   drop: { ready: dropReady, often: 1.3, warn: DROP.warn, lasts: () => 20, calm: [0.3 * DAY, 0.7 * DAY], comes: dropComes, hits: dropHits, goes: dropGoes, words: dropWords },
-  meteors: { ready: fallsMayCome, often: 0.8, warn: 180, lasts: () => between(80, 130), wakes: true, shelter: true, comes: meteorsCome, hits: fallsHit, goes: fallsGo, words: fallWords },
-  metal: { ready: fallsMayCome, often: 0.7, warn: 180, lasts: () => between(150, 240), wakes: true, shelter: true, comes: metalComes, hits: fallsHit, goes: fallsGo, words: fallWords },
-  attack: { ready: raidMayCome, often: 1.1, warn: 100, lasts: () => null, wakes: true, waits: true, comes: raidComes, hits: raidHits, goes: raidGoes, words: raidWords },
+  meteors: { ready: fallsMayCome, often: 0.8, warn: 240, lasts: () => between(80, 130), wakes: true, shelter: true, comes: meteorsCome, hits: fallsHit, goes: fallsGo, words: fallWords },
+  metal: { ready: fallsMayCome, often: 0.7, warn: 240, lasts: () => between(150, 240), wakes: true, shelter: true, comes: metalComes, hits: fallsHit, goes: fallsGo, words: fallWords },
+  attack: { ready: raidMayCome, often: 1.1, warn: 160, lasts: () => null, wakes: true, waits: true, comes: raidComes, hits: raidHits, goes: raidGoes, words: raidWords },
 };
 
 /** stage: only warned of, or on. left: seconds to the next stage, or null when nobody knows. share: how far through this stage it is, 0 to 1. */

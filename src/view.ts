@@ -120,7 +120,7 @@ export function jolt(k: number): void { shock = max(shock, min(1, k)); }
 export function aimGameCamera(g: Game, d: number): void {
   lens(false);
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
-  if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 3) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
+  if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 1.5) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   // Indoors it comes close and looks down into the room, and goes back out afterwards.
   const here = over ? null : isAboard(g) ? 'ship' : inside(g);
   // Down in a mine it comes close behind the commander and low, and goes back out afterwards.

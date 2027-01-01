@@ -48,16 +48,19 @@ test('fields, mines and underground deposits are never in sight across the join'
 function straight(g: Game, heading: number, most: number): { metres: number; laps: number } | null {
   const course = newCourse();
   let metres = 0, laps = 0, before = { ...me(g) };
-  for (let ticks = 0, held = 0; metres < most && ticks < 60 * 1200; ticks++) {
+  for (let ticks = 0, held = 0, side = 1.4, still = 0; metres < most && ticks < 60 * 1200; ticks++) {
     // Nose against a rock: steer around it, as anybody would.
-    const aside = held > 30 ? 1.4 : 0;
+    const aside = held > 30 ? side : 0;
     g.input = { x: Math.sin(heading + aside), z: Math.cos(heading + aside), mine: false };
     g.s.oxygen = 1;
     if (g.s.rover) g.s.rover.charge = 1;
     tick(g);
     heading += homeward(course, me(g), heading);
     const step = distance(before, me(g));
-    held = step < 0.02 ? held + 1 : aside && held < 150 ? held + 1 : 0;
+    held = step < 0.02 ? held + 1 : aside && held < 200 ? held + 1 : 0;
+    still = step < 0.02 ? still + 1 : 0;
+    if (still === 180) { still = 0; side = side > 0 ? -2.2 : 1.4; held = 31; } // caught in a corner: back out the other way
+    if (!held) side = 1.4;
     metres += step;
     before = { ...me(g) };
     laps += g.events.filter(e => e.type === 'round').length;
