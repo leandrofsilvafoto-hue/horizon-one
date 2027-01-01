@@ -1,7 +1,7 @@
 // The skills page of the commander menu: level and experience, one tree for each branch, and the button that learns a skill.
 import { openCommander } from './commander.ts';
 import { DEEDS } from './deeds.ts';
-import type { Game } from './game.ts';
+import { handTool, type Game } from './game.ts';
 import { piecesOn } from './gear.ts';
 import { act, facts, item, meter, openSheet } from './sheets.ts';
 import { BRANCHES, SKILLS, SKILL_IDS, forget, has, learn, learnProblem, pointsAt, pointsLeft, rankOf, xpOf, type Branch, type SkillId } from './skills.ts';
@@ -41,7 +41,7 @@ export function openSkills(g: Game, branch: Branch = last, seen: SkillId = first
     + facts(...names.map((n): [string, string] => [n, `${Math.round(by[n])} XP`]), ['In all', `${Math.round(xpOf(s))} XP`])
     + (s.skills?.has.length ? `<button class="big again" data-id="forget">${sure ? 'Yes, forget every skill' : 'Choose again'}</button><p class="hint">${sure ? 'You get all your points back, and uranium and iridium are closed until you learn them again.' : 'Gives all your points back, as often as you like.'}</p>` : '');
   const roomy = innerWidth > 600; // a phone shows the tree without the suit, so that it and the words fit together
-  if (roomy) setStage('commander', { primary: primaryOf(g), sidearm: sidearmOf(g), armour: piecesOn(s) });
+  if (roomy) setStage('commander', { tool: handTool(s), primary: primaryOf(g), sidearm: sidearmOf(g), armour: piecesOn(s) });
   openSheet('Commander', rankPanel(s, 'skills') + `<div class="deck grown skills"><div class="side">${rankPanel(s, 'skills')}<div class="list">${list}</div></div><div class="mid">${roomy ? '<div class="window"></div>' : ''}<p class="hint">${BRANCHES[branch].about} ${left ? `You have ${points(left)} to spend.` : 'No points to spend right now.'}</p>${tree(inBranch(branch).map(id => node(s, id)), seen)}</div><div class="side detail">${detail}</div></div>`, id => {
     const asked = sure;
     sure = false;

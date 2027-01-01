@@ -38,7 +38,7 @@ const MADE = {
 const FOUND = {
   meridianHead: { slot: 'head', set: 'meridian', sockets: 1, name: 'Meridian helmet', text: 'A gold-coated visor that was made for a sun like this one.', gives: { armor: 0.07, radiation: 0.12 } },
   meridianChest: { slot: 'chest', set: 'meridian', sockets: 3, name: 'Meridian chest plate', text: 'Its own air loop runs under the plates. Nobody at HELIX will say who designed it.', gives: { armor: 0.14, air: 0.2, radiation: 0.1 } },
-  meridianArms: { slot: 'arms', set: 'meridian', sockets: 2, name: 'Meridian arm plates', text: 'Small motors at the wrists take the shake out of a cutter.', gives: { armor: 0.06, digging: 0.12 } },
+  meridianArms: { slot: 'arms', set: 'meridian', sockets: 2, name: 'Meridian arm plates', text: 'Small motors at the wrists take the shake out of a drill.', gives: { armor: 0.06, digging: 0.12 } },
   meridianLegs: { slot: 'legs', set: 'meridian', sockets: 2, name: 'Meridian leg plates', text: 'Springs behind the knee give back a part of every step.', gives: { armor: 0.1, pace: 0.08, stamina: 0.2 } },
   cryoLoop: { name: 'Cryo rebreather', text: 'Freezes the carbon out of every breath, and hands the rest back.', gives: { air: 0.25 } },
   exoTendons: { name: 'Exo-tendons', text: 'Woven cords that pull with your legs.', gives: { pace: 0.1, stamina: 0.25 } },

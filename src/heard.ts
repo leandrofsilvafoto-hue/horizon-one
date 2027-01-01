@@ -112,7 +112,10 @@ function work(g: Game, here: Building | null): void {
 /** Hard rock slows a drill down, so it growls deeper. */
 const HARD: Record<DepositKind, number> = { ice: 1.18, sand: 1.2, silica: 1.08, stone: 0.9, copper: 1.02, iron: 1, lithium: 0.95, titan: 0.84, uranium: 0.78, iridium: 0.74 };
 /** Every tool has a voice of its own. */
-function drilling(g: Game): void {
+let drillOn = false;
+function drilling(g: Game, push: number): void {
+  // It runs down when the button is let go.
+  if (drillOn && !(g.mining && g.target && !g.s.inRover && !g.s.upgrades.drill)) { drillOn = false; shot('drillStop', { gain: 0.42, wet: isBelow(ears) ? 0.35 : 0.08 }); }
   if (g.mining && g.dig) { // the excavator: a breaker on rock, a bucket through sand, and its engine under load
     const rock = g.dig.kind === 'stone', slow = 1 + 0.05 * sin(time * 2.4);
     hum('diesel', 0.62, { rate: 0.62 * slow, bus: 'near', key: 'tool diesel' });
@@ -128,7 +131,11 @@ function drilling(g: Game): void {
     else { run('hammerDrill', 0.62, 0.72); run('diesel', 0.4, 1.25); } // the drill arm: a hammer on a long lever
   } else if (up.core && (tough || g.target.kind === 'titan')) { run('drill', 0.42, 0.6); run('grind', 0.42, 1.15); } // a diamond bit in the cutter
   else if (up.drill) { run('pulse', 0.62, 1); run('jet', 0.14, 1.7); } // the pulse cutter: electric and sharp
-  else run('drill', 0.6, 1); // the hand cutter
+  else { // the hand drill: a heavy motor that slows down as it is pushed, a hammer inside, and the rock that gives way
+    if (!drillOn) shot('drillStart', { gain: 0.4, wet });
+    drillOn = true;
+    run('drillMotor', 0.4 + 0.1 * push, 1.08 - 0.13 * push); run('drillHammer', 0.2 + 0.55 * push, 1.03 - 0.05 * push); run('gravel', 0.05 + 0.24 * push, 0.9);
+  }
 }
 /** One unit has come loose. */
 export function minedSound(kind: DepositKind, inRover: boolean): void {
@@ -285,8 +292,8 @@ function engines(at: Point, t: number, reach: number): void {
 
 /* ---------- Every frame ---------- */
 
-export type Listening = { here: Building | null; aboard: boolean; yaw: number; playing: boolean; running: boolean };
-/** running: the base is working, also behind a menu. playing: no menu is open. */
+export type Listening = { here: Building | null; aboard: boolean; yaw: number; playing: boolean; running: boolean; push: number };
+/** running: the base is working, also behind a menu. playing: no menu is open. push: how hard the hand drill is pushed, 0 to 1. */
 export function hear(g: Game, d: number, at: Listening): void {
   ears = me(g); yaw = at.yaw; walled = !!at.here || at.aboard; time += d;
   const cut = g.cutscene;
@@ -297,7 +304,7 @@ export function hear(g: Game, d: number, at: Listening): void {
   } else {
     if (cut?.kind !== 'landing') { stopScore(4); playMood(isBelow(ears) ? 'below' : sunHeight(g.s) > -0.05 ? 'day' : 'night'); }
     if (!cut && (at.playing || at.running)) {
-      if (at.playing) { moving(g, d, at.here ?? (at.aboard || null)); drilling(g); counter(g, d); }
+      if (at.playing) { moving(g, d, at.here ?? (at.aboard || null)); drilling(g, at.push); counter(g, d); }
       if (at.aboard) { hum('hum', 0.12, { rate: 0.85 }); hum('jet', 0.035, { rate: 0.5, cut: 700 }); } // fans and pumps
       work(g, at.here);
       planet(g);

@@ -13,37 +13,37 @@ const SHELL: Finish = [0.12, 0.34, 0.55, 0], STEEL: Finish = [0.95, 0.27, 0.12, 
 const FEEL: Record<string, Finish> = { [C.hull]: SHELL, [C.metal]: STEEL, [G.steel]: STEEL, [C.dark]: BLACK, [C.band]: BLACK, [C.frame]: BLACK, [C.tyre]: RUBBER, [A]: ACCENT, [C.drill]: BRASS };
 /** Lighter than on buildings, or the small parts would drown in black. */
 const TONE: Record<string, string> = { [C.dark]: G.dark, [C.band]: G.band, [C.frame]: G.frame, [C.tyre]: G.rubber };
-const feel = (p: Part): Part => p.finish?.[3] ? p : { ...p, colour: TONE[p.colour] ?? p.colour, finish: p.finish ?? FEEL[p.colour] };
+export const feel = (p: Part): Part => p.finish?.[3] ? p : { ...p, colour: TONE[p.colour] ?? p.colour, finish: p.finish ?? FEEL[p.colour] };
 
 /** A side view cut out of plate. Points are [forward, up]. */
-const plate = (points: Outline, wide: number, colour: string, x = 0, edge = 0.003): Part => prism(points, wide, edge, colour, x, 0, 0, 0, -PI / 2, 0);
+export const plate = (points: Outline, wide: number, colour: string, x = 0, edge = 0.003): Part => prism(points, wide, edge, colour, x, 0, 0, 0, -PI / 2, 0);
 /** The same plate on both sides, its inner face x from the middle. */
-const skin = (points: Outline, x: number, thick: number, colour: string, edge = 0.0018): Part[] => [-1, 1].map(s => plate(points, thick, colour, s * (x + thick / 2), edge));
+export const skin = (points: Outline, x: number, thick: number, colour: string, edge = 0.0018): Part[] => [-1, 1].map(s => plate(points, thick, colour, s * (x + thick / 2), edge));
 const both = (make: (s: number) => Part[]): Part[] => [-1, 1].flatMap(make);
-const along = (r: number, from: number, to: number, y: number, colour: string, sides = 12, x = 0): Part => tube(r, r, to - from, sides, colour, x, y, (from + to) / 2, PI / 2);
+export const along = (r: number, from: number, to: number, y: number, colour: string, sides = 12, x = 0): Part => tube(r, r, to - from, sides, colour, x, y, (from + to) / 2, PI / 2);
 /** Something round that lies along the barrel, from [radius, forward] points. */
-const spun = (points: Outline, y: number, colour: string, sides = 18, x = 0): Part => turned(points, sides, colour, x, y, 0, PI / 2);
-const ring = (r: number, thick: number, y: number, z: number, colour: string, x = 0): Part => part(new T.TorusGeometry(r, thick, 5, 18), [colour, x, y, z]);
+export const spun = (points: Outline, y: number, colour: string, sides = 18, x = 0): Part => turned(points, sides, colour, x, y, 0, PI / 2);
+export const ring = (r: number, thick: number, y: number, z: number, colour: string, x = 0): Part => part(new T.TorusGeometry(r, thick, 5, 18), [colour, x, y, z]);
 /** Heads of screws on both sides, with a slot across. */
-const bolts = (x: number, ...at: Outline): Part[] => at.flatMap(([z, y], i) => both(s => [tube(0.0042, 0.0042, 0.003, 8, G.steel, s * x, y, z, 0, 0, PI / 2), box(0.0032, 0.0012, 0.006, C.dark, s * (x + 0.0004), y, z, i * 0.9 + 0.4)]));
+export const bolts = (x: number, ...at: Outline): Part[] => at.flatMap(([z, y], i) => both(s => [tube(0.0042, 0.0042, 0.003, 8, G.steel, s * x, y, z, 0, 0, PI / 2), box(0.0032, 0.0012, 0.006, C.dark, s * (x + 0.0004), y, z, i * 0.9 + 0.4)]));
 /** Slots cut into both sides, leaning a little. */
-const slots = (n: number, from: number, step: number, y: number, x: number, long = 0.03, high = 0.012, lean = 0): Part[] => Array.from({ length: n }, (_, i) => both(s => [box(0.003, high, long, C.tyre, s * x, y, from + i * step, lean)])).flat();
+export const slots = (n: number, from: number, step: number, y: number, x: number, long = 0.03, high = 0.012, lean = 0): Part[] => Array.from({ length: n }, (_, i) => both(s => [box(0.003, high, long, C.tyre, s * x, y, from + i * step, lean)])).flat();
 /** Ribs that stand out, for fingers to hold. */
-const ribs = (n: number, from: number, step: number, y: number, x: number, high: number, colour: string, lean = 0): Part[] => Array.from({ length: n }, (_, i) => both(s => [box(0.003, high, step * 0.5, colour, s * x, y, from + i * step, lean)])).flat();
+export const ribs = (n: number, from: number, step: number, y: number, x: number, high: number, colour: string, lean = 0): Part[] => Array.from({ length: n }, (_, i) => both(s => [box(0.003, high, step * 0.5, colour, s * x, y, from + i * step, lean)])).flat();
 /** A mounting rail with its teeth. */
 const rail = (from: number, to: number, y: number, wide = 0.021): Part[] => [box(wide * 0.66, 0.006, to - from, C.dark, 0, y, (from + to) / 2), ...Array.from({ length: round((to - from) / 0.012) }, (_, i) => box(wide, 0.005, 0.0066, C.band, 0, y + 0.0045, from + 0.005 + i * 0.012))];
 /** The bore: an open end one can look into. */
 const mouth = (r: number, hole: number, from: number, to: number, y: number, colour: string, sides = 18): Part => spun([[0, from], [r * 0.86, from], [r, from + 0.004], [r, to - 0.003], [r * 0.88, to], [hole, to], [hole * 0.9, to - 0.03], [0, to - 0.03]], y, colour, sides);
 
 /** The grip: shaped for fingers, with ribbed rubber on both sides, a base plate, the trigger and its guard. */
-const grip = (guard = true): Part[] => [
+export const grip = (guard = true): Part[] => [
   plate([[-0.042, 0.03], [0.032, 0.03], [0.03, 0.006], [0.022, -0.01], [0.025, -0.026], [0.015, -0.042], [0.018, -0.06], [0.006, -0.086], [-0.056, -0.078], [-0.047, -0.04], [-0.053, 0.004]], 0.03, C.dark, 0, 0.005),
   ...skin([[-0.036, 0.012], [0.016, 0.006], [0.012, -0.03], [-0.002, -0.072], [-0.046, -0.066], [-0.04, -0.03]], 0.0145, 0.0035, C.tyre), ...Array.from({ length: 8 }, (_, i) => both(s => [box(0.002, 0.0028, 0.04 - i * 0.0008, C.band, s * 0.0185, 0.001 - i * 0.0085, -0.012 - i * 0.0016, -0.16)])).flat(),
   plate([[-0.06, -0.078], [0.01, -0.087], [0.007, -0.098], [-0.062, -0.09]], 0.033, C.frame, 0, 0.002), box(0.034, 0.0032, 0.05, A, 0, -0.0835, -0.026, 0.128), ...bolts(0.0185, [-0.03, 0.018]),
   plate([[0.033, 0.024], [0.043, 0.024], [0.0465, 0.004], [0.042, -0.01], [0.036, -0.012], [0.039, 0.004]], 0.008, A, 0, 0.0014),
   ...guard ? [plate([[0.024, 0.03], [0.098, 0.03], [0.098, 0.018], [0.082, -0.017], [0.07, -0.024], [0.018, -0.022], [0.016, -0.015], [0.066, -0.0165], [0.076, -0.012], [0.088, 0.02], [0.024, 0.022]], 0.011, C.dark, 0, 0.0012)] : [],
 ];
-const label = (text: string, w: number, h: number, z: number, y: number, x: number, colour: string = C.dark): Decal[] => [-1, 1].map(s => decal(text, w, h, [s * (x + 0.0006), y, z], 0, s * PI / 2, colour));
+export const label = (text: string, w: number, h: number, z: number, y: number, x: number, colour: string = C.dark): Decal[] => [-1, 1].map(s => decal(text, w, h, [s * (x + 0.0006), y, z], 0, s * PI / 2, colour));
 /** A round of ammunition, standing across. */
 const shell = (x: number, y: number, z: number): Part[] => [tube(0.0088, 0.0088, 0.036, 12, A, x, y + 0.006, z), tube(0.0094, 0.0094, 0.014, 12, C.drill, x, y - 0.018, z), tube(0.0104, 0.0104, 0.003, 12, C.drill, x, y - 0.026, z), tube(0.006, 0.0086, 0.004, 12, C.dark, x, y + 0.026, z)];
 
@@ -162,6 +162,7 @@ export const GUNS: Record<WeaponId, Gun> = {
 
 /** Guns are small and held in the hand: their own panel lines, and no dust from the ground on them. */
 const metal = gunMaterial();
+export const gunMetal = (): T.Material => metal;
 /** One gun, ready to show. */
 export function makeGun(id: WeaponId): T.Group {
   const m = model(GUNS[id].parts().map(feel), GUNS[id].decals()), group = meshes(m);
