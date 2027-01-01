@@ -1,7 +1,7 @@
 // Smelting, crafting, growing and cooking: every building works through its own list, one job at a time.
 import type { Level } from './levels.ts';
 import { BLD, GAIN, ITEMS, RECIPES, TUNE, UPG, type BuildingKind, type Cost, type ItemKind, type RecipeId, type UpgradeId } from './data.ts';
-import { canAfford, pace, pay, rovers, type Game } from './game.ts';
+import { canAfford, makePace, pay, rovers, type Game } from './game.ts';
 import { kindOf } from './vehicles.ts';
 import { buildingById, canWork, whyOff } from './power.ts';
 import { rigProblem } from './underground.ts';
@@ -75,7 +75,7 @@ export const activeJob = (b: Building): Job | null => b.built >= 1 ? b.jobs.find
 /** What a building is up to, for a menu. share: 0 to 1. problem: why nothing moves, or ''. */
 export function workOf(g: Game, b: Building): { job: Job | null; making: Making | null; left: number; share: number; problem: string } {
   const job = activeJob(b), m = job && making(job.make, levelOf(b));
-  return { job, making: m, left: (job?.left ?? 0) / pace(g, b), share: job && m ? Math.max(0, 1 - job.left / m.time) : 0, problem: whyOff(g, b) || rigProblem(g, b) || (!job && b.jobs.length ? 'Waiting for materials' : '') };
+  return { job, making: m, left: (job?.left ?? 0) / makePace(g, b), share: job && m ? Math.max(0, 1 - job.left / m.time) : 0, problem: whyOff(g, b) || rigProblem(g, b) || (!job && b.jobs.length ? 'Waiting for materials' : '') };
 }
 
 /** Pay for repeating jobs as soon as the materials are there. */
@@ -89,7 +89,7 @@ export function readyJobs(b: Building): void {
 export function runJobs(g: Game, d: number, done: (b: Building, id: MakeId) => void): void {
   for (const b of g.s.buildings) {
     if (!b.jobs.length || !canWork(g, b)) continue;
-    for (let time = d * pace(g, b); time > 0;) {
+    for (let time = d * makePace(g, b); time > 0;) {
       const job = activeJob(b);
       if (!job) break;
       const spent = Math.min(time, job.left);

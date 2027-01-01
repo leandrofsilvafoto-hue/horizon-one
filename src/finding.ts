@@ -6,6 +6,7 @@ import { mines, isBelow, type Mine } from './mines.ts';
 import { lookingFor } from './story.ts';
 import { notice, soughtFrom } from './places.ts';
 import { finished } from './state.ts';
+import { has } from './skills.ts';
 import { seams } from './underground.ts';
 import { fields, type Field } from './vents.ts';
 
@@ -65,7 +66,7 @@ function lookBelow(g: Game, p: Point): { found: string; trace: string } {
 /** Send out a pulse. It shows what is near on the map, and which way the closest thing further out lies. Returns the new deposits. */
 export function scan(g: Game): Deposit[] {
   if (g.pulse && g.pulse.t < TUNE.scan.rest) return [];
-  const p = me(g), reach = (g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot) * (finished(g.s, 'builders') ? 2 : 1), strange = notice(g, reach), sought = soughtFrom(g, 400), fresh = reveal(g, p, reach), opened = mouths(g, p, reach), steam = smell(g, p, reach), want = lookingFor(g);
+  const p = me(g), reach = (g.s.inRover ? TUNE.scan.rover : TUNE.scan.foot) * (finished(g.s, 'builders') ? 2 : 1) * (has(g.s, 'prospector') ? 1.5 : 1), strange = notice(g, reach), sought = soughtFrom(g, 400), fresh = reveal(g, p, reach), opened = mouths(g, p, reach), steam = smell(g, p, reach), want = lookingFor(g);
   g.pulse = { t: 0, x: p.x, z: p.z, reach };
   const kinds = MINERALS.filter(k => fresh.some(d => d.kind === k)).map(k => RES[k].name.toLowerCase());
   const next = !fresh.length || (want && !fresh.some(d => d.kind === want)) ? trace(g, want) ?? trace(g, null) : null;
