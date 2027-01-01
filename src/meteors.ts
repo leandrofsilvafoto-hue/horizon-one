@@ -91,7 +91,7 @@ export function showMeteors(g: Game | null, d: number): void {
   const calm = !g || !!g.cutscene || isBelow(g.s), thick = calm ? 0 : showerAt(g.s);
   showScars(g?.s.scars);
   rubble.visible = !!g; pits.visible = !!g && !!drawn?.length;
-  if (thick && random() < d * thick * 1.6) { const a = random() * 2 * PI, m = 170 + random() * 170; far.push({ x: g!.s.x + sin(a) * m, z: g!.s.z + cos(a) * m, size: 3 + random() * 4, left: 3 }); }
+  if (thick && random() < d * thick * 2.6) { const a = random() * 2 * PI, m = 130 + random() * 200; far.push({ x: g!.s.x + sin(a) * m, z: g!.s.z + cos(a) * m, size: 3 + random() * 4, left: 3 }); }
   for (let i = far.length - 1; i >= 0; i--) {
     const f = far[i];
     if ((f.left -= d) > 0) continue;
