@@ -167,3 +167,23 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .list h4 { margin-top: 18px; }
 @media (max-width: 600px) { .list h4 { display: none; } }
 @media (max-width: 410px) { #sheet #tabs button { padding-inline: 6px; font-size: 13px; } }
+
+/* Branch trees (tree.ts): tiles in columns, joined by lines. The window above keeps what is left of the height. */
+.mid { display: flex; flex-direction: column; gap: 10px; min-height: 0; } .mid .window { flex: 1 1 0; min-height: 0; } .mid .tree { flex: 0 1 auto; max-height: 72%; }
+.tree { container-type: inline-size; overflow: auto; touch-action: pan-x pan-y; scrollbar-width: none; } .tree + .tree { margin-top: 18px; }
+.tree > div { min-width: calc(var(--cols) * 106px); }
+.heads, .limbs { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+.heads span { position: relative; margin-right: calc((1 - var(--tile)) * 100%); padding: 0 0 7px; font: 400 12px/1.4 var(--display); color: var(--muted); } .heads .on { color: var(--text); }
+.heads span::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: var(--hair); } .heads .on::after { background: var(--text); }
+.limbs { position: relative; grid-template-rows: repeat(var(--rows), minmax(60px, auto)); grid-auto-rows: 1fr; }
+.limbs svg { position: absolute; inset: 0; width: 100%; height: 100%; } .limbs path { fill: none; stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; } .limbs .lit { stroke: color-mix(in srgb, var(--text) 85%, transparent); }
+#sheet .node { position: relative; display: flex; align-items: center; gap: 9px; margin: 4px calc((1 - var(--tile)) * 100%) 4px 0; padding: 5px 9px 6px 11px; min-height: 52px; text-align: left; background: var(--panel); }
+.node > i { flex: none; width: 20px; height: 20px; } .node > i::before { width: 20px; height: 20px; margin: 0; } .node span { flex: 1; }
+.node b { display: block; font: 500 13.5px/1.2 var(--body); } .node small { display: block; font-size: 12px; line-height: 1.25; margin-top: 2px; color: var(--muted); }
+#sheet .node.have { background: color-mix(in srgb, var(--text) 17%, var(--panel)); border-color: color-mix(in srgb, var(--text) 55%, transparent); } .node.have small { color: var(--text); opacity: .8; }
+.node.ready small::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; background: var(--action); transform: rotate(45deg); } #sheet .node.ready { border-color: color-mix(in srgb, var(--text) 55%, transparent); } .node.ready small { color: var(--text); }
+#sheet .node.shut { border-style: dashed; } .node.shut b { color: var(--muted); } .node.shut > i { opacity: .55; }
+.node.now::before { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--share, 0) * 100%); background: var(--action); }
+#sheet .node[aria-pressed=true] { border-color: var(--text); background: color-mix(in srgb, var(--text) 26%, var(--panel)); } .node[aria-pressed=true] b, .node[aria-pressed=true] small { color: var(--text); opacity: 1; }
+.node em { display: flex; gap: 5px; margin: 5px 0 1px 1px; } .node em i { width: 6px; height: 6px; border: 1px solid var(--muted); transform: rotate(45deg); } .node em .on { background: var(--text); border-color: var(--text); }
+@container (max-width: 430px) { .node > i { display: none; } #sheet .node { padding-inline: 9px 6px; } .node b { font-size: 13px; } }
