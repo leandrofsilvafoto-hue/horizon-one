@@ -121,6 +121,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
     await page.evaluate(set);
     await settle();
     await look(name, moment);
+    await page.evaluate(() => document.getElementById('goal').classList.add('brief'));
     if (moment === 'full' || moment === 'laying-roads') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
   }
 }

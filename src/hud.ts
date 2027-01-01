@@ -67,7 +67,7 @@ function limitMark(): string {
 
 let radioLeft = 0, toastLeft = 0, wait = 0;
 /** What Mission Control says is one line that slides past. HOLD: seconds before it starts to move. PACE: pixels a second. */
-const HOLD = 1.6, PACE = 95;
+const HOLD = 1.6, PACE = 80;
 let spoken = 0, slide = 0;
 export function radio(text: string): void {
   const words = el('radio').querySelector('span')!;
