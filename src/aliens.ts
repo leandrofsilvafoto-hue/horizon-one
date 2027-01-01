@@ -182,7 +182,7 @@ export const wayFrom = (from: Point, to: Point): string => { const o = near(from
 
 function runRaid(g: Game, d: number): void {
   const e = eventNow(g), s = g.s.wild, r = s?.raid;
-  if (e?.kind !== 'attack') { if (r) raidGoes(g); return; }
+  if (e?.kind !== 'attack') { if (r) raidGoes(g); else if (g.wild.all.some(a => !a.home)) drop(g, a => !a.home); return; }
   if (!r) return endEvent(g); // nothing to fight: from a save that was changed
   if (e.stage !== 'on') return;
   r.t += d;
