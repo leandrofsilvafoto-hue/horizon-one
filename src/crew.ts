@@ -56,6 +56,7 @@ export function showCrew(g: Game, d: number, visible: boolean): void {
     } else { c.room = null; c.man.group.visible = true; }
     // The rules move sixty times a second at most, so glide a little on faster screens, and turn without jumps.
     const jump = distance(c, at) > 4, ease = jump ? 1 : 1 - Math.exp(-d * 25);
+    if (m.there && m.task.aboard) c.man.group.visible = false;
     c.x = lerp(c.x, at.x, ease); c.z = lerp(c.z, at.z, ease);
     c.heading = jump ? heading : turn(c.heading, heading, min(1, d * 9));
     if (jump) { c.x = at.x; c.z = at.z; }

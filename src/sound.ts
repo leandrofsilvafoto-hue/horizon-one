@@ -137,6 +137,34 @@ function tone(from: number, to: number, time: number, gain: number, wait = 0, bu
   o.stop(at + time + 0.05);
 }
 
+/** One turn of the sirens over the base: up, and slowly down again. gain: 0 to 1. cut: through walls only the deep part arrives. */
+export const SIREN = 5.4; // seconds
+export function siren(gain: number, cut: number): void {
+  if (!desk || !sounds || gain < 0.01) return;
+  const { on } = desk, at = clock(), level = on.createGain(), f = on.createBiquadFilter(), w = on.createGain();
+  f.frequency.value = cut;
+  level.gain.setValueAtTime(0.0001, at);
+  level.gain.linearRampToValueAtTime(0.13 * gain, at + 0.9);
+  level.gain.setValueAtTime(0.13 * gain, at + 3.4);
+  level.gain.linearRampToValueAtTime(0.0001, at + SIREN + 0.3);
+  w.gain.value = 1.1;
+  f.connect(level).connect(desk.bus.alert);
+  level.connect(w).connect(desk.echo);
+  // Two horns, a fifth apart and a little out of tune, as on a harbour.
+  for (const [deep, part] of [[1, 0.6], [1.497, 0.32]]) {
+    const o = on.createOscillator(), own = on.createGain();
+    o.type = 'sawtooth';
+    own.gain.value = part;
+    o.frequency.setValueAtTime(170 * deep, at);
+    o.frequency.exponentialRampToValueAtTime(415 * deep, at + 1.9);
+    o.frequency.setValueAtTime(415 * deep, at + 2.9);
+    o.frequency.exponentialRampToValueAtTime(170 * deep, at + SIREN + 0.3);
+    o.connect(own).connect(f);
+    o.start(at);
+    o.stop(at + SIREN + 0.35);
+  }
+}
+
 /* ---------- Sounds that go on ---------- */
 
 type Hum = { from: AudioBufferSourceNode; level: GainNode; tone: BiquadFilterNode; place: StereoPannerNode; asked: boolean; quiet: number; was: number[] };
@@ -210,6 +238,12 @@ const SOUNDS: Record<SoundName | 'radio' | 'tap', () => void> = {
   touchdown: () => { shot('thud', { gain: 0.9, rate: 0.7, wet: 0.35 }); shot('boom', { gain: 0.8, wet: 0.2 }); shot('clank', { gain: 0.35, rate: 0.6, wait: 0.12, wet: 0.3 }); },
   crash: () => { tone(120, 38, 0.32, 0.34, 0); tone(420, 90, 0.16, 0.14, 0.02); tone(1300, 500, 0.09, 0.07, 0.05); },
   alarm: () => { duckFor(2.4); for (const k of [0, 1, 2]) { tone(880, 660, 0.42, 0.2, k * 0.62, 'alert'); tone(440, 330, 0.42, 0.12, k * 0.62, 'alert'); } },
+  // A solar storm: three hard calls, higher than any other alarm. A dust storm: two low ones.
+  warning: () => { duckFor(4); for (const k of [0, 1, 2]) { tone(1180, 1180, 0.2, 0.17, k * 1.1, 'alert'); tone(830, 830, 0.5, 0.2, k * 1.1 + 0.24, 'alert'); tone(415, 415, 0.5, 0.1, k * 1.1 + 0.24, 'alert'); } },
+  caution: () => { duckFor(2.6); for (const k of [0, 1]) { tone(440, 440, 0.6, 0.2, k * 0.9, 'alert'); tone(330, 330, 0.7, 0.14, k * 0.9 + 0.2, 'alert'); } },
+  pip: () => { tone(1320, 1320, 0.12, 0.12, 0, 'alert'); },
+  lever: () => { shot('clank', { gain: 0.7, rate: 0.7, wet: 0.3 }); shot('servo', { gain: 0.3, rate: 0.7, wait: 0.1 }); },
+  allClear: () => { shot('clank', { gain: 0.35, rate: 0.9 }); tone(523, 523, 0.9, 0.12, 0.2, 'alert'); tone(784, 784, 1.3, 0.12, 0.65, 'alert'); },
   draw: () => shot('gunRack', { gain: 0.45 }),
   stow: () => { shot('drop', { gain: 0.22, rate: 1.1 }); shot('tap', { gain: 0.4, rate: 0.8, wait: 0.1 }); },
   reload: () => shot('gunReload', { gain: 0.7 }),

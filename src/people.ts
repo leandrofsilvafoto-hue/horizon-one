@@ -10,13 +10,14 @@ import { isBelow } from './mines.ts';
 import { fromPlan, planOf } from './plans.ts';
 import { buildingById, isPowered } from './power.ts';
 import { crewAsleep, hourOf } from './sleep.ts';
+import { alarmOn, eventNow } from './calendar.ts';
 import { OUTER, SHIP, isSite, levelOf, siteNeeds, stock, type Building, type Order, type Person, type Wall } from './state.ts';
 import { WALLS, isSolid, nearestWall, onWall, openness, underWay, wallMiddle, wallName, wallNeeds, wallsOf, wanting } from './walls.ts';
 import { routeTo } from './route.ts';
-import { RADIO, currentStep } from './story.ts';
+import { RADIO, currentStep, span } from './story.ts';
 import { emptyBin, isMachine, seamOf } from './underground.ts';
 import { fieldAt, lava } from './vents.ts';
-import { WEAR, beginRepair, dustOf, harmOf, isBuilding, repairCost } from './wear.ts';
+import { WEAR, beginRepair, broken, dustOf, harmOf, isBuilding, repairCost } from './wear.ts';
 
 const { sin, cos, min, max, hypot, atan2, random, PI } = Math;
 
@@ -27,8 +28,8 @@ export type Doing = {
   way: Point[]; wayTimer: number; wayTo: string; beat: number; near: Wall[];
   stuck: number; ghost: number; walls: { x: number; z: number; r: number }[]; wallTimer: number;
 };
-/** at: where to stand. face: what to look at. inside: behind the door of this building. seconds: how long until done() is called, or none for things that just go on. */
-type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
+/** at: where to stand. face: what to look at. inside: behind the door of this building. aboard: in the ship. seconds: how long until done() is called, or none for things that just go on. */
+type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; aboard?: true; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
 
 export const crewOf = (g: Game): Person[] => g.s.people ?? [];
 export const nameOf = (p: Person): string => PEOPLE[p.who % PEOPLE.length].name;
@@ -58,6 +59,7 @@ export const kept = (g: Game, k: 'meals' | 'water'): number => larder(g, k).redu
 export const lasts = (g: Game, k: 'meals' | 'water'): number => kept(g, k) * CREW[k === 'meals' ? 'food' : 'water'] * (1 - CREW.ask) / (crewOf(g).length || 1);
 /** Why somebody cannot work, in words for the player, or ''. */
 export function trouble(g: Game, p: Person): string {
+  if (p.ill !== undefined) return `Radiation sickness. In bed for ${span(p.ill)}`;
   if (crewOf(g).indexOf(p) >= airFor(g)) return 'No air to go out with. Run another oxygen plant';
   if (p.water <= 0) return 'Too thirsty to work. Bring water to the living quarters';
   return p.food <= 0 ? 'Too hungry to work. Bring meals to the living quarters' : '';
@@ -141,11 +143,24 @@ function unload(g: Game, p: Person, id: number): void {
   }
 }
 
+/* ---------- Taking cover ---------- */
+
+/** The alarm sounds, so this one hides. In an attack, guards stay at their posts. While the game is closed everybody looks after themselves. */
+export const hides = (g: Game, p: Person): boolean => alarmOn(g) && !g.away && !(p.order?.job === 'guard' && eventNow(g)?.kind === 'attack');
+/** Out in the open, where a storm can reach them. */
+export const outdoors = (g: Game, p: Person): boolean => { const m = doingOf(g, p); return !m || !m.there || !(m.task.inside || m.task.aboard); };
+/** The nearest living quarters that still stand, or the ship. */
+function cover(g: Game, p: Person, i: number): Task {
+  const home = g.s.buildings.filter(b => b.kind === 'habitat' && b.built >= 1 && !broken(b)).sort((a, b) => distance(a, p) - distance(b, p))[0], ship = !home || distance(p, { x: 0, z: 0 }) < distance(p, home) - radiusOf(home);
+  return { key: 'hide', ...go(g, ship ? SHIP : home.id, i), ...(ship && { aboard: true as const }), text: ship ? 'Taking cover in the ship' : 'Taking cover in the living quarters', still: d => { p.rest = min(1, p.rest + d / CREW.sleep / 2); } };
+}
+
 /* ---------- What to do next ---------- */
 
 /** Decided anew every step, from nothing but the state of things, so an order can change at any moment. */
 function decide(g: Game, p: Person, i: number, m: Doing): Task {
   const bed = beds(g)[i], wait = (key: string, id: number, text: string, bad = true): Task => ({ key, ...go(g, id, i), inside: undefined, text, bad });
+  if (hides(g, p)) return cover(g, p, i);
   if (bed && restsNow(g, p)) return { key: 'sleep', ...go(g, bed.id, i), text: 'Asleep', still: d => { p.rest = min(1, p.rest + d / CREW.sleep); } };
   const food = larder(g, 'meals')[0], water = larder(g, 'water')[0], from = p.water < CREW.ask && water ? water : p.food < CREW.ask && food ? food : null;
   if (from) return {
@@ -157,6 +172,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
     },
   };
   const no = trouble(g, p);
+  if (p.ill !== undefined && !bed) return { key: 'ill', ...go(g, SHIP, i), aboard: true, text: no, bad: true };
   if (no) return bed ? { key: 'home', ...go(g, bed.id, i), text: no, bad: true } : wait('home', SHIP, no);
   const o = p.order;
   if (!o) return stroll(g, m);
@@ -355,7 +371,7 @@ function speakUp(g: Game, all: Person[]): void {
 /** What the crew are missing, in one line for the overlay, or ''. */
 export function shortOf(g: Game): string {
   const all = crewOf(g), n = (list: Person[], what: string) => list.length ? `${list.length} ${what}` : '';
-  return n(all.slice(airFor(g)), 'without air') || n(all.filter(p => p.water <= 0), 'thirsty') || n(all.filter(p => p.food <= 0), 'hungry');
+  return n(all.filter(p => p.ill !== undefined), 'ill') || n(all.slice(airFor(g)), 'without air') || n(all.filter(p => p.water <= 0), 'thirsty') || n(all.filter(p => p.food <= 0), 'hungry');
 }
 
 /** Move towards where the work is. Returns the time that is left over. */

@@ -17,7 +17,8 @@ import { levelFor, showLevel } from './far.ts';
 import { showRubble } from './rubble.ts';
 import { showTracks } from './tracks.ts';
 import { air, showAir } from './air.ts';
-import { dimOutside, goBelow, light, mist, paintNebula, scene } from './world.ts';
+import { dustAt, flareAt } from './storms.ts';
+import { weather, dimOutside, goBelow, light, mist, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
@@ -160,6 +161,8 @@ export function aimGameCamera(g: Game, d: number): void {
   showLevel(scene, g.cutscene ? 0 : levelFor(far));
   goBelow(below ? lampHere(focus) : null);
   if (below) seeThrough.value.set(camera.position.distanceTo(focus), focus.y - 1.2);
+  const calm = g.cutscene || below;
+  Object.assign(weather, { dust: calm ? 0 : dustAt(g.s), flare: calm ? 0 : flareAt(g.s), clock: weather.clock + d });
   light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
   showAir(centre, far, mist.day, mist.colour, below ? 0 : 1 - dimNow, g.s.buildings);
 }

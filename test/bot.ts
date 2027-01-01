@@ -1,4 +1,5 @@
 // A simple player that walks, mines, builds and drives using only the same controls a person has.
+import assert from 'node:assert/strict';
 import { BLD, DIG, ITEMS, LEVELS, RECIPES, TUNE, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type UpgradeId } from '../src/data.ts';
 import { scan, trace } from '../src/finding.ts';
 import { atShip, bag, bagSize, findBuilding, makeGame, me, nearestDeposit, rovers, stateToSave, suitAir, total, type Game } from '../src/game.ts';
@@ -13,6 +14,8 @@ import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
 import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts';
 import { kindOf, type VehicleKind } from '../src/vehicles.ts';
+import { eventNow } from '../src/calendar.ts';
+import { WEAR, about, dustOf, startSweep } from '../src/wear.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 /** On foot only what is on the back counts, even beside a rover with something in it. */
@@ -113,6 +116,21 @@ export class Bot {
   /** Close the game for a while. */
   sleep(seconds: number): void { const before = this.g.s.time; catchUp(this.g, seconds); this.away += this.g.s.time - before; this.step(); }
 
+  /** After a dust storm the arrays lie under sand, and Mission Control says to brush them. */
+  brush(): void {
+    const g = this.g, sandy = g.s.buildings.filter(b => b.kind === 'solar' && b.built >= 1 && dustOf(b) > 0.4);
+    if (!sandy.length || eventNow(g)) return;
+    if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
+    for (const b of sandy) {
+      this.breathe();
+      if (!this.goTo(b, () => distanceTo(me(g), b) < about(b).reach + WEAR.sweepReach - 1)) throw new Error('Could not reach the sandy array');
+      assert.equal(startSweep(g, b), '');
+      for (let i = 0; g.sweep && i < 1500; i++) this.step();
+      assert.ok(dustOf(b) < 0.1, 'still sandy');
+    }
+    this.goHome();
+  }
+
   /** Walk to where things lie. */
   goWhere(id: number): void {
     const g = this.g;
@@ -152,7 +170,7 @@ export class Bot {
     this.goWhere(b.id);
     for (let i = 0; i < times; i++) { const problem = startJob(g, b.id, id); if (problem) throw new Error(`${id}: ${problem}`); }
     this.goHome();
-    for (let i = 0; b.jobs.length; i++) { this.sleep(120); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
+    for (let i = 0; b.jobs.length; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 1500) throw new Error(`${id} never finished: ${JSON.stringify([b, gridOf(g, b.id)])}`); }
   }
   /** Dig some of one mineral, until there is enough or no more fits. */
   mine(want: DepositKind, count: number): void {
@@ -215,7 +233,7 @@ export class Bot {
     this.into(b, BLD[kind].cost);
     if (BLD[kind].power || kind === 'battery' || isMachine(kind)) this.connect(b);
     this.goHome();
-    for (let i = 0; b.built < 1; i++) { this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
+    for (let i = 0; b.built < 1; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 1000) throw new Error(kind + ' was never finished'); }
     for (let i = 0; BLD[kind].power < 0 && !isPowered(g, b); i++) { this.wait(1); if (i > 1500) throw new Error(kind + ' never got power'); }
   }
   /** Fetch enough cable and run it to the nearest thing on the ship's line. */
@@ -277,7 +295,7 @@ export class Bot {
     const g = this.g, b = findBuilding(g, kind)!, was = levelOf(b);
     this.bring(upgradeOf(g, b)!.cost, { id: findBuilding(g, 'command')!.id, have: () => b.fed ?? (b.improving === undefined ? {} : LEVELS[kind]![was - 1].cost), put: () => { if (!feedAll(g, b)) throw new Error(`${kind}: ${upgradeOf(g, b)!.problem}`); this.step(); } });
     this.goHome();
-    for (let i = 0; levelOf(b) === was; i++) { this.sleep(120); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
+    for (let i = 0; levelOf(b) === was; i++) { if (i % 20 === 0) this.brush(); this.sleep(120); if (i > 600) throw new Error(`${kind} never improved: ${JSON.stringify([upgradeOf(g, b), b])}`); }
   }
 
   make(id: UpgradeId): void { this.work(id); if (!this.g.s.upgrades[id]) throw new Error('Did not get ' + id); }

@@ -7,6 +7,7 @@ import { clamp, distance } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { canWork } from './power.ts';
 import { levelOf, newBody, type Body, type Building } from './state.ts';
+import { stormDose } from './storms.ts';
 import { fieldAt, toLava } from './vents.ts';
 
 export const BODY = {
@@ -38,7 +39,7 @@ export const isSick = (g: Game): boolean => !!g.s.body?.sick;
 export const vigour = (g: Game): number => isSick(g) ? BODY.sickPace : 1;
 export const inTreatment = (g: Game): boolean => g.s.body?.treat !== undefined;
 
-/** Radiation the commander takes in each second. Whatever adds radiation belongs in here, such as a solar storm later. */
+/** Radiation the commander takes in each second. Whatever adds radiation belongs in here. */
 export function exposure(g: Game): number {
   const s = g.s, p = me(g), below = isBelow(p), cover = sheltered(g);
   let ore = 0;
@@ -46,7 +47,7 @@ export function exposure(g: Game): number {
   ore += BODY.carried * Math.min(3, bag(g).uranium / 20);
   if (sealed(g)) ore *= BODY.cabin;
   const sun = below || cover ? 0 : BODY.sun * sunShare(s);
-  return (ore + sun) * (s.upgrades[SUIT] ? BODY.suit : 1) * less(s, 'radiation');
+  return (ore + sun + stormDose(g)) * (s.upgrades[SUIT] ? BODY.suit : 1) * less(s, 'radiation');
 }
 
 /** Take health away. The caller of tick notices when none is left. A closed cabin keeps the commander alive. */

@@ -33,6 +33,7 @@ import { symbol } from './symbols.ts';
 import { clock, span } from './time.ts';
 import { aimNow, goalOf } from './missions.ts';
 import { LABS, PLACES, isStudied, means, placeOf as placeAt, studyProblem } from './places.ts';
+import { KINDS, alarmOn, eventNow } from './calendar.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 import type { Dig } from './digging.ts';
@@ -155,7 +156,7 @@ function noteworthy(g: Game): Note | null {
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Walk up the ramp to go inside` };
   if (g.use?.kind === 'aboard') {
-    const o = shipStation(g.ship.heading, s), text = { helm: 'Base, power and time', suit: `Your suit has ${round(s.oxygen * 100)}% air`, hold: `${total(s.stores)} units`, bunk: sleepProblem(g) || 'Sleep until sunrise' };
+    const o = shipStation(g.ship.heading, s), text = { helm: alarmOn(g) ? 'The alarm is sounding' : 'Base alarm, power and time', suit: `Your suit has ${round(s.oxygen * 100)}% air`, hold: `${total(s.stores)} units`, bunk: sleepProblem(g) || 'Sleep until sunrise' };
     return o && { at: offShip(g.ship.heading, o), up: 4.4, name: o.name, text: text[o.id] };
   }
   if (g.use?.kind === 'crew') { const who = g.use.who, one = crewOf(g).find(o => o.who === who); return one ? { at: one, up: 2.3, name: `${nameOf(one)}, ${tradeOf(one).trade.toLowerCase()}`, text: doingOf(g, one)?.task.text ?? '', bad: !!trouble(g, one) } : null; }
@@ -192,6 +193,27 @@ function noteworthy(g: Game): Note | null {
 el('goal').classList.add('brief');
 el('goal').onclick = () => el('goal').classList.toggle('brief');
 
+/** Time to run to the ship and sound the alarm: the marker shows the way there. */
+const warned = (g: Game): boolean => { const e = eventNow(g); return e?.kind === 'solar' && crewOf(g).length > 0 && !alarmOn(g) && !mineAt(me(g)) && !isAboard(g); };
+let warnKey = '', pipped = 0;
+/** The panel for whatever comes over the base, with the time that is left. */
+function showWarning(g: Game): void {
+  const e = g.cutscene ? null : eventNow(g), box = el('warning'), words = e && KINDS[e.kind]?.words(g, e), left = e?.left == null ? null : Math.ceil(e.left);
+  show(box, !!words);
+  el('hud').classList.toggle('storm', !!words?.grave);
+  if (!e || !words) { warnKey = ''; return; }
+  const key = e.kind + e.stage;
+  if (key !== warnKey) { warnKey = key; pipped = 0; box.classList.remove('fresh'); void box.offsetWidth; box.classList.add('fresh'); }
+  box.classList.toggle('grave', words.grave);
+  const [title, text] = box.children[1].children;
+  write(title, words.title);
+  write(text, words.text);
+  write(box.children[2], left === null ? '' : clock(left));
+  box.style.setProperty('--share', (1 - e.share).toFixed(3));
+  // The last ten seconds are counted out loud, and every full minute before that.
+  if (e.stage === 'warn' && left !== null && left !== pipped && left > 0 && (left <= 10 || left % 60 === 0)) { pipped = left; play('pip'); }
+}
+
 let marked: ItemKind | undefined; // whose symbol the callout shows
 let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', wasInside = false;
 export function showHud(g: Game, d: number): void {
@@ -201,7 +223,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const goal = g.cutscene || g.paving || g.walling ? null : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const goal = g.cutscene || g.paving || g.walling ? null : warned(g) ? LANDER : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -253,6 +275,8 @@ export function showHud(g: Game, d: number): void {
     callout.classList.toggle('bad', !!note.bad);
     callout.classList.toggle('busy', note.progress !== undefined);
   }
+
+  showWarning(g);
 
   // Vitals.
   const breathing = g.refilling || sheltered(g), low = s.oxygen < 0.3, air = el('air').children;

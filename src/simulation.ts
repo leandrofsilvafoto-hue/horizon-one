@@ -28,6 +28,8 @@ import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runW
 import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { more } from './bonus.ts';
+import { afterAway, alarmOn, eventNow, runCalendar } from './calendar.ts';
+import { covered, flareAt, runStorms, windPace } from './storms.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
@@ -88,6 +90,7 @@ export function tickBase(g: Game): void {
   g.s.played += TICK;
   g.s.time += TICK;
   runBase(g, TICK);
+  if (flareAt(g.s) && !covered(g)) live(g, TICK); // a plan does not keep a solar storm off
 }
 
 /** Is there work that time alone moves forward? */
@@ -98,6 +101,8 @@ export function catchUp(g: Game, seconds: number): string {
   if (!(time > 5) || g.cutscene) return '';
   const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g), lab = labsBusy(g);
   g.events = [];
+  if (alarmOn(g) && !eventNow(g)) delete s.big!.alarm; // somebody forgot to turn it off
+  g.away = true;
   g.sleep = null; // the night went by without a dream
   // Long enough steps to be quick, short enough to follow the sun.
   if (!inTreatment(g)) recover(g, time);
@@ -107,6 +112,8 @@ export function catchUp(g: Game, seconds: number): string {
     runBase(g, d, true);
   }
   g.events = events;
+  g.away = false;
+  afterAway(g);
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
@@ -193,7 +200,7 @@ function walk(g: Game, d: number): void {
   if (aims) s.heading = turn(s.heading, g.arms.facing!, min(1, d * 14));
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * more(s, 'pace') * (aims ? 0.55 : 1);
+    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * windPace(g) * more(s, 'pace') * (aims ? 0.55 : 1);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
@@ -446,6 +453,8 @@ const working = (g: Game) => (b: Building) => !!activeJob(b) || rigBusy(g, b) ||
 function runBase(g: Game, d: number, away = false): void {
   const s = g.s, was = gridOf(g, SHIP).level;
   if (s.crew && !away) meetCrew(g);
+  runCalendar(g, d, () => wakeUp(g));
+  runStorms(g, d);
   runPeople(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {

@@ -157,6 +157,14 @@ export const RADIO = {
   breach: (name: string) => `There is a hole in our defenses, Commander. A ${name} is down, and anything can walk through. Bring materials and repair it.`,
   mended: 'You are patched up, Commander. All readings are normal.',
   bedDark: 'The medical center has lost its power, and your suit is running low on air. Get up. The treatment has to start over.',
+  solarComes: 'Commander, the star has thrown a flare at you. A solar storm hits in four minutes, and it will burn through any suit. Get to the flight deck and sound the alarm, so your crew can take cover. Then stay inside yourself.',
+  solarComesAlone: 'Commander, the star has thrown a flare at you. A solar storm hits in four minutes, and it will burn through any suit. Get into the ship, under a roof or down a mine, and stay there until it has passed.',
+  solarGoes: 'The storm has passed, Commander. Radiation is back to normal. Everybody can go out again.',
+  solarGoesIll: (n: number) => `The storm has passed, but it caught ${n === 1 ? 'one' : n} of your crew outside. They will be in bed for hours. A medical center with power gets them on their feet three times as fast.`,
+  crewIll: (name: string) => `${name} was out in the storm for too long and has radiation sickness. Get everybody inside. The alarm is on the flight deck.`,
+  dustComes: 'There is a wall of dust on the horizon, Commander, and it is coming your way. Your solar arrays will make next to nothing until it is gone, and that can take a day. Fill the batteries and switch off what you can spare.',
+  dustHits: 'The dust is here. Stay close to what you know, it is easy to get lost out there. Watch your batteries.',
+  dustGoes: 'The dust is settling, Commander. Everything out there is buried in sand, your solar arrays too. Brush them off, or they will only give you a part of their power.',
   back: (title: string) => `Welcome back, Commander. ${title}.`,
 };
 

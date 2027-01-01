@@ -138,7 +138,7 @@ export function forecast(g: Game, grid: Grid): { points: number[]; dark: number 
   const tank: Tank = { stored: grid.stored, size: grid.size, saving: grid.saving, empty: grid.empty }, points: number[] = [], works = loads.some(l => l.work);
   let dark: number | null = null, saving: number | null = null;
   for (let i = 0; i <= 96; i++) {
-    const made = steady + solar * sunShare({ time: g.s.time + i / 96 * DAY }), out = share(tank, made, loads, 0, g.s.reserve);
+    const made = steady + solar * sunShare({ time: g.s.time + i / 96 * DAY, big: g.s.big }), out = share(tank, made, loads, 0, g.s.reserve);
     points.push(tank.size ? tank.stored / tank.size : 0);
     if (dark === null && loads.some(l => l.idle && !out.served.get(l.id))) dark = i / 4;
     if (saving === null && works && loads.some(l => l.work && out.served.get(l.id) !== 2)) saving = i / 4;
