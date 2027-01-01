@@ -27,6 +27,7 @@ import { postWorks, runPosts } from './defenses.ts';
 import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
 import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
+import { more } from './bonus.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
@@ -192,7 +193,7 @@ function walk(g: Game, d: number): void {
   if (aims) s.heading = turn(s.heading, g.arms.facing!, min(1, d * 14));
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * (aims ? 0.55 : 1);
+    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * more(s, 'pace') * (aims ? 0.55 : 1);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;

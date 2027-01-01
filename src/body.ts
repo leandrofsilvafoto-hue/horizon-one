@@ -2,6 +2,7 @@
 // Every number is a guess, made to be changed after playing. Times are in seconds.
 import { GAIN, type UpgradeId } from './data.ts';
 import { atShip, bag, hasOre, inside, me, sealed, sheltered, sunShare, type Game } from './game.ts';
+import { less, more } from './bonus.ts';
 import { clamp, distance } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { canWork } from './power.ts';
@@ -45,12 +46,13 @@ export function exposure(g: Game): number {
   ore += BODY.carried * Math.min(3, bag(g).uranium / 20);
   if (sealed(g)) ore *= BODY.cabin;
   const sun = below || cover ? 0 : BODY.sun * sunShare(s);
-  return (ore + sun) * (s.upgrades[SUIT] ? BODY.suit : 1);
+  return (ore + sun) * (s.upgrades[SUIT] ? BODY.suit : 1) * less(s, 'radiation');
 }
 
 /** Take health away. The caller of tick notices when none is left. A closed cabin keeps the commander alive. */
 export function hurt(g: Game, amount: number, why: Harm): void {
   const b = bodyOf(g);
+  if (why === 'wound') amount *= less(g.s, 'armor');
   b.health = Math.max(sealed(g) ? Math.min(b.health, 0.05) : 0, b.health - amount);
   g.harm = why;
 }
@@ -73,7 +75,7 @@ export function runBody(g: Game, d: number, says: (what: 'high' | 'sick' | 'air'
   if (b.sick) {
     if (inn && b.health < BODY.sickTop) b.health = Math.min(BODY.sickTop, b.health + BODY.healsInside * d);
     else if (!inn || b.health > BODY.sickTop) hurt(g, BODY.sickDrain * d, 'sick');
-  } else b.health = Math.min(1, b.health + (inn || g.refilling || atShip(g, 3.2) ? BODY.healsInside : BODY.heals) * d);
+  } else b.health = Math.min(1, b.health + (inn || g.refilling || atShip(g, 3.2) ? BODY.healsInside : BODY.heals) * more(g.s, 'healing') * d);
 }
 
 /** The commander rests for this long, asleep or with the game closed: health comes back and radiation fades. Sickness stays. */

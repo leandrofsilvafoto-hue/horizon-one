@@ -1,5 +1,6 @@
 // The running game: a saved State plus what only matters right now. Questions about it live here; rules live in simulation.ts.
 import { BLD, CORPS, DAY, DIG, GAIN, ITEMS, PACE, SKILL, TUNE, UPG, type BuildingKind, type Cost, type DepositKind, type Stock, type WeaponId } from './data.ts';
+import { more } from './bonus.ts';
 import { clamp, distance, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { depositSpots, type DepositSpot } from './planet.ts';
@@ -149,12 +150,12 @@ export const LANDER: Point = { x: 0, z: 0 };
 export const total = (m: Stock) => ITEMS.reduce((n, k) => n + m[k], 0);
 export const me = (g: Game): Point => g.s.inRover ? g.s.rover! : g.s;
 export const bag = (g: Game) => g.s.inRover ? g.s.rover!.cargo : g.s.pack;
-export const packSize = (g: Game) => TUNE.packSize[g.s.upgrades.pack ? 1 : 0];
+export const packSize = (g: Game) => Math.round(TUNE.packSize[g.s.upgrades.pack ? 1 : 0] * more(g.s, 'load'));
 /** Units the rover driven last can carry. */
 export const roverSize = (g: Game) => g.s.rover ? cargoSize(g.s.upgrades, g.s.rover) : 0;
 export const bagSize = (g: Game) => g.s.inRover ? roverSize(g) : packSize(g);
 export const bagFull = (g: Game) => total(bag(g)) >= bagSize(g);
-export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * (finished(g.s, 'life') ? 1.25 : 1) * CORPS[g.s.corp].air;
+export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * (finished(g.s, 'life') ? 1.25 : 1) * CORPS[g.s.corp].air * more(g.s, 'air');
 export const roverRange = (g: Game) => rangeOf(g.s.upgrades, g.s.rover!);
 /** At the wheel in a cabin that holds air. */
 export const sealed = (g: Game): boolean => g.s.inRover && vehicleOf(g.s.rover!).sealed;
@@ -212,7 +213,7 @@ export function airHere(g: Game): number {
   return Math.min(...plants, atShip(g, 3.2) ? TUNE.shipAir : Infinity, airRover(g) ? TUNE.roverAir : Infinity, 1e9) % 1e9;
 }
 /** Seconds of digging for one unit, with the tools in hand. */
-export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s)) / (isRested(g.s) ? TUNE.sleep.digs : 1) / (g.s.inRover ? 1 : vigour(g));
+export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (0.9 + 0.1 * skillOf(g.s)) / (isRested(g.s) ? TUNE.sleep.digs : 1) / (g.s.inRover ? 1 : vigour(g) * more(g.s, 'digging'));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
 /** Can the vehicle be fitted with the drill arm and so on? Only the heavy rover. */
