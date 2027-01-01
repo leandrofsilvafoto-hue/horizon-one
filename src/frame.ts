@@ -1,5 +1,6 @@
 // The thin visor frame around the screen. It opens up at the top for the stores and at the bottom for the place readouts.
 import { clamp } from './maths.ts';
+import { small } from './layout.ts';
 import { el } from './page.ts';
 import { look } from './view.ts';
 
@@ -13,6 +14,7 @@ function room(id: string): DOMRect | null { const r = el(id).getBoundingClientRe
 
 /** Draw the frame to fit the screen and the readouts set into it. Call when either changes size. */
 export function drawFrame(): void {
+  if (small()) return; // no frame in the hands, to see more of the planet
   const w = innerWidth, h = innerHeight, top = room('stores'), low = room('place'), e = EDGE, c = CORNER;
   const l = (x: number, y: number) => `L${x.toFixed(1)} ${y.toFixed(1)}`;
   // The readouts reach the edge of a narrow screen, and then the frame simply runs below them.

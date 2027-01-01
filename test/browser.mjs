@@ -66,8 +66,8 @@ async function newGame() {
   await page.waitForSelector('#tour:not(.hide)');
   const still = (await state(page)).time;
   await shot(page, '3b-tour');
-  assert.match(await page.textContent('#tourCard'), /1 of 10.*Your objective/s);
-  for (let i = 0; i < 10; i++) await page.tap('#tourNext');
+  assert.match(await page.textContent('#tourCard'), /1 of 9.*Your objective/s);
+  for (let i = 0; i < 9; i++) await page.tap('#tourNext');
   assert.equal(await page.locator('#tour:not(.hide)').count(), 0, 'the tour ends');
   assert.ok((await state(page)).time - still < 2, 'the tour stops time');
   assert.equal((await state(page)).toured, undefined);

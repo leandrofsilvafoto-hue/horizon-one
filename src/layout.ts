@@ -2,20 +2,23 @@
 import { clamp } from './maths.ts';
 import { el } from './page.ts';
 
-/**
- * desk: a computer, with the vitals in the lower left corner.
- * tablet and phone, upright and sideways: held in two hands, so the lower corners belong to the thumbs and everything to read is higher up.
- */
-export type Fit = 'desk' | 'tablet-upright' | 'tablet-sideways' | 'phone-upright' | 'phone-sideways';
+/** desk: a computer with a large window. tablet, phone: held in the hands, or a small window. */
+export type Fit = 'desk' | 'tablet' | 'phone';
 export function fitFor(w: number, h: number, touch: boolean): Fit {
-  const way = w < h ? 'upright' : 'sideways';
-  if (Math.min(w, h) <= (touch ? 620 : 500)) return `phone-${way}`;
-  return !touch && w >= 1200 && h >= 680 ? 'desk' : `tablet-${way}`;
+  if (Math.min(w, h) <= (touch ? 620 : 500)) return 'phone';
+  return !touch && w >= 1200 && h >= 680 ? 'desk' : 'tablet';
 }
 
-let touch = matchMedia('(pointer: coarse)').matches;
+/** Where a part belongs: on a computer, in the hands. */
+const HOMES: [part: string, desk: string, hands: string][] = [['goal', 'topLeft', 'middle'], ['stores', 'hud', 'middle'], ['menu', 'topRight', 'topLeft'], ['place', 'hud', 'topRight']];
+let touch = matchMedia('(pointer: coarse)').matches, fit: Fit = 'desk';
+/** The small screens show less: bars instead of dials, and fewer words. */
+export const small = (): boolean => fit !== 'desk';
 function choose(): void {
-  document.documentElement.dataset.fit = fitFor(innerWidth, innerHeight, touch);
+  const was = small();
+  fit = fitFor(innerWidth, innerHeight, touch);
+  document.documentElement.dataset.fit = fit;
+  if (small() !== was) for (const [part, desk, hands] of HOMES) { const home = el(small() ? hands : desk); if (home.id === 'middle') home.prepend(el(part)); else home.append(el(part)); }
   measure();
 }
 
@@ -29,7 +32,6 @@ const boxOf = (e: Element): Box | null => { const r = e.getBoundingClientRect();
 /** Look where the panels are now. A few times a second is enough, since they only change with their words. */
 export function measure(): void {
   panels = [...PANELS.map(id => el(id)).filter(Boolean), ...el('actions').children].map(boxOf).filter(b => b !== null);
-  if (thumb) putStick(thumb); // a message may have come up where it was
   const tools = Math.max(...['roadTools', 'wallTools'].map(id => el(id)?.offsetHeight ?? 0));
   if (tools && tools !== toolsHigh) el('hud').style.setProperty('--tools', (toolsHigh = tools) + 'px'); // messages sit above them
   const words = el('callout').children[1] as HTMLElement, marker = el('marker');
@@ -39,7 +41,7 @@ export function measure(): void {
 
 const touching = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 /** Would something here lie over a panel, or over the words in the world? */
-export const covered = (l: number, t: number, r: number, b: number): boolean => { const a = { l, t, r, b }; return panels.some(p => touching(a, p)) || !!stick && touching(a, stick) || !!line && !el('callout').classList.contains('hide') && touching(a, line); };
+export const covered = (l: number, t: number, r: number, b: number): boolean => { const a = { l, t, r, b }; return panels.some(p => touching(a, p)) || !!line && !el('callout').classList.contains('hide') && touching(a, line); };
 
 type Side = { l: number; t: number; r: number; b: number }; // from a point to each side of what belongs to it
 /** The place nearest to x, y where something is on the screen and touches none of these, or null when there is none. */
@@ -62,21 +64,9 @@ export function clearOf(what: 'callout' | 'marker', x: number, y: number): { x: 
   const { w, h } = sizes[what], call = what === 'callout';
   // The words of the callout hang up and to the right of its dot.
   const side = call ? { l: -4, t: -52 - h, r: 41 + w, b: 5 } : { l: -w / 2, t: -h, r: w / 2, b: 0 };
-  const best = nearest(side, [...panels, ...stick ? [stick] : [], ...!call && line && !el('callout').classList.contains('hide') ? [line] : []], x, y);
+  const best = nearest(side, [...panels, ...!call && line && !el('callout').classList.contains('hide') ? [line] : []], x, y);
   if (call) line = best && { l: best.x + side.l, t: best.y + side.t, r: best.x + side.r, b: best.y + side.b };
   return best;
-}
-
-let stick: Box | null = null, thumb: { x: number; y: number } | null = null;
-/** Draw the stick for a thumb at x, y: under it, or as near as it gets without lying over anything. null: no thumb. */
-export function putStick(at: { x: number; y: number } | null): void {
-  thumb = at;
-  stick = null;
-  if (!at) return;
-  const e = el('stick'), r = e.offsetWidth / 2, { x, y } = nearest({ l: -r, t: -r, r, b: r }, panels, at.x, at.y) ?? at;
-  e.style.left = x + 'px';
-  e.style.top = y + 'px';
-  stick = { l: x - r, t: y - r, r: x + r, b: y + r };
 }
 
 /** Held in the hands, or on a desk. */

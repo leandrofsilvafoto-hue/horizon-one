@@ -61,8 +61,8 @@ const MOMENTS = {
 const clashes = () => {
   const parts = [];
   const add = (name, e) => { if (!e || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return; const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) parts.push({ name, l: r.left, t: r.top, r: r.right, b: r.bottom, over: e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible' }); };
-  for (const id of ['tuck', 'commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bodyNote', 'place', 'roadTools', 'wallTools', 'stick']) add(id, document.getElementById(id));
-  for (const e of document.querySelectorAll('#stores > div')) add('stores', e);
+  for (const id of ['commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bars', 'bodyNote', 'place', 'roadTools', 'wallTools']) add(id, document.getElementById(id));
+  add('stores', document.getElementById('stores'));
   for (const e of document.querySelectorAll('#goal > *')) add('goal', e);
   for (const e of document.querySelectorAll('#lines .line')) add('lines', e);
   add('callout', document.querySelector('#callout > div')); add('marker', document.getElementById('marker'));
@@ -71,6 +71,7 @@ const clashes = () => {
   for (const e of document.querySelectorAll('.line')) if (e.checkVisibility() && parseFloat(getComputedStyle(e.children[0], '::before').width) < 10) out.push(`no symbol: ${e.textContent}`);
   // Words within one line must not run into each other either.
   const out = [], ink = e => { const w = document.createRange(); w.selectNodeContents(e); return w.getBoundingClientRect(); };
+  for (const e of document.querySelectorAll('#stores > div')) if (e.checkVisibility() && ink(e).width > e.clientWidth + 1) out.push(`${e.textContent} is too wide for its place`);
   for (const l of document.querySelectorAll('.line, .needs div')) { const a = l.querySelector('span'), b = l.querySelector('b'); if (a?.checkVisibility() && b.checkVisibility() && ink(a).right > ink(b).left && ink(a).width > 0) out.push(`words run together: ${l.textContent}`); }
   const round = name => /^(button|dial|menu|suit|stick)/.test(name);
   parts.forEach((a, i) => {
@@ -121,13 +122,6 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
     await settle();
     await look(name, moment);
     if (moment === 'full' || moment === 'laying-roads') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
-    // A thumb comes down anywhere on the left.
-    if (touch && !/^(placing|laying)/.test(moment)) for (const [x, y] of [[0.12, 0.93], [0.2, 0.75], [0.3, 0.5]]) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x * width, y: y * height, id: 1 }] });
-      await settle();
-      await look(name, `${moment}-thumb-${y * 100}`);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
   }
 }
 // The tour lights up every part, and its card stays on the screen, on all of them.
@@ -139,7 +133,7 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await page.waitForSelector('#tour:not(.hide)');
   await settle();
   const bad = [], count = +/of (\d+)/.exec(await page.textContent('#tourCard'))[1];
-  if (count < 10) bad.push(`only ${count} stops`);
+  if (count < 9) bad.push(`only ${count} stops`);
   for (let i = 0; i < count; i++) {
     const off = await page.evaluate(() => { const r = document.getElementById('tourCard').getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; });
     if (off) bad.push(`the card of stop ${i + 1} leaves the screen`);

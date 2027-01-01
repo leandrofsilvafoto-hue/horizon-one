@@ -117,10 +117,10 @@
 #actions #action.off { color: var(--text); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--panel) 85%, transparent) 78%, transparent 79%); }
 
 /* Asleep: only the clock and the way out of bed */
-#hud.sleeping :is(#stores, #radio, #timers, #left, #topRight, #marker, #place, #callout, #frame, .hand) { display: none; }
+#hud.sleeping :is(#stores, #goal, #radio, #timers, #left, #topRight, #marker, #place, #callout, #frame, .hand) { display: none; }
 
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
-#hud.laying :is(#timers, #left, #actions, #marker, #place) { display: none; }
+#hud.laying :is(#timers, #goal, #commander, #vitals, #bodyNote, #actions, #marker, #place) { display: none; }
 #roadTools { position: absolute; left: 50%; bottom: calc(var(--bottom) + 16px); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 96vw; }
 #roadTools p { margin: 0; font-size: 14px; text-shadow: var(--soft); text-align: center; }
 #roadTools div { display: flex; border: 1px solid var(--hair); background: color-mix(in srgb, var(--panel) 80%, transparent); }
@@ -151,9 +151,11 @@
 #timers .bad b { color: var(--warn-text); }
 
 /* Voices and short messages */
-#radio { padding: 10px 18px 12px; font-size: 15px; line-height: 1.45; text-shadow: var(--soft); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--shade) 72%, transparent) 12% 88%, transparent); border-image: linear-gradient(90deg, transparent, var(--hair) 20% 80%, transparent) 1; border-style: solid; border-width: 1px 0; }
-#radio b { display: flex; align-items: center; gap: 10px; font: 400 12px/1.6 var(--display); margin-bottom: 3px; }
-#radio i { width: 26px; height: 12px; background: repeating-linear-gradient(90deg, var(--action) 0 2px, transparent 2px 5px); -webkit-mask: linear-gradient(var(--text), var(--text)) center / 100% 100% no-repeat; mask: linear-gradient(var(--text), var(--text)) center / 100% 100% no-repeat; animation: voice .7s steps(4) infinite alternate; }
+#radio { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 12px; font-size: 15px; line-height: 1.4; text-shadow: var(--soft); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--shade) 72%, transparent) 8% 92%, transparent); }
+#radio b { flex: none; width: 26px; font-size: 0; } /* Its name is there for screen readers */
+#radio p { flex: 1; margin: 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 10px calc(100% - 18px), transparent); mask: linear-gradient(90deg, transparent, #000 10px calc(100% - 18px), transparent); }
+#radio span { display: inline-block; white-space: nowrap; padding: 0 18px 0 10px; will-change: transform; }
+#radio i { display: block; width: 26px; height: 12px; background: repeating-linear-gradient(90deg, var(--action) 0 2px, transparent 2px 5px); -webkit-mask: linear-gradient(var(--text), var(--text)) center / 100% 100% no-repeat; mask: linear-gradient(var(--text), var(--text)) center / 100% 100% no-repeat; animation: voice .7s steps(4) infinite alternate; }
 @keyframes voice { 0% { mask-size: 100% 30%; -webkit-mask-size: 100% 30%; } 40% { mask-size: 100% 100%; -webkit-mask-size: 100% 100%; } 100% { mask-size: 100% 55%; -webkit-mask-size: 100% 55%; } }
 #toast { position: relative; padding: 9px 26px; font: 500 15px/1.4 var(--body); text-align: center; text-shadow: var(--soft); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--shade) 78%, transparent) 14% 86%, transparent); }
 #toast::before { content: ''; position: absolute; left: calc(50% - 16px); bottom: 0; width: 32px; height: 2px; background: var(--action); }

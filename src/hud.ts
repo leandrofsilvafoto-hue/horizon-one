@@ -11,7 +11,7 @@ import { COUNTED, atBase, isRare } from './hands.ts';
 import { offersAir } from './simulation.ts';
 import { isSite, type RoverState } from './state.ts';
 import { drawFrame, moveHands } from './frame.ts';
-import { clearOf, measure } from './layout.ts';
+import { clearOf, measure, small } from './layout.ts';
 import { helixEmblem } from './helix.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, near, type Point } from './maths.ts';
@@ -54,6 +54,7 @@ el('face').innerHTML = helixEmblem('badge');
 // Health and radiation are two arcs around the oxygen, each with its number above its own side.
 const ARC = 'pathLength="100" d="M';
 el('vitals').innerHTML = `<div id="suit"><div id="body">${['Health', 'Radiation'].map(n => `<div><small data-is="${n}">${n}</small><b></b></div>`).join('')}</div><svg id="arcs" viewBox="0 0 160 160" aria-hidden="true"><path class="track" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="fill" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="track" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/><path class="limit" d="${limitMark()}"/><path class="fill dose" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/></svg><div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div></div>`
+  + `<div id="bars">${[['air', 'Oxygen'], ['Health', 'Health'], ['Radiation', 'Radiation']].map(([is, n]) => `<div><span data-is="${is}">${n}</span><i></i><b></b></div>`).join('')}</div>`
   + `<div id="lines">${['Power', 'Cargo', 'Rover', 'Crew'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
 const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
 el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
@@ -65,10 +66,17 @@ function limitMark(): string {
 }
 
 let radioLeft = 0, toastLeft = 0, wait = 0;
+/** What Mission Control says is one line that slides past. HOLD: seconds before it starts to move. PACE: pixels a second. */
+const HOLD = 1.6, PACE = 95;
+let spoken = 0, slide = 0;
 export function radio(text: string): void {
-  el('radio').children[1].textContent = text;
+  const words = el('radio').querySelector('span')!;
+  words.textContent = text;
   show(el('radio'), true);
-  radioLeft = 11;
+  spoken = 0;
+  slide = Math.max(0, words.offsetWidth - words.parentElement!.clientWidth);
+  radioLeft = HOLD + slide / PACE + (slide ? 2 : 6);
+  words.style.transform = '';
   play('radio');
 }
 export function toast(text: string, time = 2.6): void {
@@ -76,7 +84,7 @@ export function toast(text: string, time = 2.6): void {
   show(el('toast'), true);
   toastLeft = time;
 }
-export function resetHud(): void { radioLeft = toastLeft = wait = 0; before = null; goalKey = goalStep = ''; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; drawFrame(); }
+export function resetHud(): void { radioLeft = toastLeft = wait = 0; before = null; goalKey = ''; show(el('radio'), false); show(el('toast'), false); el('fade').style.opacity = '0'; drawFrame(); }
 
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
 /** One line of the vitals. parts are [share of the line, colour]. */
@@ -162,16 +170,15 @@ function noteworthy(g: Game): Note | null {
   return null;
 }
 
-/** On a phone the words of the objective fold away after a while. A tap brings them back. */
-const READ = 14;
-let reading = 0;
-el('goal').onclick = () => { reading = el('goal').classList.toggle('brief') ? 0 : READ; };
+/** On the small screens the words of the objective are folded away. A tap opens and closes them. */
+el('goal').classList.add('brief');
+el('goal').onclick = () => el('goal').classList.toggle('brief');
 
 let marked: ItemKind | undefined; // whose symbol the callout shows
-let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', goalStep = '', wasInside = false;
+let before: { x: number; z: number; played: number } | null = null, speed = 0, goalKey = '', wasInside = false;
 export function showHud(g: Game, d: number): void {
+  if (radioLeft > 0 && slide) el('radio').querySelector('span')!.style.transform = `translateX(${-clamp(((spoken += d) - HOLD) * PACE, 0, slide).toFixed(1)}px)`;
   if (radioLeft > 0 && (radioLeft -= d) <= 0) show(el('radio'), false);
-  if (reading > 0 && (reading -= d) <= 0) el('goal').classList.add('brief');
   if (toastLeft > 0 && (toastLeft -= d) <= 0) show(el('toast'), false);
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
@@ -209,11 +216,12 @@ export function showHud(g: Game, d: number): void {
   const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;
   if (key !== goalKey) {
     goalKey = key;
-    if (goalStep !== s.step) { goalStep = s.step; reading = READ; el('goal').classList.remove('brief'); }
     const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
     write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
     write(text[1], step.title);
-    write(text[2], step.text + (progress && !needs[0] ? ` ${progress}.` : '') + (unknown ? ` No ${RES[unknown].name.toLowerCase()} found nearby. Use Scan to look for it.` : ''));
+    text[2].innerHTML = '<span class="words"></span><span></span>';
+    write(text[2].children[0], step.text + ' ');
+    write(text[2].children[1], (progress && !needs[0] ? ` ${progress}.` : '') + (unknown ? ` No ${RES[unknown].name.toLowerCase()} found nearby. Use Scan to look for it.` : ''));
     text[3].innerHTML = needs.map(n => {
       const k = n && ITEMS.find(k => RES[k].name === n[1]);
       return n && `<div style="--mineral:${k ? LOOK.mineral[k] : 'var(--text)'};--share:${+n[2] / +n[3]}">${k ? symbol(k) : ''}<span>${n[1]}</span><b>${n[2]}<small>/${n[3]}</small></b><i></i></div>`;
@@ -245,8 +253,14 @@ export function showHud(g: Game, d: number): void {
   show(el('bodyNote'), !!word);
   write(el('bodyNote'), word);
   el('hud').classList.toggle('danger', (low && !breathing) || weak || hot || !!g.harm);
+  const bars = el('bars').children;
+  [[s.oxygen, low && !breathing], [o.health, weak], [o.dose, hot]].forEach(([share, bad], i) => {
+    const bar = bars[i] as HTMLElement, text = (i === 2 && more ? '↑' : '') + round(+share * 100) + '%';
+    if (bar.children[2].textContent !== text) { write(bar.children[2], text); bar.style.setProperty('--share', (+share).toFixed(2)); }
+    bar.classList.toggle('low', !!bad);
+  });
   const grid = gridOf(g, 0);
-  line(0, [[grid.stored / grid.size, 'var(--text)']], `${round(grid.stored)} kWh  ${grid.net >= 0 ? '+' : '−'}${round(abs(grid.net))} kW`, grid.level === 2 || grid.stored < grid.size * 0.1);
+  line(0, [[grid.stored / grid.size, 'var(--text)']], small() ? `${round(grid.stored)} kWh${grid.net < 0 ? '↓' : ''}` : `${round(grid.stored)} kWh  ${grid.net >= 0 ? '+' : '−'}${round(abs(grid.net))} kW`, grid.level === 2 || grid.stored < grid.size * 0.1);
   line(1, ITEMS.map(k => [bag(g)[k] / size, LOOK.mineral[k]]), `${load}/${size}`, load >= size);
   show(el('lines').children[2], !!s.rover);
   if (s.rover) write(el('lines').children[2].children[0], { light: 'Light', heavy: 'Rover', digger: 'Digger' }[kindOf(s.rover)]);
@@ -254,7 +268,7 @@ export function showHud(g: Game, d: number): void {
 
   const people = crewOf(g), short = shortOf(g), idle = people.filter(o => !o.order).length;
   show(el('lines').children[3], people.length > 0);
-  if (people.length) line(3, [[Math.min(...people.flatMap(o => [o.food, o.water])), 'var(--text)']], short || (idle ? `${idle} without orders` : `${people.length} with orders`), !!short);
+  if (people.length) line(3, [[Math.min(...people.flatMap(o => [o.food, o.water])), 'var(--text)']], short || (small() ? `${people.length}` : idle ? `${idle} without orders` : `${people.length} with orders`), !!short);
 
   // Time and place.
   const part = s.time / DAY % 1, hours = (6 + part * 24) % 24, day = part < 0.5;
@@ -268,6 +282,7 @@ export function showHud(g: Game, d: number): void {
   write(el('place').children[1].children[0], day ? 'Sunset in' : 'Sunrise in');
   write(el('rank'), `${CORPS[s.corp].name}, sol ${sol(s)}`);
   const facing = bearing();
+  el('hud').classList.toggle('named', !!room || !!below); // the small screens only say where you are when it has a name
   write(el('bearing').children[0], room === 'ship' ? 'The ship' : room ? BLD[room.kind].name : below ? below.name : `${pad(facing, 3)}° ${wayName(facing)}`);
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
