@@ -80,19 +80,19 @@ function rings(): T.Texture {
 
 /** Where to look for each piece of gear, and where on the suit its line ends. */
 const GEAR: Record<SlotId | ArmourSlot, View & { at: [number, number, number] }> = {
-  head: { yaw: 0.45, pitch: 0.06, y: 1.66, size: 0.85, at: [0.1, 1.78, 0.1] },
+  head: { yaw: 0.45, pitch: 0.06, y: 1.66, size: 0.85, at: [0.09, 1.76, 0.1] },
   chest: { yaw: 0.35, pitch: 0.08, y: 1.34, size: 1.15, at: [0.08, 1.4, 0.2] },
-  arms: { yaw: 0.75, pitch: 0.08, y: 1.22, size: 1.3, at: [0.29, 1.47, 0.03] },
-  legs: { yaw: 0.4, pitch: 0.08, y: 0.5, size: 1.35, at: [0.13, 0.56, 0.1] },
+  arms: { yaw: 0.75, pitch: 0.08, y: 1.22, size: 1.3, at: [0.25, 1.47, 0.03] },
+  legs: { yaw: 0.4, pitch: 0.08, y: 0.5, size: 1.35, at: [0.12, 0.56, 0.1] },
   tool: { yaw: -0.75, pitch: 0.1, y: 1.2, size: 1.65, at: [-0.25, 1.12, 0.42] },
-  pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.3] },
-  air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.2, 1.46, -0.2] },
+  pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.25] },
+  air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.19, 1.42, -0.17] },
   suit: { yaw: 0.3, pitch: 0.08, y: 1.3, size: 1.5, at: [0.1, 1.5, 0.14] },
-  primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [0.12, 1.62, -0.36] },
+  primary: { yaw: PI + 0.45, pitch: 0.12, y: 1.4, size: 1.6, at: [0.12, 1.62, -0.3] },
   sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.23, 0.9, 0.03] },
 };
 /** Seen from the front, the things on the back are pointed at where they stick out. */
-const FRONT: Partial<Record<SlotId | ArmourSlot, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
+const FRONT: Partial<Record<SlotId | ArmourSlot, [number, number, number]>> = { pack: [0.11, 1.57, -0.2], air: [0.19, 1.43, -0.17] };
 const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
 const SIZE: Record<string, number> = { light: 2, heavy: 3.7, digger: 4.4 };

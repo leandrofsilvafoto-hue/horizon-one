@@ -4,135 +4,29 @@ import type { WeaponId } from './data.ts';
 import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp } from './maths.ts';
-import { decal, decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
-import { brick, carve, cover, cut, egg, limb, melt, mirror, mirrored, type Skin } from './solid.ts';
-import { armourLayers, type Layer as Suited } from './suits.ts';
-import type { GearId } from './gear.ts';
+import { decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
+import { clothMaterial, pieceShape, suitShape } from './clothes.ts';
+import { GEAR, type ArmourSlot, type GearId } from './gear.ts';
 import { kitMaterial } from './surfaces.ts';
 import type { Spot } from './models.ts';
 
-const { sin, cos, min, max, hypot, exp, PI } = Math;
+const { sin, cos, min, max, exp, PI } = Math;
 const C = LOOK.model;
 
 /* ---------- Skeleton ---------- */
 // Everything is modelled standing, arms held out a little from the body. The nose points along +z.
 const JOINTS = {
-  hips: [null, 0, 1.03, 0], waist: ['hips', 0, 1.17, 0], chest: ['waist', 0, 1.36, 0], head: ['chest', 0, 1.68, 0],
-  armL: ['chest', 0.205, 1.56, -0.01], elbowL: ['armL', 0.355, 1.305, -0.02], handL: ['elbowL', 0.49, 1.075, 0],
-  armR: ['chest', -0.205, 1.56, -0.01], elbowR: ['armR', -0.355, 1.305, -0.02], handR: ['elbowR', -0.49, 1.075, 0],
-  legL: ['hips', 0.098, 0.98, 0], kneeL: ['legL', 0.112, 0.53, 0.012], footL: ['kneeL', 0.118, 0.105, -0.025],
-  legR: ['hips', -0.098, 0.98, 0], kneeR: ['legR', -0.112, 0.53, 0.012], footR: ['kneeR', -0.118, 0.105, -0.025],
+  hips: [null, 0, 1.03, 0], waist: ['hips', 0, 1.174, -0.01], chest: ['waist', 0, 1.36, -0.02], head: ['chest', 0, 1.6, 0.01],
+  armL: ['chest', 0.214, 1.49, 0.019], elbowL: ['armL', 0.346, 1.261, 0.014], handL: ['elbowL', 0.487, 1.017, 0.042],
+  armR: ['chest', -0.214, 1.49, 0.019], elbowR: ['armR', -0.346, 1.261, 0.014], handR: ['elbowR', -0.487, 1.017, 0.042],
+  legL: ['hips', 0.115, 1.009, -0.008], kneeL: ['legL', 0.122, 0.566, 0.029], footL: ['kneeL', 0.137, 0.099, 0.016],
+  legR: ['hips', -0.115, 1.009, -0.008], kneeR: ['legR', -0.122, 0.566, 0.029], footR: ['kneeR', -0.137, 0.099, 0.016],
+  gripL: ['handL', 0.536, 0.917, 0.047], tipL: ['gripL', 0.536, 0.891, 0.045], gripR: ['handR', -0.536, 0.917, 0.047], tipR: ['gripR', -0.536, 0.891, 0.045], // the fingers, at the knuckles and halfway
 } as const;
 type Joint = keyof typeof JOINTS;
 const NAMES = Object.keys(JOINTS) as Joint[];
 const at = (j: Joint): Spot => JOINTS[j].slice(1) as unknown as Spot;
-/** The line each bone runs along, for sharing out the bending of soft parts. */
-const LINES: [Joint, Spot, Spot][] = [
-  ['hips', [-0.07, 1.0, 0], [0.07, 1.0, 0]], ['waist', at('waist'), [0, 1.3, 0]], ['chest', [0, 1.38, 0], [0, 1.6, 0]], ['head', at('head'), [0, 1.9, 0]],
-  ...(['L', 'R'] as const).flatMap((s): [Joint, Spot, Spot][] => {
-    const k = s === 'L' ? 1 : -1;
-    return [[`arm${s}`, [k * 0.225, 1.525, -0.01], at(`elbow${s}`)], [`elbow${s}`, at(`elbow${s}`), at(`hand${s}`)], [`hand${s}`, at(`hand${s}`), [k * 0.56, 0.94, 0.02]],
-      [`leg${s}`, [k * 0.1, 0.9, 0], at(`knee${s}`)], [`knee${s}`, at(`knee${s}`), at(`foot${s}`)], [`foot${s}`, [k * 0.12, 0.05, 0], [k * 0.13, 0.03, 0.14]]];
-  })];
-
-/* ---------- Body ---------- */
-type Layer = Suited<Joint>;
-const SOFT: Finish = [0, 0.78, 2.3, 0], ARMOUR: Finish = [0.12, 0.44, 2.62, 0], RUBBER: Finish = [0.1, 0.6, 0, 0];
-const both = (make: (side: 'L' | 'R') => Layer): Layer[] => [make('L'), { ...make('R'), twin: true }];
-
-function layers(): Layer[] {
-  // Under everything, one graphite suit from the neck to the ankles.
-  const leg = melt(0.06, limb([0.098, 0.95, 0], [0.112, 0.53, 0.012], 0.098, 0.067), limb([0.112, 0.53, 0.012], [0.118, 0.13, -0.025], 0.064, 0.046), egg([0.115, 0.38, -0.035], 0.058, 0.12, 0.056));
-  const arm = melt(0.05, limb([0.2, 1.555, -0.01], [0.355, 1.305, -0.02], 0.07, 0.049), limb([0.355, 1.305, -0.02], [0.49, 1.075, 0], 0.05, 0.037));
-  const body = melt(0.09, egg([0, 1.46, 0], 0.185, 0.2, 0.125), egg([0, 1.2, 0], 0.142, 0.2, 0.108), egg([0, 1.0, -0.012], 0.165, 0.12, 0.122), limb([-0.15, 1.56, -0.01], [0.15, 1.56, -0.01], 0.07, 0.07), limb([0, 1.58, 0], [0, 1.74, 0], 0.075, 0.075));
-  const suit = melt(0.055, body, leg, mirror(leg), arm, mirror(arm));
-  const thigh = limb([0.103, 0.9, 0.004], [0.113, 0.6, 0.014], 0.113, 0.083), shin = melt(0.05, limb([0.113, 0.46, 0.012], [0.119, 0.15, -0.02], 0.074, 0.062), egg([0.115, 0.38, -0.03], 0.07, 0.13, 0.068));
-  const chest = melt(0.018, brick([0, 1.475, 0], 0.36, 0.27, 0.23, 0.04), brick([0, 1.49, 0.092], 0.29, 0.17, 0.09, 0.0015, -0.16), brick([0, 1.375, 0.085], 0.2, 0.09, 0.075, 0.0015, 0.18));
-  const list: Layer[] = [
-    { solid: suit, colour: C.suit, finish: [0, 0.72, 0, 0], size: 0.021 },
-    // White armour in shapes that follow the body, with the graphite showing at every joint.
-    { solid: carve(0.001, chest, egg([0.3, 1.52, 0], 0.115, 0.17, 0.2), egg([-0.3, 1.52, 0], 0.115, 0.17, 0.2), limb([0, 1.6, 0.02], [0, 1.9, 0.02], 0.105, 0.14), brick([0, 1.22, 0], 0.6, 0.15, 0.6, 0.03)), colour: C.cloth, finish: ARMOUR, size: 0.0125, bone: 'chest' },
-    // Belly: two overlapping bands.
-    { solid: cut(0.001, cut(0.001, egg([0, 1.21, 0.0], 0.156, 0.14, 0.124), [0, 1.288, 0], [0, -1, 0]), [0, 1.238, 0], [0, 1, 0]), colour: C.metal, finish: ARMOUR, size: 0.014, bone: 'waist' },
-    { solid: cut(0.001, cut(0.001, egg([0, 1.2, 0.0], 0.16, 0.14, 0.128), [0, 1.225, 0], [0, -1, 0]), [0, 1.165, 0], [0, 1, 0]), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'waist' },
-    { solid: melt(0.001, carve(0.001, cut(0.001, egg([0, 0.99, -0.005], 0.178, 0.135, 0.138), [0, 1.055, 0], [0, -1, 0]), egg([0.16, 0.85, 0.02], 0.11, 0.16, 0.2), egg([-0.16, 0.85, 0.02], 0.11, 0.16, 0.2))), colour: C.cloth, finish: SOFT, size: 0.018, bone: 'hips' },
-    { solid: carve(0.01, brick([0, 1.095, 0], 0.335, 0.05, 0.256, 0.0015), egg([0, 1.095, 0], 0.05, 0.2, 0.05)), colour: C.dark, finish: RUBBER, size: 0.018, bone: 'hips' },
-    { solid: brick([0, 1.095, 0.13], 0.09, 0.06, 0.035, 0.0015), colour: C.metal, finish: [0.9, 0.3, 0, 0], size: 0.012, bone: 'hips' },
-    ...[[0.165, 0.055], [-0.165, 0.055], [0.12, -0.115], [-0.12, -0.115]].map(([x, z]): Layer => ({ solid: brick([x, 1.065, z], 0.075, 0.095, 0.06, 0.0015), colour: x > 0 === z > 0 ? C.metal : C.band, finish: RUBBER, size: 0.011, bone: 'hips' })),
-    // Neck ring, helmet and visor.
-    { solid: carve(0.015, egg([0, 1.665, 0], 0.158, 0.05, 0.15), limb([0, 1.5, 0], [0, 1.9, 0], 0.09, 0.09)), colour: C.metal, finish: [0.85, 0.3, 0, 0], size: 0.016, bone: 'chest' },
-    { solid: carve(0.001, melt(0.03, egg([0, 1.852, -0.01], 0.156, 0.172, 0.176), egg([0, 1.75, 0.03], 0.13, 0.075, 0.13)), egg([0, 1.855, 0.135], 0.14, 0.108, 0.11)), colour: C.cloth, finish: [0.1, 0.3, 2.35, 0], size: 0.0115, bone: 'head' },
-    { solid: egg([0, 1.853, 0.022], 0.14, 0.13, 0.153), colour: C.visor, finish: [1, 0.06, 0, 0], size: 0.016, bone: 'head' },
-    ...both(() => ({ solid: melt(0.001, cut(0.001, egg([0.148, 1.85, -0.025], 0.045, 0.052, 0.052), [0.176, 0, 0], [-1, 0, 0]), brick([0.158, 1.9, 0.0], 0.03, 0.05, 0.09, 0.0015)), colour: C.band, finish: RUBBER, size: 0.0105, bone: 'head' })),
-    { solid: brick([0, 2.012, -0.03], 0.045, 0.024, 0.18, 0.0015), colour: C.band, finish: RUBBER, size: 0.012, bone: 'head' },
-    // Air pack, shaped to the back.
-    { solid: carve(0.001, melt(0.001, brick([0, 1.45, -0.2], 0.3, 0.4, 0.17, 0.0015, 0.03), brick([0, 1.62, -0.19], 0.22, 0.12, 0.14, 0.0015)), brick([0, 1.55, -0.3], 0.14, 0.12, 0.07, 0.0015, 0.03)), colour: C.cloth, finish: ARMOUR, size: 0.017, bone: 'chest' },
-    { solid: brick([0, 1.385, -0.285], 0.23, 0.155, 0.035, 0.0015, 0.03), colour: C.cloth, finish: ARMOUR, size: 0.017, bone: 'chest' },
-    // Bottles strapped to its sides.
-    ...both(() => ({ solid: limb([0.183, 1.34, -0.2], [0.183, 1.54, -0.2], 0.041, 0.041), colour: C.metal, finish: [0.85, 0.3, 0, 0], size: 0.013, bone: 'chest' })),
-    ...both(() => ({ solid: melt(0.001, ...[1.36, 1.5].map(y => brick([0.175, y, -0.2], 0.115, 0.024, 0.1, 0.0015))), colour: C.band, finish: RUBBER, size: 0.0115, bone: 'chest' })),
-    { solid: melt(0.001, brick([0, 1.235, -0.2], 0.24, 0.07, 0.12, 0.0015), brick([0, 1.55, -0.262], 0.15, 0.13, 0.03, 0.0015, 0.03)), colour: C.dark, finish: RUBBER, size: 0.017, bone: 'chest' },
-    ...both(s => ({ solid: carve(0.001, melt(0.001, cut(0.001, egg([0.226, 1.535, -0.01], 0.092, 0.108, 0.102), [0.24, 1.53, 0], [0.35, 1, 0]), cut(0.001, cut(0.001, limb([0.225, 1.53, -0.01], [0.33, 1.345, -0.015], 0.084, 0.066), [0.24, 1.522, 0], [0.4, -1, 0]), [0.305, 1.395, 0], [-0.5, 0.85, 0])), egg([0.09, 1.47, 0], 0.12, 0.2, 0.2)), colour: C.cloth, finish: ARMOUR, size: 0.015, bone: `arm${s}` })),
-    ...both(s => ({ solid: cut(0.001, cut(0.001, limb([0.36, 1.297, -0.018], [0.485, 1.083, 0], 0.066, 0.05), [0.382, 1.26, 0], [0.5, -0.85, 0]), [0.47, 1.109, 0], [-0.5, 0.85, 0]), colour: C.cloth, finish: ARMOUR, size: 0.013, bone: `elbow${s}` })),
-    ...both(s => ({ solid: melt(0.022, egg([0.507, 1.035, 0.008], 0.036, 0.056, 0.045), limb([0.488, 1.08, 0], [0.497, 1.06, 0], 0.046, 0.044), ...[-0.026, -0.008, 0.01, 0.028].map((z, i) => melt(0.01, limb([0.522, 0.995, z + 0.006], [0.543, 0.95 - (i % 3 ? 0.006 : 0), z + 0.012], 0.0135, 0.0125), limb([0.543, 0.95, z + 0.012], [0.532, 0.918, z + 0.022], 0.0125, 0.0115))), limb([0.495, 1.03, 0.04], [0.503, 0.985, 0.066], 0.0165, 0.013)), colour: C.dark, finish: SOFT, size: 0.0105, bone: `hand${s}` })),
-    ...both(s => ({ solid: cut(0.001, carve(0.001, thigh, egg([0.02, 0.98, 0], 0.115, 0.13, 0.2)), [0.12, 0.655, 0], [0, 1, 0.12]), colour: C.cloth, finish: SOFT, size: 0.018, bone: `leg${s}` })),
-    ...both(s => ({ solid: brick([0.113, 0.54, 0.08], 0.088, 0.105, 0.034, 0.0015, 0.02), colour: C.cloth, finish: ARMOUR, size: 0.014, bone: `knee${s}` })),
-    ...both(s => ({ solid: brick([0.113, 0.54, 0.096], 0.05, 0.06, 0.024, 0.0015, 0.02), colour: C.metal, finish: ARMOUR, size: 0.0105, bone: `knee${s}` })),
-    ...both(s => ({ solid: cut(0.001, cut(0.001, shin, [0, 0.445, 0], [0, -1, 0.1]), [0, 0.2, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.016, bone: `knee${s}` })),
-    // Plates bolted to the front of the thigh and shin.
-    ...both(s => ({ solid: carve(0.001, brick([0.112, 0.77, 0.1], 0.095, 0.17, 0.034, 0.0015, 0.09)), colour: C.metal, finish: ARMOUR, size: 0.0115, bone: `leg${s}` })),
-    ...both(s => ({ solid: brick([0.116, 0.33, 0.068], 0.07, 0.19, 0.03, 0.0015, 0.11), colour: C.metal, finish: ARMOUR, size: 0.0115, bone: `knee${s}` })),
-    // Boots with a dark sole.
-    ...both(s => ({ solid: cut(0.001, melt(0.018, limb([0.118, 0.17, -0.025], [0.118, 0.09, -0.028], 0.066, 0.068), limb([0.12, 0.07, -0.04], [0.131, 0.052, 0.135], 0.062, 0.05), egg([0.133, 0.05, 0.14], 0.056, 0.045, 0.062)), [0, 0.03, 0], [0, 1, 0]), colour: C.cloth, finish: ARMOUR, size: 0.0155, bone: `foot${s}` })),
-    ...both(s => ({ solid: cut(0.001, cut(0.001, melt(0.04, limb([0.12, 0.03, -0.04], [0.132, 0.03, 0.135], 0.07, 0.062)), [0, 0.001, 0], [0, 1, 0]), [0, 0.034, 0], [0, -1, 0]), colour: C.tyre, finish: RUBBER, size: 0.0145, bone: `foot${s}` })),
-  ];
-  return list;
-}
-
-/** How much each bone moves a point: rigid parts follow one, the suit bends between its two or three nearest. */
-function share(x: number, y: number, z: number): [number, number][] {
-  const found = LINES.map(([j, a, b]): [number, number] => {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], long = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, t = clamp(((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / long, 0, 1);
-    return [NAMES.indexOf(j), exp(-hypot(x - a[0] - d[0] * t, y - a[1] - d[1] * t, z - a[2] - d[2] * t) / 0.022)];
-  }).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const all = found.reduce((n, f) => n + f[1], 0);
-  return found.map(([j, w]) => [j, w / all]);
-}
-
-const bodyShapes: T.BufferGeometry[] = [];
-const FINE = [1.3, 2.2, 0.7]; // how coarse the skin is: close up, from the usual camera height, and filling the screen in a menu
-/** Worked out once, then shared by everybody. */
-const shape = (level: 0 | 1 | 2): T.BufferGeometry => bodyShapes[level] ??= skinOf(layers(), level);
-const armourShapes = new Map<string, T.BufferGeometry>();
-/** One piece of armour. Kept, as there are only a few. */
-function armourShape(id: GearId, level: 0 | 1 | 2): T.BufferGeometry {
-  let g = armourShapes.get(id + level);
-  if (!g) armourShapes.set(id + level, g = skinOf(armourLayers(id), level, level === 2 ? 1 : 1.4));
-  return g;
-}
-/** rough: how many times coarser than the suit itself. */
-function skinOf(all: Layer[], level: 0 | 1 | 2, rough = 1): T.BufferGeometry {
-  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], bones: number[] = [], weights: number[] = [], c = new T.Color();
-  let skin: Skin = { places: [], normals: [] };
-  for (const l of all) {
-    skin = l.twin ? mirrored(skin) : cover(l.solid, l.size * rough * (l.bone ? FINE[level] : Math.max(FINE[level], 1.1))); // a twin follows its left side; the soft suit has no edges to sharpen
-    c.set(l.colour);
-    for (let i = 0; i < skin.places.length; i += 3) {
-      const [x, y, z] = [skin.places[i], skin.places[i + 1], skin.places[i + 2]];
-      places.push(x, y, z);
-      normals.push(skin.normals[i], skin.normals[i + 1], skin.normals[i + 2]);
-      colours.push(c.r, c.g, c.b);
-      finishes.push(...l.finish);
-      const w: [number, number][] = l.bone ? [[NAMES.indexOf(l.bone), 1]] : share(x, y, z);
-      for (let k = 0; k < 4; k++) { bones.push(w[k]?.[0] ?? 0); weights.push(w[k]?.[1] ?? 0); }
-    }
-  }
-  const g = new T.BufferGeometry(), set = (name: string, list: number[], n: number) => g.setAttribute(name, new T.Float32BufferAttribute(list, n));
-  set('position', places, 3); set('normal', normals, 3); set('color', colours, 3); set('finish', finishes, 4); set('skinWeight', weights, 4);
-  g.setAttribute('panel', new T.Float32BufferAttribute(Array.from({ length: places.length / 3 }, (_, i) => [(places[i * 3] + places[i * 3 + 2] * 0.6) * 1.7, places[i * 3 + 1] * 1.7]).flat(), 2));
-  g.setAttribute('skinIndex', new T.Uint16BufferAttribute(bones, 4));
-  return g;
-}
+const ARMOUR: Finish = [0.12, 0.44, 2.62, 0], RUBBER: Finish = [0.1, 0.6, 0, 0];
 
 /* ---------- Lamps, badge and tool ---------- */
 function fittings(accent: string): [Joint, Model][] {
@@ -144,9 +38,7 @@ function fittings(accent: string): [Joint, Model][] {
     return [joint, m];
   };
   return [
-    pin('chest', [shine(0.075, 0.014, 0.012, C.airGlow, 3, -0.012, 1.575, -0.279), shine(0.075, 0.009, 0.012, C.airGlow, 1.6, -0.012, 1.55, -0.279), shine(0.02, 0.05, 0.012, accent, 2.5, 0.045, 1.562, -0.279), shine(0.06, 0.02, 0.012, C.airGlow, 2.4, 0.07, 1.47, 0.139), shine(0.03, 0.02, 0.012, accent, 1.2, -0.07, 1.47, 0.139)],
-      [decal('@HELIX', 0.2, 0.052, [0, 1.385, -0.305], 0, PI, C.dark)]),
-    pin('head', [...[-1, 1].map(s => shine(0.022, 0.026, 0.012, C.lamp, 4, s * 0.158, 1.9, 0.048))]),
+    pin('chest', [shine(0.05, 0.007, 0.008, C.airGlow, 3, -0.06, 1.553, -0.21), shine(0.016, 0.007, 0.008, accent, 3, 0, 1.553, -0.21)]),
   ];
 }
 const toolModel = (): Model => {
@@ -207,7 +99,7 @@ const holsterModel = (): Model => model([
 const X = new T.Vector3(1, 0, 0), Z = new T.Vector3(0, 0, 1), turnA = new T.Quaternion(), turnB = new T.Quaternion(), wide = new T.Vector3();
 const DEG = PI / 180;
 
-/** portrait: a much finer body for a menu, too heavy for the base. The first one takes a moment to work out. */
+/** portrait: for a menu, where armour throws a shadow of its own. */
 export function makeMan(accent: string, seed = 0, portrait = false): Man {
   const group = new T.Group();
   group.rotation.order = 'YXZ';
@@ -219,8 +111,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   }
   group.add(bones.hips);
   group.updateMatrixWorld(true);
-  const skeleton = new T.Skeleton(NAMES.map(n => bones[n])), levels = ([portrait ? 2 : 0, 1] as const).map(l => {
-    const body = new T.SkinnedMesh(shape(l), kitMaterial);
+  const skeleton = new T.Skeleton(NAMES.map(n => bones[n])), levels = ([0, 1] as const).map(l => {
+    const body = new T.SkinnedMesh(suitShape(l, new Set()), clothMaterial('suit'));
     body.bind(skeleton);
     body.castShadow = body.receiveShadow = true;
     body.frustumCulled = false;
@@ -244,8 +136,10 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   let closeBy = true;
   function dress(pieces: readonly GearId[]): void {
     for (const [id, both] of plates) if (!pieces.includes(id)) { for (const p of both) p.removeFromParent(); plates.delete(id); }
-    for (const id of pieces) if (!plates.has(id)) plates.set(id, ([portrait ? 2 : 0, 1] as const).map((l, i) => {
-      const p = new T.SkinnedMesh(armourShape(id, l), kitMaterial);
+    const off = new Set(pieces.flatMap((id): ArmourSlot[] => GEAR[id].slot ? [GEAR[id].slot!] : []));
+    levels.forEach((b, l) => { b.geometry = suitShape(l as 0 | 1, off); });
+    for (const id of pieces) if (!plates.has(id)) plates.set(id, ([0, 1] as const).map((l, i) => {
+      const { set, slot } = GEAR[id], p = new T.SkinnedMesh(pieceShape(set!, slot!, l), clothMaterial(set!));
       p.bind(skeleton, levels[0].bindMatrix); // without it, the pose of this moment would count as standing straight
       p.castShadow = portrait; // out on the planet the suit under it throws nearly the same shadow
       p.receiveShadow = true;
@@ -282,7 +176,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
         bones.chest.add(o);
         const up = SLUNG, flat = wide.set(up.y, -up.x, 0);
         o.quaternion.setFromRotationMatrix(basis.makeBasis(Z, flat, up));
-        o.position.set(0, 0.06, id === 'plasma' ? -0.375 : -0.345).addScaledVector(up, -0.13).addScaledVector(flat, -0.07);
+        o.position.set(0, 0.06, id === 'plasma' ? -0.3 : -0.27).addScaledVector(up, -0.13).addScaledVector(flat, -0.07);
       } else {
         // Down the right thigh, grip to the back.
         bones.legR.add(o);
@@ -321,15 +215,23 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     held.rotation.set(lerp(small ? 0.95 : 0.62, -pitch, a) - jolt * 0.13, lerp(small ? 0.3 : 0.85, 0, a) + sin(step) * 0.04 * g, lerp(small ? 0 : -0.18, 0, a));
     held.updateMatrix();
     const wrist = (x: number, y: number, z: number) => aim.set(x, y, z).applyMatrix4(held.matrix), [fx, fy, fz] = GUNS[id].fore;
-    reachFor('R', wrist(-0.004, -0.045, -0.075), armed);
+    reachFor('R', wrist(-0.004, -0.045, small ? -0.075 : -0.05), armed);
     bones.chest.updateMatrixWorld(true);
-    reachFor('L', small ? wrist(0.03, -0.065, -0.055) : wrist(fx + 0.03, fy - 0.045, fz - 0.065), armed);
-    bones.handR.rotation.set(-0.5 * armed, 0, 0.12);
-    bones.handL.rotation.set(-0.4 * armed, 0, -0.12);
+    reachFor('L', small ? wrist(0.04, -0.1, -0.06) : wrist(fx + 0.03, fy - 0.045, fz - 0.065), armed);
+    bones.handR.rotation.set(0.25 * armed, 0, 0.12);
+    bones.handL.rotation.set((small ? 0 : -0.1) * armed, 0, -0.12);
+    close('R', armed * 0.85); close('L', armed * (small ? 0.8 : 0.6));
   }
 
   // Everything here eases towards what is wanted, so nothing ever snaps.
   let phase = seed, going = 0, running = 0, working = 0, leanSide = 0, leanAhead = 0, time = seed * 7, heading = NaN, lastX = 0, lastZ = 0, high = 1.03;
+  /** Close the fingers. much: 0 open and relaxed, 1 a fist. */
+  const close = (s: 'L' | 'R', much: number) => {
+    const k = s === 'L' ? 1 : -1;
+    wide.set(-k * 0.113, -0.214, 0.97);
+    bones[`grip${s}`].quaternion.setFromAxisAngle(wide, -k * much * 78 * DEG);
+    bones[`tip${s}`].quaternion.setFromAxisAngle(wide, -k * much * 74 * DEG);
+  };
   const swingArm = (s: 'L' | 'R', ahead: number, out: number, elbow: number, twist = 0) => {
     const k = s === 'L' ? 1 : -1;
     // Down from the held-out pose to the side, then forwards or back.
@@ -341,8 +243,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     bones[`hand${s}`].rotation.set(0, 0, -k * 0.12);
   };
   const reach = (hip: number, knee: number, ankle: number) => { // how far below the hips a sole hangs, heel and toe
-    const a = hip * DEG, b = a - knee * DEG, c = b + ankle * DEG, y = 0.05 + 0.45 * cos(a) + 0.425 * cos(b);
-    return max(y + 0.105 * cos(c) - 0.05 * sin(-c), y + 0.105 * cos(c) - 0.17 * sin(c));
+    const a = hip * DEG, b = a - knee * DEG, c = b + ankle * DEG, y = 0.021 + 0.443 * cos(a) + 0.467 * cos(b);
+    return max(y + 0.099 * cos(c) - 0.1 * sin(-c), y + 0.099 * cos(c) - 0.185 * sin(c));
   };
   function pose(d: number): void {
     time += d;
@@ -375,6 +277,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       const out = lerp(9, 13, g * run) + breath * 0.5 * still;
       swingArm(s, lerp(swing + still * 3, i ? 6 : 40, w), lerp(out, 14, w), lerp(elbow, i ? 68 : 38, w), lerp(g * run * -14, i ? -16 : -34, w));
     });
+    close('L', g * run * 0.55 + w * 0.5); close('R', g * run * 0.55 + w * 0.85);
     held.visible = armed > 0.02;
     if (held.visible && inHand) { bones.head.rotation.x += stance * 0.1 - pitch * stance * 0.5; holdWeapon(); }
     tool.visible = w > 0.05;
@@ -426,6 +329,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
         const k = i ? -1 : 1;
         bones[`leg${s}`].rotation.set(-78 * DEG, 0, k * 0.1); bones[`knee${s}`].rotation.x = 62 * DEG; bones[`foot${s}`].rotation.x = 8 * DEG;
         swingArm(s, 37 + k * steer * 9, 6, 34, 12);
+        close(s, 0.7);
       });
     },
     rest(now) { going = running = working = leanSide = leanAhead = 0; const d = clamp(now - time, 0, 0.1); time = now - d; high = 0; pose(d); high = 1.03; pose(1); time = now; },
