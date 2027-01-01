@@ -57,12 +57,14 @@ const MOMENTS = {
   'laying-walls': () => { const g = window.horizon.game; if ('walling' in g) g.walling = { from: null, pieces: [], problem: '', laid: [] }; },
   'at-a-place': () => { const s = window.horizon.game.s; s.missions = { at: { life: 'garden', zero: 'camp' }, follow: 'life', studied: ['mat'] }; s.x = -221; s.z = 243; },
   'aboard': () => { window.horizon.game.s.aboard = true; },
+  'solar-warning': () => { const s = window.horizon.game.s; s.body.dose = 0.6; s.big = { next: 1e9, now: { kind: 'solar', from: s.time - 60, start: s.time + 170, end: s.time + 400, strength: 1 } }; },
+  'dust-storm': () => { const s = window.horizon.game.s; s.big = { next: 1e9, now: { kind: 'dust', from: s.time - 400, start: s.time - 200, end: s.time + 1500, strength: 1, on: true } }; },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */
 const clashes = () => {
   const parts = [];
   const add = (name, e) => { if (!e || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return; const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) parts.push({ name, l: r.left, t: r.top, r: r.right, b: r.bottom, over: e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible' }); };
-  for (const id of ['commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bars', 'bodyNote', 'place', 'roadTools', 'wallTools']) add(id, document.getElementById(id));
+  for (const id of ['commander', 'dial', 'bearing', 'menu', 'fps', 'radio', 'toast', 'suit', 'bars', 'bodyNote', 'place', 'roadTools', 'wallTools', 'warning']) add(id, document.getElementById(id));
   add('stores', document.getElementById('stores'));
   for (const e of document.querySelectorAll('#goal > *')) add('goal', e);
   for (const e of document.querySelectorAll('#lines .line')) add('lines', e);
@@ -119,12 +121,12 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
     if (some && !some.includes(moment)) continue;
-    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
+    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); delete g.s.big; g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
     await look(name, moment);
     await page.evaluate(() => document.getElementById('goal').classList.add('brief'));
-    if (moment === 'full' || moment === 'laying-roads') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
+    if (moment === 'full' || moment === 'laying-roads' || moment === 'solar-warning') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
   }
 }
 // The tour lights up every part, and its card stays on the screen, on all of them.

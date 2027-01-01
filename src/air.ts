@@ -8,6 +8,7 @@ import { lerp, type Point } from './maths.ts';
 import { nearMouth } from './mines.ts';
 import { depositSpots, groundAt, roughness } from './planet.ts';
 import { pebbleShapes } from './stones.ts';
+import { weather } from './world.ts';
 import { cragMaterial } from './surfaces.ts';
 import { fieldGround, fieldTime } from './fields.ts';
 import { fields } from './vents.ts';
@@ -15,23 +16,24 @@ import { fields } from './vents.ts';
 const { sin, cos, hypot, PI } = Math, A = LOOK.air;
 export const air = new T.Group();
 air.add(fieldGround);
-const time = { value: 0 }, middle = { value: new T.Vector3() }, bright = { value: new T.Color() }, fade = { value: 1 };
+const time = { value: 0 }, blown = { value: 0 }, gale = { value: 0 }, middle = { value: new T.Vector3() }, bright = { value: new T.Color() }, fade = { value: 1 };
 const chance = (i: number, k: number) => { const v = sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 /* ---------- Dust on the wind ---------- */
 // Thin flecks in a box around the camera's subject. One that blows out on one side comes back in on the other.
-const FLECKS = 260, BOX = [70, 16, 70];
+const FLECKS = 260, BLOWN = 1500, // in a dust storm
+   BOX = [70, 16, 70];
 const flecks = new T.InstancedBufferGeometry();
 flecks.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
 flecks.setIndex([0, 1, 2, 0, 2, 3]);
 flecks.instanceCount = FLECKS;
-flecks.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: FLECKS * 4 }, (_, i) => chance(i, 1))), 4));
+flecks.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: BLOWN * 4 }, (_, i) => chance(i, 1))), 4));
 const dust = new T.Mesh(flecks, new T.ShaderMaterial({
-  transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { time, middle, bright, fade, bending },
-  vertexShader: `${BENT}attribute vec4 spot; uniform float time; uniform vec3 middle; varying vec2 on; varying float strong;
+  transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { time, blown, gale, middle, bright, fade, bending },
+  vertexShader: `${BENT}attribute vec4 spot; uniform float time, blown, gale; uniform vec3 middle; varying vec2 on; varying float strong;
     void main() {
       vec3 box = vec3(${BOX.map(v => v.toFixed(1)).join()}), wind = vec3(3.4, -.12, 1.5) * (.6 + spot.w * .9);
-      vec3 p = spot.xyz * box + wind * time;
+      vec3 p = spot.xyz * box + wind * blown;
       p.y += sin(time * .7 + spot.w * 40.) * .5;
       p = middle + mod(p - middle, box) - box * .5; p.y += box.y * .42;
       vec3 q = p - middle; strong = smoothstep(.5, .36, abs(q.x) / box.x) * smoothstep(.5, .36, abs(q.z) / box.z);
@@ -39,7 +41,7 @@ const dust = new T.Mesh(flecks, new T.ShaderMaterial({
       strong *= smoothstep(2., 6., -v.z) * (.35 + .65 * spot.w);
       vec2 way = normalize((viewMatrix * vec4(wind, 0.)).xy + 1e-4);
       float wide = max(.012 + spot.y * .012, -v.z * .00045);
-      v.xy += way * position.x * wide * (2. + 6. * spot.x) + vec2(-way.y, way.x) * position.y * wide;
+      v.xy += way * position.x * wide * (2. + 6. * spot.x) * (1. + gale * 5.) + vec2(-way.y, way.x) * position.y * wide;
       on = position.xy;
       gl_Position = projectionMatrix * bent(v);
     }`,
@@ -49,6 +51,43 @@ const dust = new T.Mesh(flecks, new T.ShaderMaterial({
 dust.frustumCulled = false;
 dust.renderOrder = 4;
 air.add(dust);
+
+/* ---------- Clouds of dust in a storm ---------- */
+// Large soft billows that roll past low over the ground, each one a few noisy discs thick.
+const CLOUDS = 34, WIDE = 130, thick = { value: 0 }, near = { value: 50 }, rolling = new T.InstancedBufferGeometry();
+rolling.setAttribute('position', flecks.attributes.position);
+rolling.setIndex([0, 1, 2, 0, 2, 3]);
+rolling.instanceCount = CLOUDS;
+rolling.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: CLOUDS * 4 }, (_, i) => chance(i, 21))), 4));
+const billows = new T.Mesh(rolling, new T.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { blown, middle, bright, thick, near, time, bending },
+  vertexShader: `${BENT}attribute vec4 spot; uniform float blown, near, time; uniform vec3 middle; varying vec2 on; varying float strong, seed, light, high;
+    void main() {
+      vec2 p = spot.xy * ${WIDE}. + vec2(2.9, 1.3) * (.8 + spot.w * .5) * blown;
+      p = middle.xz + mod(p - middle.xz, ${WIDE}.) - ${WIDE / 2}.; vec2 q = abs(p - middle.xz) / ${WIDE}.;
+      float wide = 9. + 12. * spot.z; seed = spot.w * 60.; on = position.xy; light = .75 + .5 * spot.x;
+      float up = 2. + wide * .2; vec4 v = viewMatrix * vec4(p.x, middle.y + up, p.y, 1.);
+      // How high this corner is over the ground: the cloud thins out there, so the ground never cuts it off in a line.
+      high = up + position.y * wide * viewMatrix[1].y;
+      strong = smoothstep(.5, .36, q.x) * smoothstep(.5, .36, q.y) * smoothstep(7., 24., -v.z);
+      // Thinner in the middle of the picture, so you can still see what you are doing.
+      strong *= mix(.35, 1., smoothstep(6., 34., length(p - middle.xz)));
+      v.xy += position.xy * vec2(wide * 1.7, wide);
+      gl_Position = projectionMatrix * bent(v);
+    }`,
+  fragmentShader: `uniform vec3 bright; uniform float thick, time; varying vec2 on; varying float strong, seed, light, high;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    void main() {
+      float r = length(on); if (r > 1.) discard;
+      vec2 p = on * 2.2 + seed - vec2(time * .5, 0.); float n = soft(p) * .6 + soft(p * 2.3 + 4.) * .4;
+      gl_FragColor = vec4(bright * (.34 + .16 * n) * light, thick * strong * smoothstep(1., .25, r) * smoothstep(.25, .8, n) * smoothstep(0., 7., high) * .6);
+    }`,
+}));
+billows.frustumCulled = false;
+billows.renderOrder = 5;
+billows.visible = false;
+air.add(billows);
 
 /* ---------- Steam from cracks ---------- */
 /** Where steam comes out of the ground. */
@@ -130,13 +169,22 @@ function openVents(built: Point[]): Point[] {
 }
 
 /** centre: what the camera looks at. day: 0 to 1. much: 0 when nothing should blow about, as inside a room. */
+let was = 0;
 export function showAir(centre: T.Vector3, distance: number, day: number, colour: T.Color, much: number, built: Point[]): void {
   air.visible = true;
   time.value = performance.now() / 1000 % 3600;
   fieldTime.value = time.value;
+  const now = performance.now() / 1000, k = weather.dust;
+  blown.value = (blown.value + Math.min(0.2, now - was) * (1 + 6 * k)) % 7000;
+  was = now;
+  gale.value = k;
+  flecks.instanceCount = Math.round(lerp(FLECKS, BLOWN, k));
+  billows.visible = k > 0.02 && much > 0.02;
+  thick.value = k * much;
+  near.value = distance;
   middle.value.copy(centre);
   bright.value.copy(colour).multiplyScalar(lerp(A.night, A.day, day));
-  fade.value = much * A.dust;
+  fade.value = much * A.dust * (1 + 1.2 * k);
   dust.visible = much > 0.02 && distance < 80;
   const open = openVents(built);
   fieldGround.visible = much > 0;
