@@ -5,7 +5,9 @@ import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp } from './maths.ts';
 import { decal, decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
-import { brick, carve, cover, cut, egg, limb, melt, mirror, mirrored, type Skin, type Solid } from './solid.ts';
+import { brick, carve, cover, cut, egg, limb, melt, mirror, mirrored, type Skin } from './solid.ts';
+import { armourLayers, type Layer as Suited } from './suits.ts';
+import type { GearId } from './gear.ts';
 import { kitMaterial } from './surfaces.ts';
 import type { Spot } from './models.ts';
 
@@ -34,7 +36,7 @@ const LINES: [Joint, Spot, Spot][] = [
   })];
 
 /* ---------- Body ---------- */
-type Layer = { solid: Solid; colour: string; finish: Finish; size: number; bone?: Joint; twin?: boolean };
+type Layer = Suited<Joint>;
 const SOFT: Finish = [0, 0.78, 2.3, 0], ARMOUR: Finish = [0.12, 0.44, 2.62, 0], RUBBER: Finish = [0.1, 0.6, 0, 0];
 const both = (make: (side: 'L' | 'R') => Layer): Layer[] => [make('L'), { ...make('R'), twin: true }];
 
@@ -100,11 +102,18 @@ function share(x: number, y: number, z: number): [number, number][] {
 const bodyShapes: T.BufferGeometry[] = [];
 const FINE = [1.3, 2.2, 0.7]; // how coarse the skin is: close up, from the usual camera height, and filling the screen in a menu
 /** Worked out once, then shared by everybody. */
-function shape(level: 0 | 1 | 2): T.BufferGeometry {
-  if (bodyShapes[level]) return bodyShapes[level];
+const shape = (level: 0 | 1 | 2): T.BufferGeometry => bodyShapes[level] ??= skinOf(layers(), level);
+const armourShapes = new Map<string, T.BufferGeometry>();
+/** One piece of armour. Kept, as there are only a few. */
+function armourShape(id: GearId, level: 0 | 1 | 2): T.BufferGeometry {
+  let g = armourShapes.get(id + level);
+  if (!g) armourShapes.set(id + level, g = skinOf(armourLayers(id), level));
+  return g;
+}
+function skinOf(all: Layer[], level: 0 | 1 | 2): T.BufferGeometry {
   const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], bones: number[] = [], weights: number[] = [], c = new T.Color();
   let skin: Skin = { places: [], normals: [] };
-  for (const l of layers()) {
+  for (const l of all) {
     skin = l.twin ? mirrored(skin) : cover(l.solid, l.size * (l.bone ? FINE[level] : Math.max(FINE[level], 1.1))); // a twin follows its left side; the soft suit has no edges to sharpen
     c.set(l.colour);
     for (let i = 0; i < skin.places.length; i += 3) {
@@ -121,7 +130,7 @@ function shape(level: 0 | 1 | 2): T.BufferGeometry {
   set('position', places, 3); set('normal', normals, 3); set('color', colours, 3); set('finish', finishes, 4); set('skinWeight', weights, 4);
   g.setAttribute('panel', new T.Float32BufferAttribute(Array.from({ length: places.length / 3 }, (_, i) => [(places[i * 3] + places[i * 3 + 2] * 0.6) * 1.7, places[i * 3 + 1] * 1.7]).flat(), 2));
   g.setAttribute('skinIndex', new T.Uint16BufferAttribute(bones, 4));
-  return bodyShapes[level] = g;
+  return g;
 }
 
 /* ---------- Lamps, badge and tool ---------- */
@@ -171,6 +180,8 @@ export type Man = {
   move(m: Mood, d: number, walkSpeed?: number): void;
   /** Which weapons they wear, and which of the two is in their hands. */
   wear(primary: WeaponId | null, sidearm: WeaponId | null, out: WeaponId | null): void;
+  /** Which armour they wear: the pieces, in any order. */
+  dress(pieces: readonly GearId[]): void;
   /** The weapon in hand has just fired. kick: 0 to 1. */
   kick(kick: number): void;
   /** Where shots leave the weapon in hand, in the world. */
@@ -226,6 +237,22 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   pin(tool, toolModel());
   group.add(tool);
   tool.visible = false;
+
+  // Armour goes over the suit and bends with the same bones.
+  const plates = new Map<GearId, T.SkinnedMesh[]>();
+  let closeBy = true;
+  function dress(pieces: readonly GearId[]): void {
+    for (const [id, both] of plates) if (!pieces.includes(id)) { for (const p of both) p.removeFromParent(); plates.delete(id); }
+    for (const id of pieces) if (!plates.has(id)) plates.set(id, ([portrait ? 2 : 0, 1] as const).map((l, i) => {
+      const p = new T.SkinnedMesh(armourShape(id, l), kitMaterial);
+      p.bind(skeleton, levels[0].bindMatrix); // without it, the pose of this moment would count as standing straight
+      p.castShadow = p.receiveShadow = true;
+      p.frustumCulled = false;
+      p.visible = closeBy === !i;
+      group.add(p);
+      return p;
+    }));
+  }
 
   // Weapons: in the hands, on the back, or on the thigh.
   const held = new T.Group(), guns = new Map<WeaponId, T.Group>();
@@ -357,7 +384,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     tool.rotation.set(0.42, 0.16, 0);
   }
   return {
-    group, wear,
+    group, wear, dress,
     kick(kick) { recoil = max(recoil, 0.35 + kick * 0.65); },
     muzzle() { return inHand && held.visible ? held.localToWorld(new T.Vector3(...GUNS[inHand].muzzle)) : null; },
     move(m, d, walkSpeed = 7) {
@@ -388,7 +415,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       group.rotation.set(0, m.heading, 0); // it may have been leaning with a vehicle
     },
     lie(d) { going = running = working = leanSide = leanAhead = 0; pose(d); group.rotation.x = -PI / 2; },
-    close(near) { levels[0].visible = near; levels[1].visible = !near; },
+    close(near) { closeBy = near; levels[0].visible = near; levels[1].visible = !near; for (const [a, b] of plates.values()) { a.visible = near; b.visible = !near; } },
     sit(seat, steer, d) {
       going = running = working = leanSide = leanAhead = 0; heading = NaN; high = seat; time += d; tool.visible = false;
       const breath = sin(time * 1.5);

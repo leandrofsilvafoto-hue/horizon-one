@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { BLD, WEAPONS, type BuildingKind, type SlotId, type WeaponId } from './data.ts';
 import { GUNS, makeGun } from './guns.ts';
+import type { GearId } from './gear.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
@@ -21,7 +22,7 @@ import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
 export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId | `at-${PlaceId}`;
-type Fit = { primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
+type Fit = { armour?: readonly GearId[]; primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
 const L = LOOK.stage, FOV = 24;
@@ -139,6 +140,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
     left.position.set(-5, 3.4, -5); right.position.set(6, 2, -4);
   }
   man?.wear(fit.primary ?? null, fit.sidearm ?? null, null);
+  man?.dress(fit.armour ?? []);
   if (vehicle) fitOut(vehicle, !!fit.arm, !!fit.rack);
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */

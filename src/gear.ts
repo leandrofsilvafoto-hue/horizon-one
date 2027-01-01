@@ -109,6 +109,8 @@ export function gotGear(s: State, id: GearId): boolean {
   return !!free && !seatOf(s, id) && fitIn(s, free, id);
 }
 
+/** The pieces of armour that are on, for drawing them. */
+export const piecesOn = (s: State): GearId[] => ARMOUR.flatMap(a => wornOn(s, a) ?? []);
 /** What everything worn gives together. */
 export function gearShares(s: State): Shares {
   const all: Shares = {}, add = (some: Shares | undefined) => { for (const k in some) all[k as Stat] = (all[k as Stat] ?? 0) + some[k as Stat]!; };

@@ -3,6 +3,7 @@ import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, WEAPONS, WEAPON_I
 import { bodyOf, isSick, vigour } from './body.ts';
 import { more } from './bonus.ts';
 import { bag, bagSize, packSize, digProblem, skillOf, suitAir, total, type Game } from './game.ts';
+import { piecesOn } from './gear.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
 import { LOOK } from './look.ts';
@@ -43,7 +44,7 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
       + (better ? `<h4>${better.name}</h4><p>${better.text} Make it at the workshop.</p>${costList(g, better.cost, atBase(g))}` : '') + (seen === 'primary' ? rack(g) : '') + '</div>';
   }
   if (!seen || seen === 'tool') detail += `<h4>What you can dig</h4>` + facts(...MINERALS.map((k): [string, string] => [RES[k].name, digProblem(g, k) || 'Yes']));
-  setStage('commander', guns);
+  setStage('commander', { ...guns, armour: piecesOn(s) });
   showGear(seen);
   openSheet('Commander', `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side"><h4>Equipment</h4>${IDS.filter(i => !SLOTS[i].weapon).map(slot).join('')}<h4>Weapons</h4>${IDS.filter(i => SLOTS[i].weapon).map(slot).join('')}${detail}</div></div>`,
     id => { if (id.startsWith('see:')) { carry(g, id.slice(4) as WeaponId); return openCommander(g, 'primary'); } openCommander(g, id === seen ? null : id as SlotId); }, undefined, 'commander');

@@ -10,6 +10,7 @@ import { FOLDED, STAND, fit, loadSkip, makeVehicle, poseDigger, rollTracks, type
 import { cargoSize, kindOf, vehicleOf } from './vehicles.ts';
 import type { RoverState } from './state.ts';
 import { resetCrew, showCrew } from './crew.ts';
+import { piecesOn } from './gear.ts';
 import { makeMan, type Man } from './man.ts';
 import { LANDED, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, RAMP, RAMP_SLOPE, WALK_FROM, descent, fromShip, park } from './flight.ts';
@@ -178,6 +179,7 @@ const floorAt = (g: Game, m: { x: number; z: number }): number => shipFloor(g.sh
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
   const a = g.arms, mark = aimedAt(g), eye = mark && near(m, mark);
   man.wear(primaryOf(g), sidearmOf(g), a.out);
+  man.dress(piecesOn(g.s));
   man.move({ ...m, working: g.mining && !g.s.inRover, aim: a.facing !== null && !a.reload, pitch: mark && eye ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(m.x, m.z) - SHOULDER, Math.hypot(eye.x - m.x, eye.z - m.z)) : 0 }, d, TUNE.walkSpeed);
   man.group.position.y = lift ? groundAt(m.x, m.z) + lift : floorAt(g, m);
   const b = sickbed(g);
