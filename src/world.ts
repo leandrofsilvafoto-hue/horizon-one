@@ -340,7 +340,7 @@ const dust = specks(220, dustMaterial, 0.9, 0.6, 1.6);
 /** How many clouds of smoke there can be at once, each lasting about three seconds. */
 export const SMOKES = 150;
 const smokes = specks(SMOKES, new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.5, depthWrite: false }), 0.9, -0.6, 2.2, 0.32);
-const chips = specks(90, new T.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), 1, 9, 0, 1.3, new T.TetrahedronGeometry(0.048));
+const chips = specks(90, new T.MeshStandardMaterial({ roughness: 0.9 }), 1, 9, 0, 1.3, new T.TetrahedronGeometry(0.048));
 const rubble = new T.Color(), ground = new T.Color();
 /** Broken bits of rock that jump out and fall. They glow no more than the ground does. */
 export const chip = (x: number, y: number, z: number, colour: string, count: number, spread = 3.2, size = 1): void => chips.add(x, y, z, '#' + rubble.set(colour).lerp(ground.set(LOOK.dust), 0.55).multiplyScalar(0.75).getHexString(), 1, count, spread, size, 1.1);
