@@ -23,7 +23,7 @@ function choose(): void {
 }
 
 type Box = { l: number; t: number; r: number; b: number };
-const PANELS = ['stores', 'commander', 'goal', 'vitals', 'bodyNote', 'radio', 'toast', 'dial', 'bearing', 'menu', 'fps', 'place', 'roadTools', 'wallTools'], GAP = 6;
+const PANELS = ['stores', 'commander', 'goal', 'warning', 'vitals', 'bodyNote', 'radio', 'toast', 'dial', 'bearing', 'menu', 'fps', 'place', 'roadTools', 'wallTools'], GAP = 6;
 let toolsHigh = 0;
 let panels: Box[] = [], line: Box | null = null; // where the panels are, and the words in the world
 const sizes = { callout: { w: 240, h: 60 }, marker: { w: 60, h: 40 } };
