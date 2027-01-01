@@ -15,9 +15,10 @@ import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
 import { fitness, type Thing } from './wear.ts';
 import { isPowered, type Grid } from './power.ts';
+import { throughAir } from './storms.ts';
 import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
-import { SHIP, levelOf, newBody, type Building, type RoverState, type State, type Worn } from './state.ts';
+import { SHIP, levelOf, newBody, type Building, type Big, type RoverState, type State, type Worn } from './state.ts';
 
 /** A turret or searchlight at work. yaw: which way it points on Veyra. pitch: up or down. mark: what it follows. */
 export type Gun = { yaw: number; pitch: number; mark: number | null; look: number; cool: number; shots: number; since: number };
@@ -43,7 +44,7 @@ export type GameEvent =
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
   | { type: 'save' };
-export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'shells' | 'cell' | 'empty' | 'crash';
+export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'shells' | 'cell' | 'empty' | 'crash' | 'warning' | 'caution' | 'pip' | 'lever' | 'allClear';
 
 /** A short moment the player watches rather than plays. */
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
@@ -109,6 +110,7 @@ export type Game = {
   help: Map<number, number>; // how much faster work goes in a building because of the crew at it, by id
   told: Set<string>; // what Control has already said the crew are missing
   brought: number; // units the crew have put away since the game was opened
+  away: boolean; // working out what went on while the game was closed
   regrowTimer: number; saveTimer: number;
 };
 
@@ -126,7 +128,7 @@ export function makeGame(s: State): Game {
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
     target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
-    grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
+    grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, regrowTimer: 0, saveTimer: 0,
   };
 }
 
@@ -157,7 +159,7 @@ export const roverRange = (g: Game) => rangeOf(g.s.upgrades, g.s.rover!);
 export const sealed = (g: Game): boolean => g.s.inRover && vehicleOf(g.s.rover!).sealed;
 export const sunHeight = (s: { time: number }) => Math.sin(s.time / DAY * 2 * Math.PI);
 /** How much of a solar array's full power there is light for, 0 to 1. Anything that dims the sun, such as dust, belongs in here. */
-export const sunShare = (s: { time: number }) => clamp(sunHeight(s) * 2.2, 0, 1);
+export const sunShare = (s: { time: number; big?: Big }) => clamp(sunHeight(s) * 2.2, 0, 1) * throughAir(s);
 
 /** Is all of this in one pile? */
 export const canAfford = (from: Readonly<Stock> | undefined, cost: Cost) => ITEMS.every(k => (from?.[k] ?? 0) >= (cost[k] ?? 0));

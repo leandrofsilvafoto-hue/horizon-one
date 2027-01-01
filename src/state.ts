@@ -40,8 +40,12 @@ export type Arms = { primary?: WeaponId; loaded: Partial<Record<WeaponId, number
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number } & Worn;
 /** What somebody was told to do. Places are building ids, SHIP, or OUTER for the walls. item in carry: only this, or anything the place can use. guard: hold a turret or searchlight, or walk along the walls. mend: goes round the base, repairs with what the ship holds, and brushes off sand. */
 export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number } | { job: 'guard'; at: number } | { job: 'mend' };
-/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. */
-export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null };
+/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. */
+export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number };
+/** What comes over the whole base, one at a time, see calendar.ts. */
+export type BigKind = 'solar' | 'dust' | 'attack';
+/** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
+export type Big = { now?: { kind: BigKind; from: number; start: number; end: number | null; strength: number; on?: true }; next?: number; last?: BigKind; alarm?: true; seen?: Partial<Record<BigKind, number>> };
 export type State = {
   version: number;
   corp: CorpId;
@@ -77,6 +81,7 @@ export type State = {
   aboard?: true; // the commander is inside the ship
   rested?: number; // the time on Veyra until which a good night's sleep helps
   arms?: Arms; // missing: no weapon yet
+  big?: Big; // missing: nothing has come yet
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
 
