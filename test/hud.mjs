@@ -58,6 +58,8 @@ const MOMENTS = {
   'at-a-place': () => { const s = window.horizon.game.s; s.missions = { at: { life: 'garden', zero: 'camp' }, follow: 'life', studied: ['mat'] }; s.x = -221; s.z = 243; },
   'aboard': () => { window.horizon.game.s.aboard = true; },
   'solar-warning': () => { const s = window.horizon.game.s; s.body.dose = 0.6; s.big = { next: 1e9, now: { kind: 'solar', from: s.time - 60, start: s.time + 170, end: s.time + 400, strength: 1 } }; },
+  'package-coming': () => { const s = window.horizon.game.s; s.loot = { seen: [], left: {}, count: 0, drop: { x: 250, z: 60, near: { x: 260, z: 90 }, wide: 110, gear: 'massDamper', left: { circuit: 5 } } }; s.big = { next: 1e9, now: { kind: 'drop', from: s.time - 60, start: s.time + 90, end: s.time + 110, strength: 1 } }; },
+  'package-found': () => { const s = window.horizon.game.s; s.loot = { seen: [], left: {}, count: 0, drop: { x: 250, z: 60, near: { x: 260, z: 90 }, wide: 110, gear: 'massDamper', left: { circuit: 5 }, down: true, seen: true } }; s.missions = { at: { drop: 'fetch' }, follow: 'drop' }; s.x = 250; s.z = 63; },
   'dust-storm': () => { const s = window.horizon.game.s; s.big = { next: 1e9, now: { kind: 'dust', from: s.time - 400, start: s.time - 200, end: s.time + 1500, strength: 1, on: true } }; },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */

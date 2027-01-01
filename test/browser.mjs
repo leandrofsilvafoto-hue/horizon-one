@@ -630,6 +630,45 @@ async function missions() {
   assert.deepEqual(outside, []);
 }
 
-const parts = { aboard, missions, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
+/** A wreck is opened by hand, its special thing shows on the suit, and the supplies go into the pack. */
+async function gear() {
+  const { files, open, errors, outside } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(1000);
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.waitForSelector('#tour:not(.hide)');
+  await page.tap('#tourSkip');
+  await page.evaluate(() => { const s = window.horizon.game.s; s.upgrades.guardChest = true; s.x = -97; s.z = -262; });
+  await page.waitForFunction(() => window.horizon.game.use?.cache === 'depot1', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.waitForFunction(() => window.horizon.game.prying, null, { timeout: 30000 });
+  await page.evaluate(() => { window.horizon.game.prying.left = 0.2; });
+  await page.waitForSelector('#sheet:not(.hide)', { timeout: 60000 });
+  assert.match(await page.textContent('#sheetBody'), /Meridian arm plates.*Adeyemi/s);
+  await shot(page, 'g1-depot');
+  await page.tap('[data-id=take]');
+  assert.ok(Object.values((await state(page)).pack).reduce((a, b) => a + b) > 10, 'the supplies are in the pack');
+  await page.tap('[data-id=gear]');
+  assert.match(await page.textContent('.slot[aria-pressed=true]'), /Meridian arm plates/);
+  await page.tap('[data-id=back]');
+  await page.tap('[data-id=chest]');
+  await page.tap('[data-id="wear:guardChest"]');
+  assert.equal((await state(page)).gear.worn.chest, 'guardChest');
+  await page.waitForTimeout(1500);
+  await shot(page, 'g2-chest');
+  await page.tap('[data-tab=missions]');
+  await page.tap('[data-id="see:cache-depot1"]');
+  assert.match(await page.textContent('.detail'), /came from here/);
+  await page.waitForTimeout(1200);
+  await shot(page, 'g3-found');
+  await context.close();
+  files.close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(outside, []);
+}
+
+const parts = { aboard, gear, missions, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

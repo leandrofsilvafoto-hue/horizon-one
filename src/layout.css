@@ -92,5 +92,5 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 [data-fit=phone] #hud:not(.named) #bearing { display: none; }
 [data-fit=phone] .tools button { padding: 0 9px; font-size: 12px; } [data-fit=phone] .tools button::before { display: block; margin: 0 auto 4px; }
 /* Little height: one message at a time, and the words of the objective wait until it is gone */
-@media (max-height: 700px) { [data-fit=phone] #middle:has(#toast:not(.hide)) #radio, [data-fit=phone] #middle:has(:is(#radio, #toast):not(.hide)) .words { display: none; } }
+@media (max-height: 700px) { [data-fit=phone] #middle:has(#toast:not(.hide)) #radio, [data-fit=phone] #middle:has(:is(#radio, #toast):not(.hide)) .words, [data-fit=phone] #middle:has(#toast:not(.hide)) #goal > span, [data-fit=phone] #middle:has(#warning:not(.hide)):has(#toast:not(.hide)) .needs { display: none; } }
 @media (max-width: 800px) and (max-height: 480px) { [data-fit=phone] #middle { left: calc(var(--left) + 196px); right: calc(var(--right) + var(--side)); width: auto; transform: none; } [data-fit=phone] #toast { align-self: flex-start; max-width: calc(100% - 40px); font-size: 13px; } }
