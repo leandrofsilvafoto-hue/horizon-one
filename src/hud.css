@@ -39,7 +39,7 @@
 #face::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 1px dashed var(--hair); }
 #face .emblem { height: 25px; }
 #commander b { display: block; font: 400 14px/1.4 var(--display); }
-#goal { padding-left: 15px; border-left: 1px solid var(--hair); position: relative; }
+#goal { padding-left: 15px; pointer-events: auto; cursor: pointer; border-left: 1px solid var(--hair); position: relative; }
 #goal::before { content: ''; position: absolute; left: -2px; top: 2px; height: 30px; width: 3px; background: var(--action); }
 #goal > b { display: block; font: 400 16px/1.35 var(--display); margin-top: 4px; }
 #goal > span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.4; color: color-mix(in srgb, var(--text) 82%, transparent); }

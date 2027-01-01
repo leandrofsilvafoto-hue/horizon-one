@@ -31,8 +31,10 @@ import { postText } from './defenses.ts';
 import { onWall, wallById, wallHigh, wallLeft, wallName, wallShare, wallWants } from './walls.ts';
 import { play } from './sound.ts';
 import { symbol } from './symbols.ts';
-import { STEPS, clock, span, currentStep, goalOf, lookingFor, stepNumber } from './story.ts';
 import { KINDS, alarmOn, eventNow } from './calendar.ts';
+import { clock, span } from './time.ts';
+import { aimNow, goalOf } from './missions.ts';
+import { LABS, PLACES, isStudied, means, placeOf as placeAt, studyProblem } from './places.ts';
 import { mineAt } from './mines.ts';
 import { camera } from './view.ts';
 import type { Dig } from './digging.ts';
@@ -139,6 +141,7 @@ function noteworthy(g: Game): Note | null {
   const bed = sickbed(g), o = s.body!;
   if (bed) return { at: p, up: 3, name: o.sick ? 'Curing radiation sickness' : 'Treatment', text: canWork(g, bed) ? `${clock(Math.ceil(o.treat!))} left. Goes on while the game is closed` : 'Waiting for power', bad: !canWork(g, bed), progress: 1 - o.treat! / o.whole! };
   if (g.sweep) { const o = about(g.sweep); return { at: o.at, up: 3, name: o.name, text: 'Brushing off the sand. Stay close', progress: 1 - dustOf(g.sweep) }; }
+  if (g.study) { const o = placeAt(g.study.id); return { at: o, up: 3, name: o.name, text: o.verb === 'Listen' ? 'Listening. Stay close' : o.verb === 'Wake' ? 'Something is happening. Stay close' : 'Looking closely. Stay close', progress: 1 - g.study.left / o.seconds }; }
   const mark = aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
   const beast = mark?.kind === 'alien' ? g.wild.all.find(a => a.id === mark.id) : undefined;
   if (mark && (beast || mark.kind === 'nest')) return { at: mark, up: mark.up + (beast ? mark.r : 2.6) + 0.5, name: beast ? ALIENS[beast.what].name : 'Burrow', text: `${round(distance(p, mark))} m away`, progress: mark.health / mark.whole };
@@ -151,6 +154,8 @@ function noteworthy(g: Game): Note | null {
     const c = g.cabling, at = c.to === null ? null : placeOf(s, c.to);
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
   }
+  if (g.use?.kind === 'place') { const o = placeAt(g.use.place), no = studyProblem(g, o); return { at: o, up: 3, name: o.name, text: no || o.note, bad: !!no }; }
+  if (g.use?.kind === 'lab') return { at: p, up: 3, name: LABS[g.use.lab].name, text: `Ready for the ${BLD[LABS[g.use.lab].at].name.toLowerCase()}. Takes ${span(LABS[g.use.lab].seconds)}` };
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Walk up the ramp to go inside` };
   if (g.use?.kind === 'aboard') {
@@ -181,6 +186,8 @@ function noteworthy(g: Game): Note | null {
   if (vent) return { at: vent, up: 1.5, name: vent.kind === 'water' ? 'Frozen spring' : 'Warm vent', text: vent.kind === 'water' ? 'Ice keeps forming here. A water collector can melt it' : 'Something lives here. A collector can gather it', item: vent.kind };
   const site = s.buildings.filter(b => b.built < 1 && distance(b, p) < 14).sort((a, b) => distance(a, p) - distance(b, p))[0];
   if (site) return { at: site, up: BLD[site.kind].height, name: BLD[site.kind].name, text: `Building, ${clock(Math.ceil(buildLeft(g, site)))} left`, progress: site.built };
+  const strange = PLACES.find(o => distance(o, p) < o.r + 3);
+  if (strange) return { at: strange, up: 3, name: means(g, strange) ? strange.name : 'Something strange', text: isStudied(g, strange.id) ? 'You can read about it again under Missions' : means(g, strange) ? s.inRover ? 'Get out to take a closer look' : 'Come closer' : 'You do not know what you are looking at. Not yet' };
   if (g.canBoard && s.rover) return { at: s.rover, up: 3.4, name: vehicleOf(s.rover).name, text: `${round(s.rover.charge * 100)}% charge, ${aboard(s.rover)}` };
   return null;
 }
@@ -219,7 +226,7 @@ export function showHud(g: Game, d: number): void {
   el('fade').style.opacity = g.cutscene?.kind === 'blackout' ? '1' : '0';
   moveHands();
 
-  const step = currentStep(g.s), goal = g.cutscene || g.paving || g.walling ? null : warned(g) ? LANDER : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
+  const goal = g.cutscene || g.paving || g.walling ? null : warned(g) ? LANDER : goalOf(g), marker = el('marker'), note = noteworthy(g), callout = el('callout');
   marker.style.visibility = goal && !(note && distance(note.at, goal) < 2) ? '' : 'hidden';
   if (goal) {
     const at = onScreen(goal, 4), x = clamp(at.ahead ? at.x : -at.x, -0.86, 0.86), y = clamp(at.ahead ? at.y : -1, -0.45, 0.55);
@@ -249,14 +256,14 @@ export function showHud(g: Game, d: number): void {
   });
 
   // The goal, with one thin bar for each thing it still needs.
-  const progress = step.progress(g), unknown = lookingFor(g), key = s.step + progress + unknown;
+  const aim = aimNow(g), { progress, missing: unknown } = aim, key = aim.key + progress + unknown;
   if (key !== goalKey) {
     goalKey = key;
     const needs = progress.split(', ').map(n => /^(.+) (\d+)\/(\d+)$/.exec(n));
-    write(text[0], `Objective ${pad(stepNumber(s) + 1)}/${STEPS.length}`);
-    write(text[1], step.title);
+    write(text[0], aim.label);
+    write(text[1], aim.title);
     text[2].innerHTML = '<span class="words"></span><span></span>';
-    write(text[2].children[0], step.text + ' ');
+    write(text[2].children[0], aim.text + ' ');
     write(text[2].children[1], (progress && !needs[0] ? ` ${progress}.` : '') + (unknown ? ` No ${RES[unknown].name.toLowerCase()} found nearby. Use Scan to look for it.` : ''));
     text[3].innerHTML = needs.map(n => {
       const k = n && ITEMS.find(k => RES[k].name === n[1]);
@@ -345,7 +352,7 @@ export function showHud(g: Game, d: number): void {
   else if (gun) { label('action', 'Fire'); label('second', offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : ''); label('third', 'Reload'); }
   else if (lying) { label('action', ''); label('second', 'Get up'); label('third', ''); }
   else {
-    label('action', g.sleep ? 'Wake up' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
+    label('action', g.sleep ? 'Wake up' : g.study ? '' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'place' ? placeAt(g.use.place).verb : g.use.kind === 'lab' ? 'Hand in' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
     label('second', g.sleep ? '' : s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below || aboard ? '' : 'Build');
   }

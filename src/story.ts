@@ -2,11 +2,10 @@
 import { BLD, ITEMS, RECIPES, RES, UPG, ZERO, type BuildingKind, type Cost, type DepositKind, type ItemKind, type RecipeId, type Stock, type UpgradeId } from './data.ts';
 import type { Harm } from './body.ts';
 import type { Point } from './maths.ts';
-import { LANDER, buildLeft, findBuilding, pace, isOnline, landingSite, me, nearestDeposit, rovers, type Game } from './game.ts';
+import { LANDER, buildLeft, findBuilding, pace, isOnline, landingSite, nearestDeposit, rovers, type Game } from './game.ts';
 import { center, upgradeOf } from './levels.ts';
 import { activeJob, recipeFor } from './jobs.ts';
 import { atBase, atHand, roomLeft, whereIs } from './hands.ts';
-import { mineAt } from './mines.ts';
 import { gridOf, isPowered } from './power.ts';
 import { nearestSeam, seamsKnown } from './underground.ts';
 import { clock, span } from './time.ts';
@@ -140,8 +139,6 @@ export const STEPS: Step[] = [
 ];
 export const stepNumber = (s: State) => STEPS.findIndex(o => o.id === s.step);
 export const currentStep = (s: State) => STEPS[stepNumber(s)];
-/** Where to go next, or null. Down in a mine that is the way out. */
-export const goalOf = (g: Game): Point | null => { const m = mineAt(me(g)); return m ? { x: m.middle, z: 1 } : currentStep(g.s).where(g); };
 /** Seconds left on the current step when there is nothing to do but wait, or null. */
 export const stepWait = (g: Game) => currentStep(g.s).wait?.(g) ?? null;
 
@@ -171,7 +168,7 @@ export const RADIO = {
   burrow: 'Commander, something has dug its way up through the ice ahead of you. Our instruments say it is warm in there. We have no name for it. Keep your distance, or keep a weapon in your hand.',
   met: 'Those are alive. Commander, that is life, and it does not want you there. Get back to your rover, or open fire.',
   cleared: (n: number) => `The burrow has gone quiet. There were ${n} units of iridium grown into its walls, and they are yours now. They will dig a new one sooner or later, but you have bought the base some peace.`,
-  raid: (way: string) => `Movement on the ${way} side, Commander, a lot of it. They are coming for the base. You have about a minute and a half. Get your crew inside, load your weapon, and see that your turrets have power.`,
+  raid: (way: string, early: boolean) => `Movement on the ${way} side, Commander, a lot of it. They are coming for the base. You have about ${early ? 'three minutes' : 'a minute and a half'}. Get your crew inside, load your weapon, and see that your turrets have power.`,
   raidOver: (n: number) => `They are gone, Commander. The base is still standing. ${n ? `${n === 1 ? 'One thing is' : `${n} things are`} broken. Repair ${n === 1 ? 'it' : 'them'} before they come back.` : 'Nothing is broken. That is how you hold a planet.'}`,
   fallen: (name: string, first: boolean) => `We have lost ${name}.${first ? ' Commander, I am so sorry. Their name stays on the wall up here. When you are ready, ask for somebody to take their place, in Crew or at the communications hub.' : ' You can ask for somebody to take their place, in Crew or at the communications hub.'}`,
   asked: (n: number, time: string) => `Understood, Commander. We are waking ${n === 1 ? 'somebody' : `${n} people`} and sending ship two up to fetch them. It will take ${time}.`,

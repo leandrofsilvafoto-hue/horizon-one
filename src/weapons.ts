@@ -9,7 +9,7 @@ import { isBelow, mineAt, rockAt } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { FOOT, WALL, planOf, toPlan } from './plans.ts';
 import { isPowered } from './power.ts';
-import { levelOf, type Arms, type Building } from './state.ts';
+import { finished, levelOf, type Arms, type Building } from './state.ts';
 import { WALLS, crossing, onWall, stopsShots, wallHigh, wallsOf } from './walls.ts';
 import { vehicleOf } from './vehicles.ts';
 
@@ -66,7 +66,7 @@ export function carry(g: Game, id: WeaponId): string {
 export function holstered(g: Game): string {
   if (g.s.inRover) return 'Leave the rover first';
   if (isAboard(g) || inside(g)) return 'Not in here';
-  return g.cutscene || g.sleep || g.sweep || g.placing || g.cabling || g.paving || g.walling || inTreatment(g) ? 'Not now' : '';
+  return g.cutscene || g.sleep || g.sweep || g.study || g.placing || g.cabling || g.paving || g.walling || inTreatment(g) ? 'Not now' : '';
 }
 /** The weapon button: take one out, or change to the other. With only one, the same button puts it away. */
 export function drawWeapon(g: Game): void {
@@ -158,7 +158,7 @@ function firstOn(g: Game, from: Point & { up: number }, way: { dx: number; dz: n
 /** Hit a mark. Takes it away and returns true when that was the end of it. The one way anything loses health to a weapon, a turret included. */
 export function strike(g: Game, m: Mark, amount: number): boolean {
   if (!g.marks.includes(m)) return false;
-  m.health -= amount;
+  m.health -= amount * (m.kind === 'alien' && finished(g.s, 'contact') ? 1.25 : 1); // you know where they are soft
   const down = m.health <= 0;
   g.events.push({ type: 'struck', x: m.x, z: m.z, up: groundAt(m.x, m.z) + m.up, kind: m.kind, down });
   if (down) g.marks = g.marks.filter(o => o !== m);

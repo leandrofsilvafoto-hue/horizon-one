@@ -10,7 +10,7 @@ import { isBelow } from './mines.ts';
 import { crewOf, doingOf, guardsPost, harmCrew, outdoors } from './people.ts';
 import { groundAt } from './planet.ts';
 import { routeTo } from './route.ts';
-import type { Building, Person, RoverState, Wall, Wild } from './state.ts';
+import { finished, type Building, type Person, type RoverState, type Wall, type Wild } from './state.ts';
 import { dustAt, type Warning } from './storms.ts';
 import { RADIO } from './story.ts';
 import { lava } from './vents.ts';
@@ -38,6 +38,7 @@ export const WILD = {
   nest: 700, brood: 14, most: 6, // health of a burrow, seconds until another comes out of it while it is attacked, and how many at once
   back: 2.5 * 3600, // seconds of play until a cleared burrow is lived in again
   prize: 10, // iridium in the throat of a burrow
+  sooner: 90, // more seconds of warning, once Control knows how they move
   from: 190, // metres from the middle of the base where it gathers
   atOnce: 12, // of them on the map in an attack. The others follow
   tires: 300, // seconds until what is left of an attack gives up
@@ -69,7 +70,7 @@ export type WildNow = { all: Alien[]; spits: Spit[]; nests: Map<number, Mark>; b
 export const newWild = (): WildNow => ({ all: [], spits: [], nests: new Map(), brood: 0, enter: 0, told: new Set(), look: 0 });
 
 const wildOf = (g: Game): Wild => g.s.wild ??= { killed: 0, raids: 0, cleared: {} };
-export const nestCleared = (g: Game, id: number): boolean => { const at = g.s.wild?.cleared[id]; return at !== undefined && g.s.played - at < WILD.back; };
+export const nestCleared = (g: Game, id: number): boolean => { const at = g.s.wild?.cleared[id]; return at !== undefined && g.s.played - at < WILD.back * (finished(g.s, 'burrows') ? 2 : 1); };
 export const nestById = (id: number) => nests.find(n => n.id === id) ?? null;
 export function nearestNest(g: Game, from: Point, lived = true): (typeof nests)[0] | null {
   return nests.filter(n => !lived || !nestCleared(g, n.id)).sort((a, b) => distance(a, from) - distance(b, from))[0] ?? null;
@@ -151,11 +152,12 @@ export const raidStrength = (g: Game): number => min(34, 5 + 2.5 * (g.s.wild?.ra
 export function raidComes(g: Game): void {
   const mid = heart(g), n = nearestNest(g, mid) ?? nests[0], to = near(mid, n), a = atan2(to.x - mid.x, to.z - mid.z) + (random() - 0.5) * 0.9, s = wildOf(g);
   let left = raidStrength(g);
+  if (finished(g.s, 'hold')) g.s.big!.now!.start += WILD.sooner; // Control sees them coming
   const waiting: AlienKind[] = [], may = (Object.keys(ALIENS) as AlienKind[]).filter(k => ALIENS[k].shy <= s.raids).reverse();
   for (const k of may) { const c = ALIENS[k].cost, many = k === 'skitter' ? floor(left) : floor(left * 0.42 / c + random() * 0.5); for (let i = 0; i < many && left >= c; i++) { waiting.push(k); left -= c; } }
   waiting.sort((p, q) => (p === 'skitter' ? 0 : 1) - (q === 'skitter' ? 0 : 1) + (random() - 0.5) * 1.2);
   s.raid = { x: round(mid.x + sin(a) * WILD.from), z: round(mid.z + cos(a) * WILD.from), waiting, size: waiting.length, t: 0 };
-  g.events.push({ type: 'radio', text: RADIO.raid(wayFrom(mid, s.raid)) }, { type: 'sound', name: 'warning' });
+  g.events.push({ type: 'radio', text: RADIO.raid(wayFrom(mid, s.raid), finished(g.s, 'hold')) }, { type: 'sound', name: 'warning' });
 }
 export function raidHits(g: Game): void {
   g.wild.enter = 0;

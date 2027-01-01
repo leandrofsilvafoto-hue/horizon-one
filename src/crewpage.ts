@@ -4,8 +4,8 @@ import { me, type Game } from './game.ts';
 import { distance } from './maths.ts';
 import { clock } from './hud.ts';
 import { airFor, beds, canFetch, canHelp, crewCanDig, crewOf, digFrom, doingOf, giveOrder, kept, lasts, loadOf, nameOf, orderText, outputs, placeName, takes, tradeOf, trouble } from './people.ts';
-import { RESUPPLY, askForCrew, missing, noResupply } from './resupply.ts';
-import { span } from './story.ts';
+import { askForCrew, missing, noResupply, resupplyTime } from './resupply.ts';
+import { span } from './time.ts';
 import { buildingById } from './power.ts';
 import { act, deck, facts, item, meter, openSheet } from './sheets.ts';
 import { setStage } from './stage.ts';
@@ -94,8 +94,8 @@ const lost = (g: Game): string => g.s.fallen?.length ? '<h4>In memory</h4>' + fa
 /** Asking for others to take their place, or how long until they land. */
 export function relief(g: Game): string {
   const r = g.s.resupply, no = noResupply(g), n = missing(g);
-  if (r) return '<h4>New crew</h4>' + meter(r.many > 1 ? `${r.many} on their way` : 'One on their way', clock(Math.ceil(r.left)), 1 - r.left / RESUPPLY.time) + '<p class="hint">Ship two goes on flying while the game is closed.</p>';
-  return n ? '<h4>New crew</h4>' + `<p>${n > 1 ? `${n} places are` : 'One place is'} empty. The Long Patience can send ${n > 1 ? 'others' : 'somebody else'} down. It takes ${span(RESUPPLY.time)}.</p>` + act('relief', !no, no || (n > 1 ? `Ask for ${n} new crew` : 'Ask for somebody new')) : '';
+  if (r) return '<h4>New crew</h4>' + meter(r.many > 1 ? `${r.many} on their way` : 'One on their way', clock(Math.ceil(r.left)), 1 - r.left / resupplyTime(g)) + '<p class="hint">Ship two goes on flying while the game is closed.</p>';
+  return n ? '<h4>New crew</h4>' + `<p>${n > 1 ? `${n} places are` : 'One place is'} empty. The Long Patience can send ${n > 1 ? 'others' : 'somebody else'} down. It takes ${span(resupplyTime(g))}.</p>` + act('relief', !no, no || (n > 1 ? `Ask for ${n} new crew` : 'Ask for somebody new')) : '';
 }
 const pct = (v: number) => round(v * 100) + '%';
 /** Something kept for them, and how long it lasts. A bar for one day away from the game would say less than the time itself. */

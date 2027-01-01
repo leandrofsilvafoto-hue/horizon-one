@@ -18,6 +18,9 @@ import { showWild, wildEvent } from './wild.ts';
 import { openBase, openBuilding } from './base.ts';
 import { resetCables, showCables } from './cables.ts';
 import { openCrew } from './crewpage.ts';
+import { openMissions } from './missionpage.ts';
+import { placeOf } from './places.ts';
+import { showRelics } from './relics.ts';
 import { showCabin, viewCabin } from './cabin.ts';
 import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
@@ -34,7 +37,7 @@ import { showQuarries } from './quarries.ts';
 import { showRigs, type RigNow } from './rigs.ts';
 import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
 import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
-import { setHand } from './layout.ts';
+import { setHand, small } from './layout.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
@@ -52,7 +55,7 @@ import { openWall } from './wallpage.ts';
 import { showWalls } from './fencing.ts';
 import { showPosts, turretShot } from './guard.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
-import { closeSheet, openBuild, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
+import { closeSheet, openBuild, openFinding, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
 import { moveStage, readyStage } from './stage.ts';
 import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
@@ -140,6 +143,7 @@ async function quit(): Promise<void> {
   showPosts(null, { x: 0, z: 0 }, 0);
   showWild(null, 0);
   showStakes(null);
+  showRelics(null, { x: 0, z: 0 }, 0);
   showRigs([], { x: 0, z: 0 }, 0);
   showCollectors([], { x: 0, z: 0 }, 0);
   showQuarries([], {}, { x: 0, z: 0 }, 0);
@@ -171,6 +175,7 @@ function handle(e: GameEvent): void {
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
     case 'openCrew': letGo(); return openCrew(game!, e.who);
     case 'aboard': letGo(); return openShipStation(game!, e.station);
+    case 'finding': { letGo(); const o = placeOf(e.place); return openFinding(o.name, o.log); }
     case 'openWall': letGo(); return openWall(game!, e.wall);
     case 'soundAt': return heardAt(e.name, e);
     case 'fire': return turretShot(game!, e);
@@ -228,6 +233,7 @@ const controls: Controls = {
   arms: act(drawWeapon),
   scan: act(g => { if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving && !g.walling) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
   gear: act(g => { if (g.sleep) return; letGo(); openCommander(g); }),
+  missions: act(g => { if (g.sleep) return; letGo(); openMissions(g); }),
   drawing: () => !!game?.paving || !!game?.walling,
   draw: (stage, x, y) => { if (game) { (game.walling ? drawWall : drawRoad)(game, stage, x, y); runEvents(); } },
   menu: () => {
@@ -248,7 +254,7 @@ function build(g: Game): void {
 function openTab(tab: Tab): void {
   const g = game;
   if (!g) return;
-  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else if (tab === 'base') openBase(g); else if (tab === 'crew') openCrew(g); else openCommander(g);
+  if (tab === 'menu') menu(); else if (g.cutscene) return; else if (tab === 'build') build(g); else if (tab === 'base') openBase(g); else if (tab === 'crew') openCrew(g); else if (tab === 'missions') openMissions(g); else openCommander(g);
 }
 
 /* ---------- The loop ---------- */
@@ -300,6 +306,7 @@ function frame(now: number): void {
     showWalls(g, d);
     showPosts(g, who, playing ? d : 0);
     showWild(g, playing ? d : 0);
+    showRelics(g, who, playing ? d : 0);
     showStakes(g);
     showCables(g, here);
     show(el('crewTab'), hasLanded(g));
@@ -367,6 +374,7 @@ async function boot(): Promise<void> {
   el('tuck').onclick = () => { change('stores'); };
   setUpRoading(() => game, act(pressSecond));
   setUpWalling(() => game, act(pressSecond));
+  el('goal').addEventListener('click', () => { if (!small()) controls.missions(); }); // on the small screens a tap unfolds the words instead
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));
   setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);

@@ -2,10 +2,14 @@
 import { landingSite, type Game } from './game.ts';
 import { crewOf, meetCrew, nameOf } from './people.ts';
 import { isPowered } from './power.ts';
-import { RADIO, span } from './story.ts';
+import { finished } from './state.ts';
+import { RADIO } from './story.ts';
+import { span } from './time.ts';
 
 /** Seconds of real time, also while the game is closed. A guess, made to be changed after playing. */
 export const RESUPPLY = { time: 2.5 * 3600, lands: 11 };
+/** Once a ship stands ready for it, half of that. */
+export const resupplyTime = (g: Game): number => RESUPPLY.time * (finished(g.s, 'chair') ? 0.5 : 1);
 
 /** How many places are empty that nobody has been asked to fill. */
 export const missing = (g: Game): number => Math.max(0, (g.s.fallen?.length ?? 0) - (g.s.replaced ?? 0) - (g.s.resupply?.many ?? 0));
@@ -20,10 +24,10 @@ export function askForCrew(g: Game): string {
   const no = noResupply(g);
   if (no) return no;
   const many = missing(g), site = landingSite(g);
-  g.s.resupply = { left: RESUPPLY.time, many };
+  g.s.resupply = { left: resupplyTime(g), many };
   // Ship two goes up to fetch them, if it stands on the port.
   if (site && site.shipDown !== false && !(g.portFlight && !g.portFlight.up)) { site.shipDown = false; g.portFlight ??= { up: true, t: 0 }; } else if (site) site.shipDown = false;
-  g.events.push({ type: 'radio', text: RADIO.asked(many, span(RESUPPLY.time)) }, { type: 'save' });
+  g.events.push({ type: 'radio', text: RADIO.asked(many, span(resupplyTime(g))) }, { type: 'save' });
   return '';
 }
 /** One step, of any length. */

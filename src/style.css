@@ -45,6 +45,10 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Cancel"] { --icon: url("./icons/x.svg"); }
 [data-is="Build"] { --icon: url("./icons/crane.svg"); }
 [data-is="Turn"] { --icon: url("./icons/rotate-clockwise.svg"); }
+[data-is="Missions"] { --icon: url("./icons/map-2.svg"); }
+[data-is="Study"] { --icon: url("./icons/eye.svg"); }
+[data-is="Wake"] { --icon: url("./icons/bolt.svg"); }
+[data-is="Hand in"] { --icon: url("./icons/flask.svg"); }
 [data-is="Oxygen"] { --icon: url("./icons/wind.svg"); }
 [data-is="Power"] { --icon: url("./icons/bolt.svg"); }
 [data-is="Cargo"] { --icon: url("./icons/package.svg"); }

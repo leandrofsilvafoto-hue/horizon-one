@@ -229,3 +229,38 @@ test('damaged saves are refused, and the ways have names', () => {
   assert.equal(wayFrom({ x: 0, z: 0 }, { x: 50, z: 0 }), 'east');
   assert.ok(Object.values(ALIENS).every(k => k.health > 0));
 });
+
+test('the missions about them open by themselves, and what they teach counts', () => {
+  const g = base(4), at = () => g.s.missions?.at ?? {};
+  run(g, 0.1);
+  assert.equal(at().contact, undefined);
+  g.s.upgrades.pistol = true;
+  run(g, 0.1);
+  assert.equal(at().contact, 'meet');
+  g.s.wild = { met: true, killed: 1, raids: 0, cleared: {} };
+  run(g, 0.1);
+  assert.equal(at().contact, 'hunt');
+  assert.equal(at().burrows, undefined);
+  g.s.wild.killed = 3; g.s.arms = { primary: 'rifle', loaded: {} }; g.s.upgrades.rifle = true;
+  run(g, 0.1);
+  assert.equal(at().contact, 'done');
+  assert.equal(at().burrows, 'clear');
+  g.s.wild.cleared[1] = g.s.played;
+  run(g, 0.1);
+  assert.equal(at().burrows, 'great');
+  sendRaid(g, 1);
+  run(g, 3);
+  assert.equal(at().hold, 'first');
+  const a = g.wild.all[0], was = a.health;
+  strike(g, a, 10);
+  assert.ok(Math.abs(was - a.health - 12.5) < 1e-6);
+  harmCrew(g, crewOf(g)[0], 2, 'wound');
+  run(g, 0.1);
+  assert.equal(at().chair, 'ask');
+  askForCrew(g);
+  run(g, 0.1);
+  assert.equal(at().chair, 'wait');
+  g.s.resupply!.left = 0.01;
+  run(g, 0.1);
+  assert.equal(at().chair, 'done');
+});
