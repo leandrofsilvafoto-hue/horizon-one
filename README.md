@@ -28,6 +28,7 @@ Every push to `main` is tested, built and published to GitHub Pages.
 | Frame, map and readouts in play | `src/frame.ts`, `src/radar.ts`, `src/hud.ts` |
 | Commander menu and its gear slots | `src/commander.ts`, `SLOTS` in `src/data.ts` |
 | The room behind the menus | `src/stage.ts` |
+| The hand drill | Shape in `src/drill.ts`, how it is held and pushed in `src/man.ts`, sound in `tools/drillsounds.py` and `drilling` in `src/heard.ts`, dust and chips in `src/world.ts` |
 | Costs, speeds, names, descriptions | `src/data.ts` |
 | Story steps and radio lines | `src/story.ts` |
 | Missions beside the story, and which one the screen follows | `src/missions.ts`. A new chapter is a list of `Mission` in a file of its own, such as `src/exploration.ts`, added to `MISSIONS` |

@@ -1,6 +1,7 @@
 // The people: one smooth body with a skeleton inside, and how it walks, runs, works and stands about.
 import * as T from 'three';
 import type { WeaponId } from './data.ts';
+import { DRILL, makeDrill } from './drill.ts';
 import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp } from './maths.ts';
@@ -41,6 +42,7 @@ function fittings(accent: string): [Joint, Model][] {
     pin('chest', [shine(0.05, 0.007, 0.008, C.airGlow, 3, -0.06, 1.553, -0.21), shine(0.016, 0.007, 0.008, accent, 3, 0, 1.553, -0.21)]),
   ];
 }
+/** The pulse cutter, and what the crew builds and mends with. */
 const toolModel = (): Model => {
   const p = (shape: T.BufferGeometry, colour: string, finish: Finish, x: number, y: number, z: number, rx = 0): Part => ({ shape, colour, at: [x, y, z], turn: [rx, 0, 0], finish });
   return model([
@@ -65,8 +67,10 @@ const HIP = [loop([0, 28], [0.12, 23], [0.32, 2], [0.5, -12], [0.62, -2], [0.78,
 const KNEE = [loop([0, 5], [0.13, 18], [0.36, 6], [0.5, 32], [0.7, 62], [0.86, 28], [0.95, 5]), loop([0, 20], [0.14, 42], [0.34, 20], [0.48, 58], [0.64, 100], [0.8, 74], [0.93, 24])];
 const ANKLE = [loop([0, 2], [0.08, -5], [0.3, 7], [0.46, 9], [0.62, -18], [0.76, 2], [0.9, 3]), loop([0, 6], [0.15, 22], [0.36, -20], [0.5, -16], [0.72, 4], [0.9, 8])];
 
-/** aim: the weapon is up, not held low. pitch: how far up it points, in radians. */
-export type Mood = { x: number; z: number; heading: number; working: boolean; aim?: boolean; pitch?: number };
+/** What somebody works with: the drill takes both hands. */
+export type ToolKind = 'drill' | 'cutter';
+/** aim: the weapon is up, not held low. pitch: how far up it points, in radians. tool: what they work with. still: they only hold it. */
+export type Mood = { tool?: ToolKind; still?: boolean; x: number; z: number; heading: number; working: boolean; aim?: boolean; pitch?: number };
 export type Man = {
   group: T.Group;
   /** Move the body to suit how fast it is going. x, z and heading say where it is now. */
@@ -79,6 +83,8 @@ export type Man = {
   kick(kick: number): void;
   /** Where shots leave the weapon in hand, in the world. */
   muzzle(): T.Vector3 | null;
+  /** Where the tip of the drill is, in the world, and how hard it pushes, 0 to 1. Null while they hold no drill, or it does not turn. */
+  bite(): { at: T.Vector3; push: number } | null;
   /** Draw the finer or the simpler body. */
   close(near: boolean): void;
   /** Flat on the back, feet at the group's place and the head behind them. */
@@ -92,6 +98,8 @@ export type Man = {
 // Where the grip of a weapon is, from the chest: held low, and up to the shoulder.
 const LOW: Spot = [-0.13, -0.17, 0.2], UP: Spot = [-0.095, 0.1, 0.23], UP_BIG: Spot = [-0.13, 0.03, 0.2], LOW_SMALL: Spot = [-0.05, -0.17, 0.27], UP_SMALL: Spot = [-0.035, 0.16, 0.43];
 const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+/** One push of the drill: in slowly, leaning on it, and back out with a jerk. */
+const PUSH = loop([0, 0], [0.16, 0.35], [0.5, 0.82], [0.74, 1], [0.86, 0.5], [0.94, 0.08]), PUSHES = 1.9; // seconds
 const SLUNG = new T.Vector3(0.5, 0.866, 0), basis = new T.Matrix4(), aim = new T.Vector3(), joint = new T.Vector3(), fore = new T.Vector3(), rest = new T.Vector3();
 const holsterModel = (): Model => model([
   { shape: new T.BoxGeometry(0.052, 0.17, 0.085), colour: C.dark, at: [-0.118, -0.185, 0.055], turn: [-0.06, 0, 0.08], finish: RUBBER }, { shape: new T.BoxGeometry(0.02, 0.24, 0.1), colour: C.band, at: [-0.088, -0.17, 0.03], turn: [0, 0, 0.08], finish: RUBBER },
@@ -130,6 +138,41 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   pin(tool, toolModel());
   group.add(tool);
   tool.visible = false;
+  // The drill is only made for those who use one.
+  let drill: ReturnType<typeof makeDrill> | null = null, holds: ToolKind = 'cutter', turns = 0, force = 0;
+  const takeDrill = () => {
+    drill = makeDrill();
+    drill.group.rotation.order = 'YXZ';
+    drill.group.traverse(o => { if (o instanceof T.Mesh) { o.castShadow = o.receiveShadow = false; } });
+    const bar = new T.Mesh(new T.BoxGeometry(0.07, 0.11, 1.05), unseen); // throws its shadow, as for the weapons
+    bar.position.set(0, 0.09, 0.4); bar.castShadow = true;
+    drill.group.add(bar);
+    extras.push(...drill.shapes, bar.geometry);
+    group.add(drill.group);
+    return drill;
+  };
+  /** Both hands on the drill, leaning into it. It shakes all the time it turns, and harder when it is pushed. */
+  function holdDrill(w: number, d: number): void {
+    const { group: o, bit } = drill ?? takeDrill(), k = clamp(w * 1.4, 0, 1), run = turns * turns, far = PUSH(time / PUSHES);
+    force = run * far;
+    bit.rotation.z -= d * 21 * turns;
+    group.updateMatrixWorld(true);
+    group.worldToLocal(bones.chest.getWorldPosition(o.position));
+    const shake = run * (0.5 + force);
+    o.position.x += -0.085 + sin(time * 83) * 0.0028 * shake;
+    o.position.y += -0.3 + sin(time * 97 + 1) * 0.0042 * shake - 0.035 * force;
+    o.position.z += 0.21 + sin(time * 71) * 0.0055 * shake + 0.1 * force;
+    o.rotation.set(0.3 + 0.05 * force + sin(time * 89) * 0.006 * shake, 0.06 + sin(time * 1.7) * 0.02 * run, 0.05 * force + sin(time * 61) * 0.012 * shake);
+    o.scale.setScalar(max(0.01, k) * 1.1); // a little larger than life, or it would be lost from up there
+    o.updateMatrix();
+    const wrist = (x: number, y: number, z: number) => aim.set(x, y, z).applyMatrix4(o.matrix), [fx, fy, fz] = DRILL.fore;
+    reachFor('R', wrist(-0.004, -0.02, -0.085), k);
+    bones.chest.updateMatrixWorld(true);
+    reachFor('L', wrist(fx + 0.045, fy + 0.03, fz - 0.07), k);
+    bones.handR.rotation.set(0.25 * k, 0, 0.12);
+    bones.handL.rotation.set(0.1 * k, 0, -0.12);
+    close('R', k * 0.85); close('L', k * 0.85);
+  }
 
   // Armour goes over the suit and bends with the same bones.
   const plates = new Map<GearId, T.SkinnedMesh[]>();
@@ -264,7 +307,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     bones.hips.position.set(sway * 0.022 - cos(step - 0.7) * 0.018 * g * (1 - run * 0.5), high, 0);
     const ahead = leanAhead + g * lerp(2.5, 11, run) * DEG + w * 0.12;
     bones.hips.rotation.set(ahead * 0.45, sin(step + 0.4) * -lerp(5, 8, run) * DEG * g, sin(step - 0.4) * 3.2 * DEG * g + leanSide * 0.6 - sway * 0.035);
-    bones.waist.rotation.set(ahead * 0.35 + breath * 0.004, sin(step + 0.4) * lerp(5, 9, run) * DEG * g, -bones.hips.rotation.z * 0.6 + leanSide * 0.5);
+    bones.waist.rotation.set(ahead * 0.35 + breath * 0.004 + (holds === 'drill' ? w * 0.07 * force : 0), sin(step + 0.4) * lerp(5, 9, run) * DEG * g, -bones.hips.rotation.z * 0.6 + leanSide * 0.5);
     const stance = armed * raised;
     bones.chest.rotation.set(ahead * 0.3 - breath * 0.012 * still, sin(step + 0.4) * lerp(6, 10, run) * DEG * g * (1 - stance * 0.8) - w * 0.25 - stance * 0.38, -bones.hips.rotation.z * 0.3 + leanSide * 0.4);
     // The head stays level and now and then looks about.
@@ -280,7 +323,10 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     close('L', g * run * 0.55 + w * 0.5); close('R', g * run * 0.55 + w * 0.85);
     held.visible = armed > 0.02;
     if (held.visible && inHand) { bones.head.rotation.x += stance * 0.1 - pitch * stance * 0.5; holdWeapon(); }
-    tool.visible = w > 0.05;
+    const drilling = holds === 'drill' && w > 0.05;
+    if (drill) drill.group.visible = drilling;
+    if (drilling) holdDrill(w, d); else force = 0;
+    tool.visible = w > 0.05 && !drilling;
     tool.scale.setScalar(clamp(w * 1.4, 0.01, 1));
     if (!tool.visible) return;
     bones.hips.updateWorldMatrix(true, true);
@@ -292,6 +338,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     group, wear, dress,
     kick(kick) { recoil = max(recoil, 0.35 + kick * 0.65); },
     muzzle() { return inHand && held.visible ? held.localToWorld(new T.Vector3(...GUNS[inHand].muzzle)) : null; },
+    bite() { return drill?.group.visible && turns > 0.3 ? { at: drill.group.localToWorld(new T.Vector3(...DRILL.tip)), push: force } : null; },
     move(m, d, walkSpeed = 7) {
       if (heading !== heading || distance(m, { x: lastX, z: lastZ }) > 3) { heading = m.heading; lastX = m.x; lastZ = m.z; }
       const moved = distance(m, { x: lastX, z: lastZ }), speed = d > 0 ? moved / d : 0, ease = (rate: number) => 1 - exp(-rate * d);
@@ -306,6 +353,9 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       pitch += ((m.aim ? m.pitch ?? 0 : 0) - pitch) * ease(16);
       recoil *= exp(-d * 13);
       working += ((m.working ? 1 : 0) - working) * ease(8);
+      if (m.working) holds = m.tool ?? 'cutter';
+      const spins = m.working && !m.still && holds === 'drill';
+      turns += ((spins ? 1 : 0) - turns) * ease(spins ? 6 : 9);
       // Backwards, away from what they face.
       const back = m.aim && moved > 1e-4 && (m.x - lastX) * sin(m.heading) + (m.z - lastZ) * cos(m.heading) < -0.3 * moved;
       phase += moved / lerp(1.55, 3.7, running) * (back ? -1 : 1);
@@ -322,7 +372,7 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     lie(d) { going = running = working = leanSide = leanAhead = 0; pose(d); group.rotation.x = -PI / 2; },
     close(near) { closeBy = near; levels[0].visible = near; levels[1].visible = !near; for (const [a, b] of plates.values()) { a.visible = near; b.visible = !near; } },
     sit(seat, steer, d) {
-      going = running = working = leanSide = leanAhead = 0; heading = NaN; high = seat; time += d; tool.visible = false;
+      going = running = working = leanSide = leanAhead = 0; heading = NaN; high = seat; time += d; tool.visible = false; if (drill) drill.group.visible = false;
       const breath = sin(time * 1.5);
       bones.hips.position.set(0, seat, 0); bones.hips.rotation.set(-0.12, 0, 0); bones.waist.rotation.set(0.04, 0, 0); bones.chest.rotation.set(0.1 - breath * 0.012, steer * 0.08, 0); bones.head.rotation.set(0.02, steer * 0.35, 0);
       (['L', 'R'] as const).forEach((s, i) => {
