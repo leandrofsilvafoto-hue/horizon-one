@@ -45,7 +45,7 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   if (!seen || seen === 'tool') detail += `<h4>What you can dig</h4>` + facts(...MINERALS.map((k): [string, string] => [RES[k].name, digProblem(g, k) || 'Yes']));
   setStage('commander', guns);
   showGear(seen);
-  openSheet('Commander', `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side"><h4>Equipment</h4>${IDS.filter(i => !SLOTS[i].weapon).map(slot).join('')}<h4>Weapons</h4>${IDS.filter(i => SLOTS[i].weapon).map(slot).join('')}${detail}</div></div>`,
+  openSheet('Commander', rankPanel(s, 'gear') + `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side"><h4>Equipment</h4>${IDS.filter(i => !SLOTS[i].weapon).map(slot).join('')}<h4>Weapons</h4>${IDS.filter(i => SLOTS[i].weapon).map(slot).join('')}${detail}</div></div>`,
     id => { if (id === 'page:skills') return openSkills(g); if (id === 'page:gear') return; if (id.startsWith('see:')) { carry(g, id.slice(4) as WeaponId); return openCommander(g, 'primary'); } openCommander(g, id === seen ? null : id as SlotId); }, undefined, 'commander');
 }
 

@@ -37,7 +37,7 @@ export const SKILLS: Record<SkillId, Skill> = {
   skin: { branch: 'survival', name: 'Thick skin', note: '20% less radiation', text: 'A fifth less radiation gets to you, from uranium and from solar storms.', cost: 1, gives: { radiation: 0.2 } },
   cells: { branch: 'survival', name: 'Hardened', note: 'Twice as long until you fall sick', text: 'You last twice as long at high radiation before you get radiation sickness.', cost: 2, level: 6, needs: 'skin' },
   mend: { branch: 'survival', name: 'Fast healer', note: 'Heal 60% faster', text: 'Your health comes back 60% faster, outside and indoors.', cost: 1, level: 3, needs: 'skin', gives: { healing: 0.6 } },
-  tough: { branch: 'survival', name: 'Tough', note: 'Wounds hurt 20% less', text: 'Bites and acid take a fifth less of your health.', cost: 2, level: 6, needs: 'mend', gives: { armor: 0.2 } },
+  tough: { branch: 'survival', name: 'Tough', note: 'Wounds hurt 20% less', text: 'Every wound takes a fifth less of your health.', cost: 2, level: 6, needs: 'mend', gives: { armor: 0.2 } },
   grip: { branch: 'survival', name: 'Tight grip', note: 'Keep your backpack in a blackout', text: 'When you black out, you still have everything you carried.', cost: 2, level: 10, needs: 'cells' },
 
   aim: { branch: 'combat', name: 'Steady aim', note: 'Spread 30% less', text: 'Your shots stay closer together, so more of them hit from far away.', cost: 1, gives: { aim: 0.3 } },

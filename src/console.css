@@ -191,4 +191,6 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 /* The commander's skills: level and branches on the left, the tree under the suit. */
 .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 5px; font: 600 12px/1 var(--mono); background: var(--action); color: var(--action-text); }
 .skills .mid > .hint { flex: none; margin: 0; padding: 0; } .skills .list { margin-top: 16px; }
-@media (max-width: 600px) { .skills .mid { order: 1; display: block; } .skills .mid .window { height: 24vh; } .skills .mid .tree { max-height: none; margin-top: 10px; } .skills > .side:first-child { order: 0; } .skills > .detail { order: 2; } }
+@media (max-width: 600px) { .skills .mid { order: 1; display: block; } .skills .mid .tree { max-height: none; margin-top: 10px; } .skills > .side:first-child { order: 0; } .skills > .detail { order: 2; } }
+#sheetBody > .rank { display: none; } @media (max-width: 600px) { #sheetBody > .rank { display: block; } .side > .rank { display: none; } }
+@media (min-width: 601px) and (max-width: 999px) and (min-height: 481px) { .skills .mid { grid-area: 1 / 1 / 2 / 3; } }
