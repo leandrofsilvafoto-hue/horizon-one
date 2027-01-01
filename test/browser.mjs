@@ -184,6 +184,7 @@ async function savesAndOffline() {
 
   // A building's own menu: start something, and it gets done while the menu is open.
   await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'workshop'); Object.assign(g.s.pack, { lithium: 6, ironBar: 2 }); g.s.power = 40; g.events.push({ type: 'open', at: b.kind, building: b.id }); });
+  await page.tap('[data-id="part:goods"]');
   await page.tap('[data-id="see:powerCell"]');
   await page.tap('[data-id=fill]');
   await page.tap('[data-id=make]');
@@ -193,6 +194,25 @@ async function savesAndOffline() {
   await page.tap('[data-id="drop:0"]');
   assert.equal(await page.locator('.job').count(), 0);
   assert.equal((await state(page)).buildings.find(b => b.kind === 'workshop').tray.lithium, 6, 'taking it off the list gives everything back');
+  // Its parts: the equipment as a tree, the levels, and the building itself with its cables.
+  await page.tap('[data-id="part:gear"]');
+  await page.tap('.node[data-id="see:own-pack"]');
+  assert.match(await page.textContent('.detail'), /Carry 20 units/);
+  assert.equal(await page.locator('.node').count(), 10);
+  await page.tap('[data-id="part:levels"]');
+  assert.match(await page.textContent('.detail'), /Workshop, level 2/);
+  await page.tap('.node[data-id="see:level-3"]');
+  assert.match(await page.textContent('.detail'), /Reach level 2 first/);
+  await shot(page, '9d2-levels');
+  await page.evaluate(() => { const g = window.horizon.game, b = g.s.buildings.find(b => b.kind === 'depot'); if (b) g.events.push({ type: 'open', at: b.kind, building: b.id }); else window.noDepot = true; });
+  if (!await page.evaluate(() => window.noDepot)) {
+    await page.waitForFunction(() => document.querySelector('#sheetTitle').textContent === 'Vehicle depot');
+    await page.tap('.item[data-id="see:rover"]');
+    await page.tap('.node[data-id="see:core"]');
+    assert.match(await page.textContent('.detail h3'), /Core drill/);
+    assert.equal(await page.getAttribute('.item[data-id="see:rover"]', 'aria-pressed'), 'true', 'an add-on stays under its vehicle');
+  }
+  await page.tap('[data-id="part:building"]');
   await page.tap('[data-id=cable]');
   await page.waitForFunction(() => window.horizon.game.cabling && document.querySelector('#second').textContent === 'Cancel');
   await page.tap('#second');
@@ -224,6 +244,7 @@ async function savesAndOffline() {
   await page.tap('#third');
   await page.waitForTimeout(300);
   await shot(page, '10-build');
+  await page.tap('[data-id="part:power"]');
   await page.tap('[data-id="see:battery"]');
   assert.match(await page.textContent('.detail'), /Stores 60 kWh/);
   await page.tap('[data-id="see:solar"]');
@@ -429,6 +450,7 @@ async function roadsAndLevels() {
   // Now a building stands beside it, with its entrance to the road.
   await page.evaluate(() => { const s = window.horizon.game.s, r = s.roads[0]; s.x = r.c.x; s.z = r.c.z; });
   await page.tap('#third');
+  await page.tap('[data-id="part:control"]');
   await page.tap('[data-id="see:command"]');
   await page.tap('.detail [data-id=command]');
   await page.waitForFunction(() => window.horizon.game.placing?.problem === '', null, { timeout: 30000 });
@@ -527,6 +549,7 @@ async function defenses() {
   const touch = await context.newCDPSession(page), finger = (type, ...p) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });
   await page.waitForTimeout(1500);
   await page.tap('#third');
+  await page.tap('[data-id="part:defense"]');
   await page.tap('[data-id=wall]');
   await page.waitForSelector('#wallTools:not(.hide)');
   await page.waitForTimeout(2500); // the camera climbs

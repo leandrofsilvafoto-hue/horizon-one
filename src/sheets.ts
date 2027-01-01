@@ -4,6 +4,7 @@ import { canAfford, countOnline, findBuilding, type Game } from './game.ts';
 import { atBase, atHand, whereIs } from './hands.ts';
 import { span } from './hud.ts';
 import { recipeFor } from './jobs.ts';
+import { familiesOf } from './branches.ts';
 import { LOOK } from './look.ts';
 import { el, show } from './page.ts';
 import type { Settings } from './save.ts';
@@ -45,7 +46,12 @@ export function openSheet(title: string, html: string, tap: (id: string) => void
   const body = el('sheetBody'), again = sheetOpen() && el('sheetTitle').textContent === title;
   el('sheetTitle').textContent = title;
   if (again) { const to = document.createElement('div'); to.innerHTML = html; patch(body, to); } else body.innerHTML = html;
-  body.onclick = e => { const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.id; if (id) tap(id); };
+  body.onclick = e => {
+    const pressed = (e.target as HTMLElement).closest<HTMLButtonElement>('button'), id = pressed?.dataset.id, node = pressed?.classList.contains('node');
+    if (!id) return;
+    tap(id);
+    if (node && innerWidth <= 600) body.querySelector('.detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // on a phone the words stand below the tree
+  };
   if (!body.querySelector('.gear')) el('leads').innerHTML = '';
   show(el('tabs'), !!tab);
   for (const b of el('tabs').children) b.setAttribute('aria-current', String((b as HTMLElement).dataset.tab === tab));
@@ -98,9 +104,12 @@ export const gem = (k: ItemKind) => `<i class="gem">${symbol(k)}</i>`;
 /** One line of a list. art: a photo or gem, or nothing. */
 export const item = (id: string, art: string, name: string, note: string, on: boolean, ready: boolean) =>
   `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${art}<span><b>${name}</b><small>${note}</small></span></button>`;
-/** A picture of the building with a line under it. */
-export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
-export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
+/** One part of a menu. inside: what it shows while it is open. */
+export type Section = { id: string; icon: string; name: string; note: string; inside: string };
+/** The parts of a menu, one under the other. Only the open one shows what is in it. A tap arrives as part:<id>. */
+export const sections = (all: Section[], open: string) => `<div class="sections">${all.map(s => `<button class="head" data-id="part:${s.id}" aria-expanded="${s.id === open}"><i data-is="${s.icon}"></i><span><b>${s.name}</b>${s.note ? `<small>${s.note}</small>` : ''}</span><i class="fold"></i></button>${s.id === open && s.inside ? `<div class="within">${s.inside}</div>` : ''}`).join('')}</div>`;
+/** branches: a tree from tree.ts, to stand under the window. */
+export const deck = (list: string, detail: string, branches = '') => `<div class="deck${branches ? ' grown' : ''}"><div class="side list">${list}</div>${branches ? `<div class="mid"><div class="window"></div>${branches}</div>` : '<div class="window"></div>'}<div class="side detail">${detail}</div></div>`;
 export const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
 /** The button that starts a cable. */
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
@@ -109,12 +118,18 @@ export const act = (id: string, ok: boolean, label: string) => `<button class="b
 const NEXT: BuildingKind[] = ['solar', 'oxygen', 'foundry', 'habitat', 'workshop', 'battery', 'rig', 'hydro', 'command', 'medical', 'depot', 'spaceport', 'comms', 'armory', 'quarry'];
 export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: BuildingKind = NEXT.find(k => !findBuilding(g, k)) ?? 'solar'): void {
   const all = BUILDINGS.filter(k => !BLD[k].old && !(BLD[k].one && findBuilding(g, k))), b = BLD[seen], ok = canBuild(g, seen), cable = atHand(g, 'cable');
-  const list = all.map(k => { const n = countOnline(g, k), can = canBuild(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, can && canAfford(atBase(g), BLD[k].cost)); });
+  const ready = (k: BuildingKind) => canBuild(g, k) && canAfford(atBase(g), BLD[k].cost);
+  const line = (k: BuildingKind) => { const n = countOnline(g, k); return item(k, photo(thumbs[k]), BLD[k].name, (buildProblem(g, k) || (canAfford(atBase(g), BLD[k].cost) ? 'Materials at the base' : 'Needs materials')) + (n ? `, ${n} online` : ''), k === seen, ready(k)); };
+  const families = familiesOf(all), list = sections(families.map(f => {
+    const can = f.kinds.filter(ready).length;
+    return { id: f.id, icon: f.icon, name: f.name, note: can ? `${can} of ${f.kinds.length} you can build` : `${f.kinds.length} to build`, inside: f.kinds.map(line).join('') + (f.id === 'defense' ? tool('wall', 'Fence', 'Fence and walls', 'Close off the base, with gates where roads run through') : '') };
+  }), families.find(f => f.kinds.includes(seen))!.id);
   setStage(seen);
-  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + tool('wall', 'Fence', 'Fence and walls', 'Close off the base, with gates where roads run through') + list.join('') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it'), `<h3>${b.name}</h3><p>${b.text}</p>`
+  openSheet('Build', deck(tool('road', 'Road', 'Road', 'Buildings stand beside one') + wire(cable ? `You carry ${cable}, enough for ${cable * TUNE.cablePiece} m` : 'You carry none. The ship keeps it') + list, `<h3>${b.name}</h3><p>${b.text}</p>`
     + facts(['Time to build', span(b.time)], [b.power > 0 ? 'Makes' : 'Uses', b.power ? `${Math.abs(b.power)} kW` : 'No power'], ...(b.work ? [['Extra while working', `${b.work} kW`] as [string, string]] : []), ['Width', `${Math.round(b.radius * 2)} m`], ['Online now', String(countOnline(g, seen))])
     + '<h4>At the base now</h4>' + costList(g, b.cost, atBase(g)) + '<p class="hint">Mark out the place first, then carry the materials to it.</p>' + (g.s.roads.length || isMachine(seen) || isPost(seen) ? act(seen, ok, ok ? 'Mark out the place' : buildProblem(g, seen)) : act('road', true, 'Lay a road first'))), id => {
     if (id.startsWith('see:')) return openBuild(g, choose, id.slice(4) as BuildingKind);
+    if (id.startsWith('part:')) { const { kinds } = families.find(f => f.id === id.slice(5))!; return openBuild(g, choose, kinds.find(ready) ?? kinds[0]); }
     closeSheet();
     if (id === 'cable') startCable(g); else if (id === 'road') startRoad(g); else if (id === 'wall') startWalls(g); else choose(id as BuildingKind);
   }, undefined, 'build');
