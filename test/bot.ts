@@ -4,7 +4,7 @@ import { BLD, DIG, ITEMS, LEVELS, RECIPES, TUNE, ZERO, type BuildingKind, type C
 import { scan, trace } from '../src/finding.ts';
 import { atShip, bag, bagSize, findBuilding, isAboard, makeGame, me, nearestDeposit, rovers, stateToSave, suitAir, total, type Game } from '../src/game.ts';
 import { atHand as nearHand, putIn, roomLeft, spotOf, takeOut, whereIs } from '../src/hands.ts';
-import { begin, blocked, catchUp, finishLog, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
+import { begin, blocked, catchUp, finishLog, goAboard, goOutside, refill, pressAction, pressSecond, aimRoad, placingProblem, startCable, startPlacing, startRoad, tick } from '../src/simulation.ts';
 import { making, recipeFor, startJob } from '../src/jobs.ts';
 import { cableLength, cablePieces, gridOf, isPowered, placeOf } from '../src/power.ts';
 import { SHIP, isSite, levelOf, readSave, type MakeId } from '../src/state.ts';
@@ -16,7 +16,7 @@ import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts
 import { kindOf, type VehicleKind } from '../src/vehicles.ts';
 import { eventNow } from '../src/calendar.ts';
 import { WEAR, about, dustOf, harmOf, repairCost, startRepair, startSweep } from '../src/wear.ts';
-import { DOORWAY, offShip } from '../src/aboard.ts';
+import { offShip } from '../src/aboard.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
 
 /** On foot only what is on the back counts, even beside a rover with something in it. */
@@ -42,20 +42,15 @@ export class Bot {
   hiding = false;
   /** Something falls from the sky: into the ship until it is over, and then on with whatever it was. */
   hide(): void {
-    const g = this.g, drove = g.s.inRover, { mine } = g.input, ship = (x: number) => offShip(g.ship.heading, { x, z: DOORWAY.z }), straight = (to: Point, there: () => boolean) => {
-      for (let i = 0; !there() && i < 1200; i++) { const p = me(g), a = Math.atan2(to.x - p.x, to.z - p.z); g.input = { x: Math.sin(a) * 0.6, z: Math.cos(a) * 0.6, mine: false }; this.step(); }
-      this.stop();
-    };
+    const g = this.g, drove = g.s.inRover, { mine } = g.input;
     this.hiding = true;
     if (drove) { this.goHome(); pressSecond(g); this.step(); }
-    if (!isAboard(g)) {
-      this.goTo(ship(7.2), () => distanceTo(me(g), ship(7.2)) < 0.8);
-      for (let i = 0; g.ramp < 1 && i < 600; i++) this.step();
-      straight(ship(0), () => isAboard(g) && distanceTo(me(g), ship(0)) < 0.5);
-    }
+    // The button at the ship, since the rover can stand where the ramp comes down. So come from the other side.
+    for (const x of [-6, 6]) if (!isAboard(g)) { this.goTo(offShip(g.ship.heading, { x, z: -2 }), () => atShip(g, 3)); goAboard(g); this.step(); }
     assert.ok(isAboard(g), 'could not get into the ship');
     while (eventNow(g)) this.step();
-    straight(ship(7.2), () => distanceTo(me(g), ship(7.2)) < 0.6);
+    goOutside(g);
+    this.step();
     if (drove) this.board();
     g.input.mine = mine;
     this.hiding = false;
