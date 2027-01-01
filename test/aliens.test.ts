@@ -359,3 +359,18 @@ test('a Colossus only joins an attack once there is a cannon to stop it', () => 
     assert.deepEqual(h.s.wild!.raid!.waiting, g.s.wild.raid!.waiting);
   }
 });
+
+test('fighting them gives experience, and a nest counts for less than a burrow', () => {
+  const g = base(4), paid = () => g.s.skills!.by.Fighting ?? 0;
+  run(g, 1);
+  assert.equal(paid(), 0);
+  g.s.wild = { killed: 2, raids: 1, cleared: {} };
+  run(g, 1);
+  assert.equal(paid(), 2 * 12 + 150);
+  g.s.wild.cleared[7] = g.s.played;
+  run(g, 1);
+  assert.equal(paid(), 2 * 12 + 150 + 50);
+  Object.assign(g.s.wild, { felled: { matriarch: 1 } }); g.s.wild.cleared[1] = g.s.played;
+  run(g, 1);
+  assert.equal(paid(), 2 * 12 + 150 + 50 + 200 + 600);
+});
