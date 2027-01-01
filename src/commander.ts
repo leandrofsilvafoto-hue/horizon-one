@@ -54,7 +54,7 @@ export function openCommander(g: Game, seen: Seen | null = null): void {
       { id: 'equipment', icon: 'pack', name: 'Equipment', note: 'Tool, backpack, air and suit', inside: IDS.filter(i => !SLOTS[i].weapon).map(slot).join('') },
       { id: 'weapons', icon: 'primary', name: 'Weapons', note: armed ? `${armed} of 2 carried` : 'None carried', inside: IDS.filter(i => SLOTS[i].weapon).map(slot).join('') },
       { id: 'digging', icon: 'tool', name: 'What you can dig', note: `${MINERALS.filter(k => !digProblem(g, k)).length} of ${MINERALS.length} minerals`, inside: facts(...MINERALS.map((k): [string, string] => [RES[k].name, digProblem(g, k) || 'Yes'])) },
-    ], open) + '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';
+    ], open ?? '') + '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';
   }
   openSheet('Commander', `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side">${right}</div></div>`, id => {
     const [what, which] = id.split(':');

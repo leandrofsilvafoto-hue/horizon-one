@@ -1,5 +1,5 @@
 // The Missions tab: the main mission, the others, what each is waiting for, and everything that has been found, to read again.
-import { gearName } from './gear.ts';
+import { gearName, piecesOn } from './gear.ts';
 import { me, type Game } from './game.ts';
 import { distance } from './maths.ts';
 import { FOUNDATION, MISSIONS, follow, followed, standing, stepOf, wordsFor, type Mission } from './missions.ts';
@@ -42,7 +42,7 @@ export function openMissions(g: Game, see: string = followed(g)?.id ?? FOUNDATIO
     // The latest thing of it that has been seen stands in the window.
     const last = PLACES.filter((p: Place) => p.mission === m.id && isSeen(g, p.id)).at(-1);
     const sent = m.id === 'drop' ? cacheOf(g, 'drop') : m.id === 'cargo' || m.id === 'meridian' ? SITES.filter(o => (o.kind === 'lander') === (m.id === 'cargo') && isSpotted(g, o.id)).at(-1) : null;
-    setStage(sent ? `cache-${sent.id}` : last ? `at-${last.id}` : 'commander');
+    setStage(sent ? `cache-${sent.id}` : last ? `at-${last.id}` : 'commander', { armour: piecesOn(g.s) });
     const words = now?.progress(g) ?? '';
     detail = `<h3>${m.title}</h3><p>${m.about}</p>`
       + (state === 'closed' ? `<p class="hint">${m.after}</p>` : `<ol class="steps">${m.steps.slice(0, n).map(o => line(o.title, '', false)).join('')}${now ? line(now.title, wordsFor(g, now) + (words ? ` <em>${words}.</em>` : ''), true) : ''}${now ? more(m.steps.length - n - 1) : ''}</ol>`)

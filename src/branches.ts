@@ -1,6 +1,7 @@
 // How the menus are divided: kinds of buildings by what they are for, what a building makes by part, and how the things you make grow out of one another.
 import { BLD, SLOTS, UPG, type BuildingKind, type SlotId, type UpgradeId } from './data.ts';
 import type { Game } from './game.ts';
+import { GEAR, GEAR_IDS } from './gear.ts';
 import { clock } from './time.ts';
 import { isUpgrade, making, makesAt, whyNot, workOf } from './jobs.ts';
 import { levelOf, type Building, type MakeId } from './state.ts';
@@ -28,10 +29,11 @@ const PARTS: Partial<Record<BuildingKind, Part[]>> = {
   depot: [{ id: 'vehicles', icon: 'Rover', name: 'Vehicles', things: ['light', 'rover', 'digger'] }],
   workshop: [
     { id: 'gear', icon: 'pack', name: 'Your equipment', things: ['drill', 'pack', 'tank', 'shield', 'scanner'], whole: true },
+    { id: 'kit', icon: 'component', name: 'Suit components', things: ['leadWeave', 'ceramic', 'rebreather', 'loadFrame', 'steadyGrip', 'kneeServo'] },
     { id: 'goods', icon: 'Load', name: 'Components', things: ['circuit', 'powerCell'] },
     { id: 'vehicles', icon: 'Rover', name: 'Vehicles', things: ['light'] },
   ],
-  armory: [{ id: 'weapons', icon: 'primary', name: 'Weapons', things: ['pistol', 'shotgun', 'rifle', 'plasma'], whole: true, levels: true }, { id: 'goods', icon: 'Load', name: 'Ammunition', things: ['ammo'] }],
+  armory: [{ id: 'weapons', icon: 'primary', name: 'Weapons', things: ['pistol', 'shotgun', 'rifle', 'plasma'], whole: true, levels: true }, { id: 'armor', icon: 'suit', name: 'Armor', things: ['guardHead', 'guardChest', 'guardArms', 'guardLegs'], whole: true, levels: true }, { id: 'goods', icon: 'Load', name: 'Ammunition', things: ['ammo'] }],
   foundry: [{ id: 'metal', icon: 'Mine', name: 'Metal', things: ['ironBar', 'titanBar', 'cable'] }, { id: 'glass', icon: 'Load', name: 'Glass', things: ['glass', 'sandGlass'] }],
 };
 /** What things in a tree need, when it is not the thing that their rule names. */
@@ -53,7 +55,7 @@ const FIRST: Partial<Record<UpgradeId, { id: string; slot?: SlotId; name: string
 };
 export const firstOf = (id: string) => Object.values(FIRST).find(f => f.id === id);
 /** Symbols for things that are not goods. */
-export const ICONS: Partial<Record<MakeId, string>> = { drill: 'tool', core: 'tool', arm: 'Mine', pack: 'pack', tank: 'air', shield: 'suit', scanner: 'Scan', rack: 'Cargo', cell: 'Power', rover: 'Rover', light: 'Rover', spare: 'Rover', digger: 'Dig', pistol: 'pistol', shotgun: 'shotgun', rifle: 'rifle', plasma: 'plasma' };
+export const ICONS: Partial<Record<MakeId, string>> = { ...Object.fromEntries(GEAR_IDS.map(id => [id, GEAR[id].slot ?? 'component'])), drill: 'tool', core: 'tool', arm: 'Mine', pack: 'pack', tank: 'air', shield: 'suit', scanner: 'Scan', rack: 'Cargo', cell: 'Power', rover: 'Rover', light: 'Rover', spare: 'Rover', digger: 'Dig', pistol: 'pistol', shotgun: 'shotgun', rifle: 'rifle', plasma: 'plasma' };
 const place = (kind: BuildingKind) => BLD[kind].name.toLowerCase().replace('vehicle ', '');
 
 /** How one thing stands in this building, in a word or two. */

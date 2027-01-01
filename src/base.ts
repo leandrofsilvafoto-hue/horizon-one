@@ -21,7 +21,8 @@ import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
 import { refill, startCable } from './simulation.ts';
-import { weaponFacts } from './commander.ts';
+import { openPiece, weaponFacts } from './commander.ts';
+import { GEAR as WEAR, isGear, piecesOn, shareWords } from './gear.ts';
 import { carry, primaryOf, startPractice } from './weapons.ts';
 import { setStage, showGear } from './stage.ts';
 import { binShare, binSize, inBin, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
@@ -186,7 +187,8 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
     if (isLevel(now)) setStage(b.kind, { level: +now.slice(6) as 1 | 2 | 3 }); // how it will look
     else if (now === 'light' || now === 'digger' || (thing && isWeapon(thing))) setStage(now as 'light' | 'digger' | WeaponId);
     else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack' });
-    else if (b.kind === 'workshop' && part?.whole) { setStage('commander'); showGear(firstOf(now)?.slot ?? GEAR[now as keyof typeof GEAR] ?? null); }
+    else if (thing && isGear(thing)) { const slot = WEAR[thing].slot; setStage('commander', { armour: slot ? [...piecesOn(g.s).filter(p => WEAR[p].slot !== slot), thing] : piecesOn(g.s) }); showGear(slot ?? null); } // how it would look on you
+    else if (b.kind === 'workshop' && part?.whole) { setStage('commander', { armour: piecesOn(g.s) }); showGear(firstOf(now)?.slot ?? GEAR[now as keyof typeof GEAR] ?? null); }
     else setStage(b.kind, { level: levelOf(b), worn: b });
   }
   const held = (m: WeaponId) => m === primaryOf(g) ? 'On your back' : WEAPONS[m].slot === 'sidearm' ? 'On your thigh' : 'In the rack';
@@ -226,6 +228,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
     if (what === 'crew') return openCrew(g, atWork[0]?.who, { job: 'work', at: id });
     if (what === 'open') return openStorage(g, { at: 'building', id });
     if (what === 'drones') { const no = startPractice(g, b); closeSheet(); if (no) g.events.push({ type: 'toast', text: no + '.' }); return; }
+    if (what === 'piece' && thing && isGear(thing)) return openPiece(g, thing);
     if (what === 'carry') { carry(g, now as WeaponId); return show(now, true); }
     if (what === 'air') { refill(g); return closeSheet(); }
     if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(thing!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
@@ -247,10 +250,11 @@ const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portF
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
   if (isWeapon(id) && done) return `<h3>${m.name}</h3><p>${m.text}</p>` + weaponFacts(g, id) + (WEAPONS[id].slot === 'sidearm' ? '' : act('carry', id !== primaryOf(g), id === primaryOf(g) ? 'You carry this one' : 'Carry this one'));
+  if (isGear(id) && done) return `<h3>${m.name}</h3><p>${m.text}</p><p><b>${shareWords(WEAR[id].gives)}.</b></p>` + act('piece', true, 'See it on your suit');
   const kind = (Object.keys(VEHICLES) as VehicleKind[]).find(k => VEHICLES[k].made === id), about = kind ? vehicleFacts(g, kind) : '';
   if (m.at !== b.kind) return `<h3>${m.name}</h3><p>${m.text}</p>` + about + (isUpgrade(id) && g.s.upgrades[id] ? act('make', false, 'You have this') : '<h4>At the base now</h4>' + costList(g, m.takes, atBase(g)) + facts(['Takes', span(m.time)]) + act('make', false, `Made at the ${BLD[m.at].name.toLowerCase()}`));
   const bring = lacks(b, m.takes, m.once ? 1 : TUNE.queue), can = ITEMS.some(k => bring[k] && atHand(g, k)), out = readyIn(b), ready = ITEMS.reduce((n, k) => n + (out[k] ?? 0), 0);
-  return `<h3>${m.name}</h3><p>${m.text}</p>` + (done ? '' : costList(g, m.takes, b.tray ?? {}, b.id) + (can ? `<button class="big again" data-id="fill">Put in what you carry for this</button>` : ''))
+  return `<h3>${m.name}</h3><p>${m.text}</p>` + (isGear(id) ? `<p><b>${shareWords(WEAR[id].gives)}.</b></p>` : '') + (done ? '' : costList(g, m.takes, b.tray ?? {}, b.id) + (can ? `<button class="big again" data-id="fill">Put in what you carry for this</button>` : ''))
     + (isWeapon(id) ? weaponFacts(g, id) : '') + about + facts(...(done ? [] : [['Takes', span(m.time)]] as [string, string][]), ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`)
     + (ready ? `<button class="big again" data-id="take">Take what is ready, ${ready}</button>` : '');

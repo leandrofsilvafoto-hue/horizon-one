@@ -110,8 +110,6 @@ export type Section = { id: string; icon: string; name: string; note: string; in
 export const sections = (all: Section[], open: string) => `<div class="sections">${all.map(s => `<button class="head" data-id="part:${s.id}" aria-expanded="${s.id === open}"><i data-is="${s.icon}"></i><span><b>${s.name}</b>${s.note ? `<small>${s.note}</small>` : ''}</span><i class="fold"></i></button>${s.id === open && s.inside ? `<div class="within">${s.inside}</div>` : ''}`).join('')}</div>`;
 /** branches: a tree from tree.ts, to stand under the window. */
 export const deck = (list: string, detail: string, branches = '') => `<div class="deck${branches ? ' grown' : ''}"><div class="side list">${list}</div>${branches ? `<div class="mid"><div class="window"></div>${branches}</div>` : '<div class="window"></div>'}<div class="side detail">${detail}</div></div>`;
-/** Headings that open one at a time. A tap on one arrives as part:<id>. */
-export const sections = (all: { id: string; icon: string; name: string; note: string; inside: string }[], open: string | null) => `<div class="parts">${all.map(o => `<section class="part${o.id === open ? ' open' : ''}"><button data-id="part:${o.id}" aria-expanded="${o.id === open}"><i data-is="${o.icon}"></i><span><b>${o.name}</b><small>${o.note}</small></span><i data-is="${o.id === open ? 'Tuck' : 'Untuck'}"></i></button>${o.id === open ? `<div>${o.inside}</div>` : ''}</section>`).join('')}</div>`;
 export const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
 /** The button that starts a cable. */
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
