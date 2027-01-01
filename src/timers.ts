@@ -55,8 +55,9 @@ export function showTimers(g: Game | null, on: boolean, d: number): void {
       show(s.box, !!o);
       if (!o) return;
       const { text, share, item, bad } = o.sign!, key = `${item}|${bad}|${share === undefined}`;
-      if (key !== s.key) { s.key = key; s.box.children[0].innerHTML = item ? symbol(item) : ''; s.box.className = [bad ? 'bad' : '', share === undefined ? 'plain' : '', item ? '' : 'bare'].join(' '); if (item) s.box.title = RES[item].name; }
-      if (s.box.children[1].textContent !== text) { s.box.children[1].textContent = text; s.wide = s.box.offsetWidth; }
+      if (key !== s.key) { s.key = key; s.wide = 0; s.box.children[0].innerHTML = item ? symbol(item) : ''; s.box.className = [bad ? 'bad' : '', share === undefined ? 'plain' : '', item ? '' : 'bare'].join(' '); if (item) s.box.title = RES[item].name; }
+      if (s.box.children[1].textContent !== text) { s.box.children[1].textContent = text; s.wide = 0; }
+      s.wide ||= s.box.offsetWidth;
       if (share !== undefined) (s.box.children[2] as HTMLElement).style.setProperty('--share', share.toFixed(3));
     });
   }

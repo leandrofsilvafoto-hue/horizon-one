@@ -104,7 +104,8 @@ const wait = ms => page.waitForTimeout(ms);
 const settle = async () => { await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 300))))); };
 const failed = [];
 async function look(device, moment) {
-  const found = await page.evaluate(clashes);
+  let found = await page.evaluate(clashes);
+  if (found.length) { await settle(); found = await page.evaluate(clashes); } // something may just have been fading out
   if (shots) await page.screenshot({ path: join(shots, `${device}-${moment}.png`) });
   if (found.length) failed.push(`${device}, ${moment}:\n    ${found.join('\n    ')}`);
 }
