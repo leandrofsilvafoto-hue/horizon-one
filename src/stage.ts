@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { BLD, WEAPONS, type BuildingKind, type SlotId, type WeaponId } from './data.ts';
 import { GUNS, makeGun } from './guns.ts';
-import type { GearId } from './gear.ts';
+import type { ArmourSlot, GearId } from './gear.ts';
 import { LOOK } from './look.ts';
 import { clamp, lerp, turn } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
@@ -11,6 +11,8 @@ import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
 import { stillPost } from './guard.ts';
 import { ROOMY, stillRelic } from './relics.ts';
+import { cacheRoom, stillCache } from './caches.ts';
+import type { CacheId } from './salvage.ts';
 import type { PlaceId } from './places.ts';
 import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
 import type { VehicleKind } from './vehicles.ts';
@@ -21,7 +23,7 @@ import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
-export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId | `at-${PlaceId}`;
+export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId | `at-${PlaceId}` | `cache-${CacheId}`;
 type Fit = { armour?: readonly GearId[]; primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
@@ -77,7 +79,11 @@ function rings(): T.Texture {
 }
 
 /** Where to look for each piece of gear, and where on the suit its line ends. */
-const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
+const GEAR: Record<SlotId | ArmourSlot, View & { at: [number, number, number] }> = {
+  head: { yaw: 0.45, pitch: 0.06, y: 1.66, size: 0.85, at: [0.1, 1.78, 0.1] },
+  chest: { yaw: 0.35, pitch: 0.08, y: 1.34, size: 1.15, at: [0.08, 1.4, 0.2] },
+  arms: { yaw: 0.75, pitch: 0.08, y: 1.22, size: 1.3, at: [0.29, 1.47, 0.03] },
+  legs: { yaw: 0.4, pitch: 0.08, y: 0.5, size: 1.35, at: [0.13, 0.56, 0.1] },
   tool: { yaw: -0.75, pitch: 0.1, y: 1.2, size: 1.65, at: [-0.25, 1.12, 0.42] },
   pack: { yaw: PI - 0.55, pitch: 0.12, y: 1.36, size: 1.35, at: [0, 1.42, -0.3] },
   air: { yaw: PI + 0.95, pitch: 0.1, y: 1.4, size: 1.25, at: [-0.2, 1.46, -0.2] },
@@ -86,19 +92,22 @@ const GEAR: Record<SlotId, View & { at: [number, number, number] }> = {
   sidearm: { yaw: -0.95, pitch: 0.06, y: 1.0, size: 1.3, at: [-0.23, 0.9, 0.03] },
 };
 /** Seen from the front, the things on the back are pointed at where they stick out. */
-const FRONT: Partial<Record<SlotId, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
+const FRONT: Partial<Record<SlotId | ArmourSlot, [number, number, number]>> = { pack: [0.13, 1.63, -0.2], air: [0.225, 1.43, -0.2] };
 const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
 const SIZE: Record<string, number> = { light: 2, heavy: 3.7, digger: 4.4 };
 const isGun = (to: string): to is WeaponId => to in WEAPONS;
 const isPlace = (to: string): to is `at-${PlaceId}` => to.startsWith('at-');
+const isCache = (to: string): to is `cache-${CacheId}` => to.startsWith('cache-');
+/** Things that lie out on the planet: how wide and how high they are. */
+const roomOf = (to: string): [number, number] | null => isPlace(to) ? ROOMY[to.slice(3) as PlaceId] : isCache(to) ? cacheRoom(to.slice(6) as CacheId) : null;
 const drives = (to: string): to is VehicleKind => to in SIZE;
 let vehicle: VehicleMesh | null = null;
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
 let level: 1 | 2 | 3 = 1;
 /** The real thing that is shown, with its damage and dust, or none for something new. */
 let worn: Worn | undefined, dress: ReturnType<typeof wearAlone> | undefined;
-let gear: SlotId | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
+let gear: SlotId | ArmourSlot | null = null, view: View = WHOLE, now: View = { ...WHOLE }, spun = 0, spin = 0, touched = 0, time = 0;
 
 /** Show something, or null to go back to the planet. */
 export function setStage(to: Subject | null, fit: Fit = {}): void {
@@ -122,12 +131,13 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
       clear = () => discard(group);
     }
     else if (isPlace(to)) { const group = thing = stillRelic(to.slice(3) as PlaceId); clear = () => discard(group); }
+    else if (isCache(to)) { const group = thing = stillCache(to.slice(6) as CacheId); clear = () => discard(group); }
     else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); dress = vehicle?.wear ?? wearAlone(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
-    const r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : isPlace(to) ? ROOMY[to.slice(3) as PlaceId][0] : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.46 : to === 'plasma' ? 1.16 : 1.04 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : isPlace(to) ? { yaw: 0.6, pitch: 0.3, y: ROOMY[to.slice(3) as PlaceId][1] * 0.45, size: max(r * 2.3, ROOMY[to.slice(3) as PlaceId][1] * 1.35) } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
+    const out = roomOf(to), r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : out ? out[0] : BLD[to as BuildingKind].radius;
+    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.46 : to === 'plasma' ? 1.16 : 1.04 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : out ? { yaw: 0.6, pitch: 0.3, y: out[1] * 0.45, size: max(r * 2.3, out[1] * 1.35) } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to as BuildingKind].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to as BuildingKind].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;
@@ -144,7 +154,7 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
   if (vehicle) fitOut(vehicle, !!fit.arm, !!fit.rack);
 }
 /** Turn the commander to show one piece of gear, or null for all of them. */
-export function showGear(slot: SlotId | null): void { gear = slot; spun = 0; }
+export function showGear(slot: SlotId | ArmourSlot | null): void { gear = slot; spun = 0; }
 /** Work out the commander's fine body while the game starts, so the menu opens at once. */
 export const readyStage = () => makeMan(LOOK.accent, 1, true).discard();
 
@@ -177,7 +187,7 @@ export function moveStage(d: number): T.Scene | null {
 
 const spot = new T.Vector3();
 /** Where a piece of gear is on the screen. */
-export function gearOnScreen(slot: SlotId): { x: number; y: number } {
+export function gearOnScreen(slot: SlotId | ArmourSlot): { x: number; y: number } {
   spot.set(...(gear ? GEAR[slot].at : FRONT[slot] ?? GEAR[slot].at)).project(camera);
   return { x: (spot.x + 1) / 2 * innerWidth, y: (1 - spot.y) / 2 * innerHeight };
 }

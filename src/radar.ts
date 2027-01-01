@@ -9,6 +9,8 @@ import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
 import { mineFound } from './finding.ts';
 import { aimNow, goalOf } from './missions.ts';
 import { PLACES, isSeen } from './places.ts';
+import { cacheOf, isEmpty, isOpened, isSpotted } from './salvage.ts';
+import { SITES } from './sites.ts';
 import { isFree, seamsKnown } from './underground.ts';
 import { fields } from './vents.ts';
 import { look } from './view.ts';
@@ -162,6 +164,15 @@ export function drawRadar(g: Game): void {
   for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const o of PLACES) if (isSeen(g, o.id)) { const at = near(p, o), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, n = 8 * small; c.strokeStyle = LOOK.relic.mark; c.lineWidth = 3; c.beginPath(); c.moveTo(x - n, y); c.lineTo(x, y - n * 1.3); c.lineTo(x + n, y); c.lineTo(x, y + n * 1.3); c.closePath(); c.stroke(); }
+  // What HELIX left behind: a crate, filled in while there is still something in it.
+  for (const id of [...SITES.map(o => o.id), 'drop' as const]) if (isSpotted(g, id)) {
+    const o = cacheOf(g, id), at = o && near(p, o), n = 7 * small, full = !isOpened(g, id) || !isEmpty(g, id);
+    if (!at || (id === 'drop' && !full)) continue;
+    const x = (at.x - p.x) * scale, y = (at.z - p.z) * scale;
+    c.globalAlpha = full ? 1 : 0.5; c.strokeStyle = c.fillStyle = LOOK.armour.mark; c.lineWidth = 3; c.strokeRect(x - n, y - n, n * 2, n * 2);
+    if (full) c.fillRect(x - n * 0.45, y - n * 0.45, n * 0.9, n * 0.9);
+  }
+  c.globalAlpha = 1;
   for (const o of s.people ?? []) dot(o, 4 * small, R.home);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();

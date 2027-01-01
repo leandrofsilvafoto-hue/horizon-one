@@ -168,7 +168,9 @@ async function savesAndOffline() {
 
   // The commander menu: every slot shows, a tap picks one, and the tabs lead to the other menus.
   await page.tap('#commander');
-  assert.equal(await page.locator('.slot').count(), 6);
+  assert.equal(await page.locator('.slot').count(), 4, 'four places for armor');
+  await page.tap('[data-id="part:equipment"]');
+  assert.equal(await page.locator('.slot').count(), 4, 'one group is open at a time');
   await page.tap('[data-id=pack]');
   assert.equal(await page.getAttribute('[data-id=pack]', 'aria-pressed'), 'true');
   await page.waitForTimeout(1500);

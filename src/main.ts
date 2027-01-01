@@ -19,6 +19,8 @@ import { openCrew } from './crewpage.ts';
 import { openMissions } from './missionpage.ts';
 import { placeOf } from './places.ts';
 import { showRelics } from './relics.ts';
+import { showCaches } from './caches.ts';
+import { openLoot } from './lootpage.ts';
 import { showCabin, viewCabin } from './cabin.ts';
 import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
@@ -141,6 +143,7 @@ async function quit(): Promise<void> {
   showPosts(null, { x: 0, z: 0 }, 0);
   showStakes(null);
   showRelics(null, { x: 0, z: 0 }, 0);
+  showCaches(null, { x: 0, z: 0 }, 0);
   showRigs([], { x: 0, z: 0 }, 0);
   showCollectors([], { x: 0, z: 0 }, 0);
   showQuarries([], {}, { x: 0, z: 0 }, 0);
@@ -169,6 +172,7 @@ function handle(e: GameEvent): void {
     case 'openCrew': letGo(); return openCrew(game!, e.who);
     case 'aboard': letGo(); return openShipStation(game!, e.station);
     case 'finding': { letGo(); const o = placeOf(e.place); return openFinding(o.name, o.log); }
+    case 'loot': letGo(); return openLoot(game!, e);
     case 'openWall': letGo(); return openWall(game!, e.wall);
     case 'soundAt': return heardAt(e.name, e);
     case 'fire': return turretShot(game!, e);
@@ -299,6 +303,7 @@ function frame(now: number): void {
     showWalls(g, d);
     showPosts(g, who, playing ? d : 0);
     showRelics(g, who, playing ? d : 0);
+    showCaches(g, who, playing ? d : 0);
     showStakes(g);
     showCables(g, here);
     show(el('crewTab'), g.s.crew > 0);

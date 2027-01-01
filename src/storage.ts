@@ -44,18 +44,18 @@ export function openStorage(g: Game, place: PlaceId, again = false): void {
   if (!again) {
     picks = { side: 'mine', count: new Map() };
     holder = 0;
-    setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b), worn: b } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack, worn: place.at === 'rover' ? g.s.rover! : undefined });
+    if (place.at === 'cache') setStage(`cache-${place.id}`); else setStage(b ? b.kind : place.at === 'ship' ? 'ship' : kindOf(g.s.rover!), b ? { level: levelOf(b), worn: b } : { arm: !!g.s.upgrades.arm, rack: !!g.s.upgrades.rack, worn: place.at === 'rover' ? g.s.rover! : undefined });
   }
   // Beside the parked rover, its cargo is the other side of the page and not one of the things you carry with.
   const own = place.at === 'rover' ? mine.slice(0, 1) : mine, me = own[Math.min(holder, own.length - 1)], show = () => openStorage(g, place, true);
   // Things move on by themselves while the page is open, so never hold on to more than there is.
   for (const [k, n] of picks.count) { const most = (picks.side === 'mine' ? me : theirs).things()[k]; if (!most) picks.count.delete(k); else if (n > most) picks.count.set(k, most); }
   const tabs = own.length > 1 ? `<div class="pick">${own.map((o, i) => `<button data-id="with:${i}" aria-pressed="${o.name === me.name}">${o.name}</button>`).join('')}</div>` : '';
-  const chest = place.at === 'building' && !!place.station, note = place.at === 'ship' ? 'The hold has room for everything. Buildings can’t reach it, so carry them what they need.'
+  const chest = place.at === 'building' && !!place.station, note = place.at === 'cache' ? 'What you leave here stays here. You can come back for it.' : place.at === 'ship' ? 'The hold has room for everything. Buildings can’t reach it, so carry them what they need.'
     : chest ? 'Things put away here are kept aside.' : b && hasTray(b.kind) ? `Uses ${ITEMS.filter(k => usedAt(b.kind, k)).map(k => RES[k].name.toLowerCase()).join(', ')}.` : b?.kind === 'quarry' ? [rigProblem(g, b), 'Takes the stone and sand your excavator brings.'].filter(Boolean).join('. ') : b ? rigProblem(g, b) : 'Load it here, or straight from any building it is parked beside.';
   const parked = place.at === 'rover' ? g.s.rover! : null, tank = !!parked && vehicleOf(parked).air > 0;
   const air = (tank ? meter('Its own air tank', `${Math.round(airOf(parked) * 100)}%`, airOf(parked)) : '') + ((place.at === 'ship' || tank) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen < 0.995 ? `Fill your suit, ${Math.round(g.s.oxygen * 100)}% now` : 'Your suit is full') : '') + (place.at === 'ship' && !g.s.inRover && !isAboard(g) ? '<button class="big again" data-id="board">Go inside</button>' : '');
-  openSheet(place.at === 'ship' ? 'The ship' : place.at === 'rover' ? vehicleOf(g.s.rover!).name : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
+  openSheet(place.at === 'cache' ? theirs.name : place.at === 'ship' ? 'The ship' : place.at === 'rover' ? vehicleOf(g.s.rover!).name : chest ? `${BLD[b!.kind].name}, ${theirs.name.toLowerCase()}` : BLD[b!.kind].name,
     deck(tabs + side('mine', me, theirs, 'You carry nothing.'), air + side('theirs', theirs, me, 'Empty.') + (note ? `<p class="hint">${note}</p>` : '') + (parked ? upkeep(g, parked) : '')), tap => {
       if (parked && upkeepTap(g, parked, tap, show)) return;
       const [what, which, item] = tap.split(':') as [string, Side, ItemKind];

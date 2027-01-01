@@ -67,6 +67,12 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Get up"] { --icon: url("./icons/bed.svg"); }
 [data-is="Tuck"] { --icon: url("./icons/chevron-up.svg"); }
 [data-is="Untuck"] { --icon: url("./icons/chevron-down.svg"); }
+[data-is="head"] { --icon: url("./icons/helmet.svg"); }
+[data-is="chest"] { --icon: url("./icons/shirt.svg"); }
+[data-is="arms"] { --icon: url("./icons/hand-grab.svg"); }
+[data-is="legs"] { --icon: url("./icons/shoe.svg"); }
+[data-is="component"] { --icon: url("./icons/cpu.svg"); }
+[data-is="Back"] { --icon: url("./icons/arrow-back-up.svg"); }
 [data-is="air"] { --icon: url("./icons/cylinder.svg"); }
 [data-is="primary"], [data-is="shotgun"] { --icon: url("./icons/hx-shotgun.svg"); }
 [data-is="sidearm"], [data-is="pistol"] { --icon: url("./icons/hx-pistol.svg"); }

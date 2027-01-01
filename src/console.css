@@ -64,6 +64,12 @@ dl.long div { justify-content: flex-start; font-size: 15px; } dl.long dt { flex:
 .slot small { font-size: 12px; color: var(--muted); }
 .slot em { font: 500 12px/1.3 var(--mono); text-align: right; max-width: 82px; }
 .slot.locked { border-style: dashed !important; } .slot.locked b, .slot.locked em { color: var(--muted); }
+.part > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; text-align: left; } .part { margin-bottom: 7px; } .part > button span { flex: 1; } .part b { display: block; font: 400 14px/1.4 var(--display); } .part small { font-size: 12px; color: var(--muted); } .part > button i::before { margin: 0; } .part > div { padding: 8px 0 8px 10px; border-left: 1px solid var(--hair); }
+#sheet .kit { border-style: solid !important; margin-top: 0; } .kit > i::before { width: 22px; height: 22px; }
+#sheet .back { min-height: 40px; margin-bottom: 8px; font-size: 14px; }
+.about > p.gives { margin-top: -4px; font-weight: 600; } .seats { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 8px; } .seats i { width: 9px; height: 9px; border: 1px solid var(--muted); transform: rotate(45deg); } .seats i.on { background: var(--action); border-color: var(--action); } .seats span { margin-left: 6px; }
+.goods.one { grid-template-columns: 1fr; margin-bottom: 12px; } .prize { padding: 0 0 16px; margin-bottom: 16px; border-bottom: 1px solid var(--hair); } .prize > small { font-size: 13px; color: var(--muted); } .prize .hint { padding: 0; }
+.detail .story { font-size: 15px; }
 .about { font-size: 14px; padding: 12px 0 0; } .hint { font-size: 14px; color: var(--muted); padding-top: 10px; }
 .plan { display: block; width: 100%; max-height: 84px; margin: 2px 0 12px; fill: none; stroke: var(--muted); stroke-width: .7; stroke-linejoin: round; }
 .hold header { display: flex !important; justify-content: space-between; min-height: 0 !important; margin: 20px 0 8px; }
