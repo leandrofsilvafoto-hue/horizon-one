@@ -112,7 +112,7 @@ const LONG = {
 const talk = words => {
   const g = window.horizon.game, goal = document.getElementById('goal').children;
   g.events.push({ type: 'radio', text: words.radio }, { type: 'toast', text: words.toast, time: 60 });
-  goal[1].textContent = words.title; goal[2].textContent = words.text;
+  goal[1].textContent = words.title; (goal[2].querySelector('.words') ?? goal[2]).textContent = words.text;
   goal[3].innerHTML = ['Metal plate', 'Glass', 'Electronics', 'Structural parts'].map(n => `<div style="--share:.5">${document.querySelector('#stores .symbol').outerHTML}<span>${n}</span><b>12<small>/24</small></b><i></i></div>`).join('');
   document.getElementById('goal').classList.remove('brief');
 };
