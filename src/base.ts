@@ -18,7 +18,7 @@ import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, is
 import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
-import { FLIGHT, callShip, portShip } from './port.ts';
+import { FLIGHT, callShip, hasLanded, portShip } from './port.ts';
 import { refill, startCable } from './simulation.ts';
 import { weaponFacts } from './commander.ts';
 import { carry, primaryOf, startPractice } from './weapons.ts';
@@ -76,7 +76,7 @@ const PAGES: Record<BuildingKind, (g: Game, mine: Building[], line: Grid) => str
   hydro: g => stored(g, 'water', 'organics', 'meals'),
   depot: g => { const all = rovers(g.s); return facts(['Bays in use', `${housed(g)} of ${bays(g)}`]) + all.map(r => { const v = vehicleOf(r); return meter(v.name, `${round(r.charge * 100)}%, ${round(r.charge * rangeOf(g.s.upgrades, r))} m`, r.charge) + (v.air ? meter('Its air tank', round(airOf(r) * 100) + '%', airOf(r)) : ''); }).join('') + fitted(g, 'depot'); },
   pad: g => facts(['Crew landed', String(g.s.crew)]),
-  spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.crew ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
+  spaceport: g => facts(['Ship two', g.portFlight ? g.portFlight.up ? 'Climbing' : 'Coming down' : portShip(g) ? 'On the deck' : g.s.resupply ? 'Fetching your new crew' : hasLanded(g) ? 'In orbit' : 'Waiting for a call'], ['Crew landed', String(g.s.crew)]) + (g.portFlight ? meter(g.portFlight.up ? 'To orbit' : 'To the deck', clock(ceil(FLIGHT - g.portFlight.t)), g.portFlight.t / FLIGHT) : ''),
   reactor: (g, mine, l) => meter('Making now', `${sum(mine, b => makes(b, 1))} kW, day and night`, 1) + flow(g, l),
   collector: (g, mine) => mine.map((b, i) => { const kind = RES[seamOf(b)!.kind].name; return meter(mine.length > 1 ? `Collector ${i + 1}, ${kind.toLowerCase()}` : `${kind} in the tank`, `${b.ore ?? 0}/${binSize(b)}`, binShare(b)) + facts(['Gathers', rigProblem(g, b) || `${(3600 / rigTime(b)).toFixed(0)} units an hour`]); }).join('') + `<p class="hint">Walk or drive up and take out what you need. ${g.s.crew ? 'Or send somebody from your crew to fetch it.' : 'Once your crew has landed, they can fetch it for you.'}</p>`,
   well: (g, mine, l) => PAGES.collector(g, mine, l),

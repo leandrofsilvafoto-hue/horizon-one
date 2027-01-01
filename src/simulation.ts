@@ -23,6 +23,8 @@ import {
   LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
   airRover, drills, me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
+import { runWild } from './aliens.ts';
+import { runResupply } from './resupply.ts';
 import { postWorks, runPosts } from './defenses.ts';
 import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
 import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
@@ -70,6 +72,7 @@ export function tick(g: Game): void {
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   runArms(g, TICK, g.input.mine);
+  runWild(g, TICK);
   mine(g, TICK);
   runSweep(g, TICK);
   runBase(g, TICK);
@@ -89,12 +92,12 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order);
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || !!g.s.resupply || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order);
 /** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g);
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, resupplied = !!s.resupply, brought = g.brought, lay = inTreatment(g);
   g.events = [];
   if (alarmOn(g) && !eventNow(g)) delete s.big!.alarm; // somebody forgot to turn it off
   g.away = true;
@@ -112,7 +115,7 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(resupplied && !s.resupply ? ['new crew landed'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
   return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}${short ? ` Your crew need you: ${short}.` : ''}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
@@ -447,6 +450,7 @@ function runBase(g: Game, d: number, away = false): void {
   runCalendar(g, d, () => wakeUp(g));
   runStorms(g, d);
   runPeople(g, d);
+  runResupply(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {
       if (ITEMS.some(k => siteNeeds(b, k))) continue;
@@ -859,7 +863,8 @@ function stepCutscene(g: Game, d: number): void {
   if ((c.t += d) < c.length) return;
   g.cutscene = null;
   if (c.kind === 'blackout') {
-    Object.assign(g.s, { x: 5, z: 9, heading: 0 });
+    // Out of reach of whatever did it: inside the ship, or else at the foot of it.
+    Object.assign(g.s, c.why === 'wound' ? { ...offShip(g.ship.heading, { x: 0.4, z: 1.9 }), heading: g.ship.heading } : { x: 5, z: 9, heading: 0 });
     radio(g, RADIO.blackout(!!c.lost, c.why ?? 'air'));
     return;
   }

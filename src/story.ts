@@ -168,6 +168,14 @@ export const RADIO = {
   dustComes: 'There is a wall of dust on the horizon, Commander, and it is coming your way. Your solar arrays will make next to nothing until it is gone, and that can take a day. Fill the batteries and switch off what you can spare.',
   dustHits: 'The dust is here. Stay close to what you know, it is easy to get lost out there. Watch your batteries.',
   dustGoes: 'The dust is settling, Commander. Everything out there is buried in sand, your solar arrays too. Brush them off, or they will only give you a part of their power.',
+  burrow: 'Commander, something has dug its way up through the ice ahead of you. Our instruments say it is warm in there. We have no name for it. Keep your distance, or keep a weapon in your hand.',
+  met: 'Those are alive. Commander, that is life, and it does not want you there. Get back to your rover, or open fire.',
+  cleared: (n: number) => `The burrow has gone quiet. There were ${n} units of iridium grown into its walls, and they are yours now. They will dig a new one sooner or later, but you have bought the base some peace.`,
+  raid: (way: string) => `Movement on the ${way} side, Commander, a lot of it. They are coming for the base. You have about a minute and a half. Get your crew inside, load your weapon, and see that your turrets have power.`,
+  raidOver: (n: number) => `They are gone, Commander. The base is still standing. ${n ? `${n === 1 ? 'One thing is' : `${n} things are`} broken. Repair ${n === 1 ? 'it' : 'them'} before they come back.` : 'Nothing is broken. That is how you hold a planet.'}`,
+  fallen: (name: string, first: boolean) => `We have lost ${name}.${first ? ' Commander, I am so sorry. Their name stays on the wall up here. When you are ready, ask for somebody to take their place, in Crew or at the communications hub.' : ' You can ask for somebody to take their place, in Crew or at the communications hub.'}`,
+  asked: (n: number, time: string) => `Understood, Commander. We are waking ${n === 1 ? 'somebody' : `${n} people`} and sending ship two up to fetch them. It will take ${time}.`,
+  relief: (names: string) => `Ship two is down. ${names} ${names.includes(' and ') ? 'are' : 'is'} on the ground and waiting for orders.`,
   back: (title: string) => `Welcome back, Commander. ${title}.`,
 };
 

@@ -10,6 +10,7 @@ import { isRested, type Sleep } from './sleep.ts';
 import type { Dig } from './digging.ts';
 import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
+import { newWild, packRaid, type AlienCall, type AlienKind, type WildNow } from './aliens.ts';
 import { newArms, type ArmsNow, type Mark } from './weapons.ts';
 import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
@@ -43,6 +44,10 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; ends: { x: number; z: number; up: number; hit: boolean }[] } // up: height as the ground counts it. hit: something stopped it
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
+  | { type: 'alien'; name: AlienCall; what: AlienKind; x: number; z: number } // what the creatures do, for sound and splashes
+  | { type: 'crewShot'; who: number; to: Point & { up: number } } // a guard fires
+  | { type: 'fallen'; who: number; x: number; z: number }
+  | { type: 'hurt'; share: number } // the commander was hit, by this share of their health
   | { type: 'save' };
 export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place' | 'refuse' | 'rotate' | 'craft' | 'enter' | 'exit' | 'rampDown' | 'rampUp' | 'touchdown' | 'scan' | 'alarm' | 'draw' | 'stow' | 'reload' | 'shells' | 'cell' | 'empty' | 'crash' | 'warning' | 'caution' | 'pip' | 'lever' | 'allClear';
 
@@ -96,6 +101,7 @@ export type Game = {
   mining: boolean;
   arms: ArmsNow; // the commander's weapons, see weapons.ts
   marks: Mark[]; // everything there is to shoot at
+  wild: WildNow; // the creatures that are about, see aliens.ts
   exposed: number; // radiation taken in each second
   harm: Harm | null; // what is taking health away right now
   choking: boolean; hot: boolean; // to say it once
@@ -127,7 +133,7 @@ export function makeGame(s: State): Game {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], wild: newWild(), exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -139,7 +145,8 @@ export function stateToSave(g: Game): State {
   g.s.found = [...g.found];
   if (isAboard(g)) g.s.aboard = true; else delete g.s.aboard;
   g.s.savedAt = Date.now();
-  return structuredClone(g.s);
+  const wild = packRaid(g);
+  return structuredClone(wild ? { ...g.s, wild } : g.s);
 }
 
 /** Is something this close to the hull of the ship? */

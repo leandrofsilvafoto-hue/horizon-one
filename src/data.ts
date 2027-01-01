@@ -270,7 +270,7 @@ export const TUNE = {
   awayMost: 7 * 24 * hour, // seconds the base works on by itself while the game is closed
 };
 
-/** The four aboard the Long Patience. good: what they do better than the others. */
+/** The people aboard the Long Patience. The first four come down together, the others take the place of somebody who died. good: what they do better than the others. */
 export type Trade = 'dig' | 'build' | 'grow' | 'craft';
 export const PEOPLE: { name: string; trade: string; text: string; good: Trade }[] = [
   { name: 'Duarte', trade: 'Engineer', text: 'Better than the others at putting up and improving buildings.', good: 'build' },
@@ -278,6 +278,7 @@ export const PEOPLE: { name: string; trade: string; text: string; good: Trade }[
   { name: 'Lindgren', trade: 'Botanist', text: 'Better than the others with plants, meals, water and air.', good: 'grow' },
   { name: 'Sato', trade: 'Machinist', text: 'Better than the others at the foundry, the workshop and the depot.', good: 'craft' },
 ];
+for (const name of ['Haddad', 'Moreau', 'Kiplagat', 'Novak', 'Reyes', 'Tanaka', 'Oyelaran', 'Berg', 'Silveira', 'Petrov', 'Nakamura', 'Costa', 'Iversen', 'Mbeki', 'Fontaine', 'Rahman']) PEOPLE.push({ ...PEOPLE[PEOPLE.length % 4], name }); // the same four trades, over and over
 /** How the crew work and live. Every number is a guess, made to be changed after playing. */
 export const CREW = {
   stroll: 1.75, run: 3, // metres a second
@@ -297,6 +298,9 @@ export const CREW = {
   offDuty: [9, 18] as [number, number], // the hours in which guards sleep, because they stand watch at night
   manned: { range: 1.25, shots: 1.5 }, // times as far and as fast with somebody at the turret
   awake: 4320, sleep: 600, // seconds from rested to worn out, and back
+  flee: 24, dash: 4.4, // metres from which they run from a creature, and how fast
+  weak: 0.4, // health below which they stay inside until they are better
+  heals: 1500, healsCared: 400, // seconds from nearly dead to well, in a bed or the ship, and with a medical center that has power
   air: [4, 8, 12], // people one oxygen plant makes air for, by its level
 };
 

@@ -5,6 +5,7 @@ import { DAY } from './data.ts';
 import type { Game } from './game.ts';
 import { inTreatment } from './body.ts';
 import { dustComes, dustGoes, solarComes, solarGoes, solarHits, stormsMayCome, type Warning, dustWords, solarWords, dustHits } from './storms.ts';
+import { raidComes, raidGoes, raidHits, raidMayCome, raidWords } from './aliens.ts';
 import type { Big, BigKind } from './state.ts';
 
 export const CALENDAR = {
@@ -26,6 +27,7 @@ const between = (from: number, to: number) => from + Math.random() * (to - from)
 export const KINDS: Partial<Record<BigKind, Kind>> = {
   solar: { ready: stormsMayCome, often: 1, warn: 240, lasts: () => between(150, 210), wakes: true, comes: solarComes, hits: solarHits, goes: solarGoes, words: solarWords },
   dust: { ready: stormsMayCome, often: 1, warn: 180, lasts: () => between(0.8 * DAY, 1.3 * DAY), comes: dustComes, hits: dustHits, goes: dustGoes, words: dustWords },
+  attack: { ready: raidMayCome, often: 1.1, warn: 100, lasts: () => null, wakes: true, waits: true, comes: raidComes, hits: raidHits, goes: raidGoes, words: raidWords },
 };
 
 /** stage: only warned of, or on. left: seconds to the next stage, or null when nobody knows. share: how far through this stage it is, 0 to 1. */

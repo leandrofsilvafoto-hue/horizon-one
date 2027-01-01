@@ -15,8 +15,8 @@ import { vehicleOf } from './vehicles.ts';
 
 const { sin, cos, min, max, hypot, atan2, abs, PI, random } = Math;
 
-/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target for the commander, target one for turrets. Aliens go here too. */
-export type Mark = Point & { id: number; kind: 'drone' | 'target'; up: number; r: number; health: number; whole: number };
+/** Something that can be shot at. up: metres from the ground below it to its middle. r: how large it is. kind: drone is a practice target for the commander, target one for turrets. alien and nest: see aliens.ts. */
+export type Mark = Point & { id: number; kind: 'drone' | 'target' | 'alien' | 'nest'; up: number; r: number; health: number; whole: number };
 /** A ball of plasma on its way. up: height as the ground counts it, not above the ground. dx, dz, du: which way. left: metres it still has. */
 export type Bolt = Point & { up: number; dx: number; dz: number; du: number; left: number };
 /** What the commander's weapons are doing now. None of it is saved. */
