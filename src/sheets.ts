@@ -14,7 +14,7 @@ import { ZERO_LOG } from './story.ts';
 import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 
-export type Tab = 'commander' | 'crew' | 'base' | 'build' | 'menu';
+export type Tab = 'commander' | 'missions' | 'crew' | 'base' | 'build' | 'menu';
 let onClose: (() => void) | undefined, redraw: (() => void) | undefined;
 export const sheetOpen = () => !el('sheet').classList.contains('hide');
 /** This menu shows work going on, so the base must not stand still behind it. */
@@ -122,9 +122,10 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
 
 const HOW_TO: [string, string][] = [
   ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
-  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear. X takes out your weapon, R reloads, Q puts it away.'],
+  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear, M your missions. X takes out your weapon, R reloads, Q puts it away.'],
   ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear. The right bumper takes out your weapon.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
+  ['Missions', 'Your objectives belong to Foundation, the main mission. Others open as you go. Missions in the menu, or M, shows them all, and there you choose which one the screen follows. A circle on the map means: somewhere in here. Scan tells you which way.'],
   ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],
   ['Defenses', 'Fence and walls is in the Build menu. Raise a fence to stone and then to armour by walking up to it. Turrets and searchlights need a cable. Your crew can hold them or walk along the walls, under Crew. Base lights need no power, only a building with power close by.'],
   ['Weapons', 'An armory makes weapons and ammunition. Tap the weapon button to take one out, tap it again to change to the other. Hold Fire, and you turn to the nearest target by yourself. Reloading uses one box from your backpack.'],
@@ -145,6 +146,8 @@ export function openSettings(settings: Settings, tap: (id: string) => void): voi
   openSheet('Settings', `<div class="pair"><div>${switches(settings)}<h3>Thanks to</h3>` + story('Poly Haven for the scanned moon ground and rocks, Quaternius for hull details, Tabler for icons, Versilian Studios for the orchestra, the people of OpenGameArt for the sounds, and the makers of Michroma, Geist and Three.js.') + `</div><div>${howTo}</div></div>`, tap);
 }
 
+/** What has been found somewhere, read on the spot. */
+export function openFinding(name: string, log: string[]): void { openSheet(name, story(...log) + row(button('go', 'Carry on', true)), closeSheet); }
 export function openLog(finish: () => void): void {
   openSheet('Horizon Zero', story(...ZERO_LOG) + row(button('go', 'Take the log and go', true)), closeSheet, finish);
 }

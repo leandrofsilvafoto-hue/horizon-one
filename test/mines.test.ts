@@ -7,7 +7,7 @@ import { atMouth, isBelow, keepInTunnels, mineAt, mines, nearMouth, rockAt, vein
 import { depositSpots, groundAt } from '../src/planet.ts';
 import { pressAction, startPlacing, tick } from '../src/simulation.ts';
 import { newState, readSave, type State } from '../src/state.ts';
-import { goalOf } from '../src/story.ts';
+import { goalOf } from '../src/missions.ts';
 
 const start = (more: Partial<State> = {}): Game => makeGame({ ...newState('kestrel'), savedAt: 1, step: 'home', ...more });
 /** Walk towards places, one after the other. Returns false if one is not reached in time. */

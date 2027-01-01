@@ -7,7 +7,8 @@ import { HALF, ROUND, near } from './maths.ts';
 import { groundAt } from './planet.ts';
 import { mineAt, mines, tunnelsOf, type Mine } from './mines.ts';
 import { mineFound } from './finding.ts';
-import { goalOf } from './story.ts';
+import { aimNow, goalOf } from './missions.ts';
+import { PLACES, isSeen } from './places.ts';
 import { isFree, seamsKnown } from './underground.ts';
 import { fields } from './vents.ts';
 import { look } from './view.ts';
@@ -160,6 +161,7 @@ export function drawRadar(g: Game): void {
   for (const b of s.buildings) dot(b, Math.max(4, BLD[b.kind].radius * scale * 0.6), R.building, true);
   for (const m of mines) if (mineFound(g, m.id)) arch(m, p, scale, 9 * small);
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
+  for (const o of PLACES) if (isSeen(g, o.id)) { const at = near(p, o), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, n = 8 * small; c.strokeStyle = LOOK.relic.mark; c.lineWidth = 3; c.beginPath(); c.moveTo(x - n, y); c.lineTo(x, y - n * 1.3); c.lineTo(x + n, y); c.lineTo(x, y + n * 1.3); c.closePath(); c.stroke(); }
   for (const o of s.people ?? []) dot(o, 4 * small, R.home);
   for (const r of s.inRover ? others(s) : rovers(s)) dot(r, 7 * small, LOOK.accent, true);
   c.restore();
@@ -178,11 +180,16 @@ export function drawRadar(g: Game): void {
   if (goal) {
     const x0 = (goal.x - p.x) * scale, y0 = (goal.z - p.z) * scale, x = x0 * cos(look.yaw) - y0 * sin(look.yaw), y = x0 * sin(look.yaw) + y0 * cos(look.yaw), l = hypot(x, y) || 1;
     c.strokeStyle = c.fillStyle = LOOK.accent;
+    const wide = aimNow(g).around;
+    if (wide && !below) { // somewhere in here
+      c.save(); c.globalAlpha = 0.16; c.beginPath(); c.arc(0, 0, INNER, 0, 7); c.clip(); c.beginPath(); c.arc(x, y, wide * scale, 0, 7); c.fill();
+      c.globalAlpha = 0.9; c.lineWidth = 3; c.setLineDash([9, 7]); c.stroke(); c.restore();
+    }
     if (l > INNER - 6) { // too far for the map: an arrow on its edge
       c.save(); c.rotate(Math.atan2(x, -y));
       c.beginPath(); c.moveTo(0, -INNER + 2); c.lineTo(11, -INNER + 22); c.lineTo(-11, -INNER + 22); c.fill();
       c.restore();
-    } else { c.lineWidth = 4; c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 14, y); c.lineTo(x, y + 14); c.lineTo(x - 14, y); c.closePath(); c.stroke(); }
+    } else if (!wide) { c.lineWidth = 4; c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 14, y); c.lineTo(x, y + 14); c.lineTo(x - 14, y); c.closePath(); c.stroke(); }
   }
   c.rotate(look.yaw - (s.inRover ? s.rover!.heading : s.heading) + PI);
   c.fillStyle = R.home;

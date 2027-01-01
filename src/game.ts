@@ -17,7 +17,8 @@ import { fitness, type Thing } from './wear.ts';
 import { isPowered, type Grid } from './power.ts';
 import { vigour, type Harm } from './body.ts';
 import { setDug } from './digging.ts';
-import { SHIP, levelOf, newBody, type Building, type RoverState, type State, type Worn } from './state.ts';
+import type { LabId, PlaceId } from './places.ts';
+import { SHIP, finished, levelOf, newBody, type Building, type RoverState, type State, type Worn } from './state.ts';
 
 /** A turret or searchlight at work. yaw: which way it points on Veyra. pitch: up or down. mark: what it follows. */
 export type Gun = { yaw: number; pitch: number; mark: number | null; look: number; cool: number; shots: number; since: number };
@@ -33,6 +34,7 @@ export type GameEvent =
   | { type: 'openCrew'; who: number }
   | { type: 'openShip' } | { type: 'aboard'; station: ShipStation } | { type: 'openRover' }
   | { type: 'readLog' }
+  | { type: 'finding'; place: PlaceId } // something has been studied, and there is a page to read
   | { type: 'openWall'; wall: number }
   | { type: 'zoom'; inRover: boolean }
   | { type: 'passage'; turn: number } // through the mouth of a mine: turn is how much the way ahead changed
@@ -49,7 +51,7 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
-export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined } | { kind: 'wall'; wall: number; building?: undefined; station?: undefined };
+export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined } | { kind: 'wall'; wall: number; building?: undefined; station?: undefined } | { kind: 'place'; place: PlaceId; building?: undefined; station?: undefined } | { kind: 'lab'; lab: LabId; building?: undefined; station?: undefined };
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
@@ -89,6 +91,7 @@ export type Game = {
   ramp: number; // of the ship: 0 folded away with the door shut, 1 down
   sleep: Sleep | null; // the commander is in bed
   sweep: Thing | null; // what the commander is brushing the sand off
+  study: { id: PlaceId; left: number } | null; // the place the commander is looking at closely, and seconds to go
   refilling: boolean; // the suit is hooked up to air
   portFlight: { up: boolean; t: number } | null; // the crew ship on its way up or down
   canPark: boolean; // at the wheel, inside a garage
@@ -125,7 +128,7 @@ export function makeGame(s: State): Game {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, regrowTimer: 0, saveTimer: 0,
   };
 }
@@ -151,7 +154,7 @@ export const packSize = (g: Game) => TUNE.packSize[g.s.upgrades.pack ? 1 : 0];
 export const roverSize = (g: Game) => g.s.rover ? cargoSize(g.s.upgrades, g.s.rover) : 0;
 export const bagSize = (g: Game) => g.s.inRover ? roverSize(g) : packSize(g);
 export const bagFull = (g: Game) => total(bag(g)) >= bagSize(g);
-export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * CORPS[g.s.corp].air;
+export const suitAir = (g: Game) => TUNE.suitAir * (g.s.upgrades.tank ? 2 : 1) * (finished(g.s, 'life') ? 1.25 : 1) * CORPS[g.s.corp].air;
 export const roverRange = (g: Game) => rangeOf(g.s.upgrades, g.s.rover!);
 /** At the wheel in a cabin that holds air. */
 export const sealed = (g: Game): boolean => g.s.inRover && vehicleOf(g.s.rover!).sealed;

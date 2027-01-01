@@ -12,6 +12,7 @@ export type Controls = {
   scan: () => void; // look for deposits
   arms: () => void; // take a weapon out, or change to the other
   gear: () => void; // open the commander menu
+  missions: () => void;
   drawing: () => boolean; // one finger draws on the ground, two move the picture
   draw: (stage: 'start' | 'move' | 'end' | 'cancel', x: number, y: number) => void;
 };
@@ -127,6 +128,7 @@ export function listen(c: Controls): void {
     if (e.code === 'KeyQ') c.scan();
     if (e.code === 'KeyX') c.arms();
     if (e.code === 'KeyC') c.gear();
+    if (e.code === 'KeyM') c.missions();
     if (e.code === 'KeyB' || e.code === 'KeyR') c.third();
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyE') held = false; });

@@ -9,6 +9,8 @@ import { LANDED, makeShip } from './ship.ts';
 import { buildingModel, discard, meshes } from './models.ts';
 import { stillQuarry } from './quarries.ts';
 import { stillPost } from './guard.ts';
+import { ROOMY, stillRelic } from './relics.ts';
+import type { PlaceId } from './places.ts';
 import { fit as fitOut, makeVehicle, type VehicleMesh } from './rover.ts';
 import type { VehicleKind } from './vehicles.ts';
 import { el } from './page.ts';
@@ -18,7 +20,7 @@ import { camera } from './view.ts';
 import { scene as world } from './world.ts';
 
 const { sin, cos, PI, max, tan } = Math;
-export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId;
+export type Subject = 'commander' | VehicleKind | 'ship' | BuildingKind | WeaponId | `at-${PlaceId}`;
 type Fit = { primary?: WeaponId | null; sidearm?: WeaponId | null; worn?: Worn; level?: 1 | 2 | 3; arm?: boolean; rack?: boolean };
 type View = { yaw: number; pitch: number; y: number; size: number }; // size: metres that should fit in the window
 
@@ -88,6 +90,7 @@ const WHOLE: View = { yaw: 0.42, pitch: 0.07, y: 0.98, size: 2.15 };
 
 const SIZE: Record<string, number> = { light: 2, heavy: 3.7, digger: 4.4 };
 const isGun = (to: string): to is WeaponId => to in WEAPONS;
+const isPlace = (to: string): to is `at-${PlaceId}` => to.startsWith('at-');
 const drives = (to: string): to is VehicleKind => to in SIZE;
 let vehicle: VehicleMesh | null = null;
 let subject: Subject | null = null, thing: T.Object3D | null = null, man: Man | null = null, clear = () => {};
@@ -117,12 +120,13 @@ export function setStage(to: Subject | null, fit: Fit = {}): void {
       group.add(gun);
       clear = () => discard(group);
     }
+    else if (isPlace(to)) { const group = thing = stillRelic(to.slice(3) as PlaceId); clear = () => discard(group); }
     else { const group = thing = drives(to) ? (vehicle = makeVehicle(to)).group : to === 'quarry' ? stillQuarry(LOOK.accent, level) : to === 'turret' || to === 'searchlight' || to === 'lamp' ? stillPost(to, LOOK.accent, level) : meshes(buildingModel[to](LOOK.accent, level)); clear = () => discard(group); dress = vehicle?.wear ?? wearAlone(group); }
     room.add(thing);
     room.environment = world.environment;
     room.environmentIntensity = 0.8;
-    const r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : BLD[to].radius;
-    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.46 : to === 'plasma' ? 1.16 : 1.04 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
+    const r = to === 'commander' ? 1.05 : isGun(to) ? to === 'pistol' ? 0.22 : 0.55 : drives(to) ? SIZE[to] : to === 'ship' ? 8.5 : isPlace(to) ? ROOMY[to.slice(3) as PlaceId][0] : BLD[to].radius;
+    view = to === 'commander' ? WHOLE : isGun(to) ? { yaw: 1.15, pitch: 0.2, y: 0.46, size: to === 'pistol' ? 0.46 : to === 'plasma' ? 1.16 : 1.04 } : to === 'ship' ? { yaw: 0.75, pitch: 0.3, y: 2.6, size: 23 } : isPlace(to) ? { yaw: 0.6, pitch: 0.3, y: ROOMY[to.slice(3) as PlaceId][1] * 0.45, size: max(r * 2.3, ROOMY[to.slice(3) as PlaceId][1] * 1.35) } : { yaw: 0.6, pitch: 0.42, y: drives(to) ? SIZE[to] * 0.45 : max(0.3, BLD[to].height * 0.42), size: (1 + 0.1 * (level - 1)) * (to === 'quarry' ? 1.25 : 1) * max(r * 2.75, drives(to) ? 0 : BLD[to].height * 1.4) };
     now = { ...view, size: view.size * 1.12 };
     gear = null;
     spun = spin = 0;

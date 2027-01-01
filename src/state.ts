@@ -35,6 +35,10 @@ export type StepId = typeof STEP_IDS[number];
 export type Body = { health: number; dose: number; over: number; sick?: boolean; treat?: number; whole?: number; bed?: number };
 export const newBody = (): Body => ({ health: 1, dose: 0, over: 0 });
 /** The commander's weapons. primary: the one on the back. loaded: shots left in each magazine, missing: full. best: seconds, the fastest target practice. */
+/** What the commander knows beyond the story of Foundation. at: the step each mission is at, by mission, or 'done'. follow: the one on the screen, missing: Foundation. seen, studied: places by name. lab: seconds left of an examination. */
+export type Missions = { at: Record<string, string>; follow?: string; seen?: string[]; studied?: string[]; lab?: Record<string, number> };
+/** Has this mission been finished? For whatever its reward changes. */
+export const finished = (s: State, mission: string): boolean => s.missions?.at[mission] === 'done';
 export type Arms = { primary?: WeaponId; loaded: Partial<Record<WeaponId, number>>; best?: number };
 /** kind: missing for the heavy rover, see vehicles.ts. air: share left in its own tank, missing: full. */
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number } & Worn;
@@ -76,6 +80,7 @@ export type State = {
   toured?: false; // the tour of the screen has yet to come. Missing: seen, or not needed
   aboard?: true; // the commander is inside the ship
   rested?: number; // the time on Veyra until which a good night's sleep helps
+  missions?: Missions; // missing until the first one besides Foundation opens
   arms?: Arms; // missing: no weapon yet
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
@@ -262,6 +267,11 @@ function check(s: State): void {
       if (!o) { need(o === null); continue; }
       if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else if (o.job !== 'mend') { need(o.job === 'work' || o.job === 'guard'); number(o.at); }
     }
+  }
+  if (s.missions) {
+    const m = s.missions, words = (l: unknown) => l === undefined || (Array.isArray(l) && l.length <= 200 && l.every(w => typeof w === 'string'));
+    need(!!m.at && typeof m.at === 'object' && words(Object.values(m.at)) && (m.follow === undefined || typeof m.follow === 'string') && words(m.seen) && words(m.studied));
+    number(...Object.values(m.lab ?? {}));
   }
   if (s.arms) {
     const a = s.arms;
