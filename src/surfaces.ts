@@ -120,7 +120,7 @@ rockMaterial.onBeforeCompile = s => {
         vec3 r = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
         float wide = .13 + .23 * r.z * r.z; vec2 off = spot - (wide * 1.35 + (1. - wide * 2.7) * r.xy); float d = length(off) / wide;
         if (r.x + r.y > chance * 2. || d > 1.9) return vec3(0.);
-        float rim = exp(-pow((d - 1.02) * 5.5, 2.)), slope = d < 1. ? smoothstep(.15, .85, d) * (1. - smoothstep(.82, 1.05, d)) : -exp(-(d - 1.) * 5.) * .55 * smoothstep(.98, 1.14, d);
+        float rim = exp(-(d - 1.02) * (d - 1.02) * 30.25), slope = d < 1. ? smoothstep(.15, .85, d) * (1. - smoothstep(.82, 1.05, d)) : -exp(-(d - 1.) * 5.) * .55 * smoothstep(.98, 1.14, d);
         return vec3(-off / max(length(off), 1e-4) * slope * deep, rim * .5 - .3 * (1. - smoothstep(.5, .95, d)));
       }`)
     .replace('#include <color_fragment>', `#include <color_fragment>

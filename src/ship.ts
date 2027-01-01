@@ -267,8 +267,9 @@ function flameMaterial(): T.ShaderMaterial {
     vertexShader: BENT + 'uniform float ground; varying float back, above; varying vec3 n, see; void main() { back = -position.z; above = (modelMatrix * vec4(position, 1.)).y - ground; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * vec3(position.xy, 0.); gl_Position = projectionMatrix * bent(v); }',
     fragmentShader: `uniform float thrust, time; uniform vec3 hot, cool; varying float back, above; varying vec3 n, see;
       void main() {
-        float facing = abs(dot(normalize(n), normalize(see))), core = pow(facing, 3.2), start = smoothstep(0., .13, back - .07 * (1. - facing)), end = smoothstep(0., 2.2, above - .7 * (1. - facing));
-        float fade = pow(1. - back, 1.7) * start * end;
+        // At the rim the numbers run a hair past their ends, and pow of less than nothing is a white spot on an iPad. So every pow here is kept above 0.
+        float facing = min(abs(dot(normalize(n), normalize(see))), 1.), core = pow(facing, 3.2), start = smoothstep(0., .13, back - .07 * (1. - facing)), end = smoothstep(0., 2.2, above - .7 * (1. - facing));
+        float fade = pow(max(1. - back, 0.), 1.7) * start * end;
         float ripple = .8 + .2 * sin(back * 34. - time * 60.) * (1. - back);
         gl_FragColor = vec4((mix(cool, hot, core * fade) * (core * 5. + .35) * fade * ripple) * thrust, 1.);
       }`,
