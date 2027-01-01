@@ -16,6 +16,7 @@ import { atDoors, crewFires, layDown } from './crew.ts';
 import { hasLanded } from './port.ts';
 import { showWild, wildEvent } from './wild.ts';
 import { openBase, openBuilding } from './base.ts';
+import { pressCannon } from './cannon.ts';
 import { resetCables, showCables } from './cables.ts';
 import { openCrew } from './crewpage.ts';
 import { openMissions } from './missionpage.ts';
@@ -29,7 +30,7 @@ import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent 
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
-import { alienSound, gunSound, guardSound, burstSound, hear, hurtSound, heardAt, minedSound, struckSound } from './heard.ts';
+import { alienSound, cannonSound, gunSound, guardSound, burstSound, hear, hurtSound, heardAt, minedSound, struckSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
@@ -61,7 +62,7 @@ import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacin
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
 import { endTour, nextStop, startTour, touring } from './tour.ts';
-import { resetShots, showBurst, showShot, showShots, showStruck } from './shots.ts';
+import { resetShots, showBurst, showCannon, showShot, showShots, showStruck } from './shots.ts';
 import { drawWeapon, primaryOf, putAway, reload, sidearmOf } from './weapons.ts';
 import { WEAPONS } from './data.ts';
 import { surfacesLeft, surfacesReady } from './surfaces.ts';
@@ -164,6 +165,7 @@ function handle(e: GameEvent): void {
     case 'shot': showShot(e.weapon, fired(WEAPONS[e.weapon].kick), e.ends); return gunSound(e.weapon);
     case 'burst': showBurst(e); return burstSound(e);
     case 'struck': showStruck(e); return struckSound(e, e.down, e.kind);
+    case 'cannon': showCannon(e); return cannonSound(e);
     case 'alien': wildEvent(e); return alienSound(e);
     case 'crewShot': { const at = crewFires(e.who); if (at) { showShot('rifle', at, [{ ...e.to, hit: true }]); guardSound(at); } return; }
     case 'fallen': return layDown(e.who);
@@ -230,8 +232,8 @@ const controls: Controls = {
     if (g.placing) return rotatePlacing(g);
     build(g);
   }),
-  arms: act(drawWeapon),
-  scan: act(g => { if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving && !g.walling) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
+  arms: act(g => g.s.inRover ? pressCannon(g) : drawWeapon(g)),
+  scan: act(g => { if (g.cannon.out) return pressCannon(g); if (g.arms.out) return putAway(g); if (!isAboard(g) && !g.placing && !g.cabling && !g.paving && !g.walling) for (const d of scan(g)) puff(d.x, groundAt(d.x, d.z) + 1.5, d.z, LOOK.mineral[d.kind], 10, 6, 2.2); }),
   gear: act(g => { if (g.sleep) return; letGo(); openCommander(g); }),
   missions: act(g => { if (g.sleep) return; letGo(); openMissions(g); }),
   drawing: () => !!game?.paving || !!game?.walling,

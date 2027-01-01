@@ -49,7 +49,7 @@ export type Person = { who: number; x: number; z: number; food: number; water: n
 /** Somebody who did not make it. sol: which day. */
 export type Fallen = { who: number; sol: number; why: 'wound' };
 /** The creatures of Veyra, see aliens.ts. met: seen up close. raids: attacks that are over. cleared: when each burrow was destroyed, in seconds of play. raid: the attack that is coming or on. waiting: who has yet to come. */
-export type Wild = { met?: true; killed: number; raids: number; cleared: Record<number, number>; raid?: { x: number; z: number; waiting: ('skitter' | 'spitter' | 'breaker')[]; size: number; t: number; killed?: number; broke?: number } };
+export type Wild = { met?: true; killed: number; raids: number; cleared: Record<number, number>; loot?: { x: number; z: number; organics: number; iridium: number }[]; harvest?: number; bosses?: Record<number, number>; felled?: Partial<Record<'matriarch' | 'colossus', number>>; raid?: { x: number; z: number; waiting: string[]; size: number; t: number; killed?: number; broke?: number } };
 /** What comes over the whole base, one at a time, see calendar.ts. */
 export type BigKind = 'solar' | 'dust' | 'attack';
 /** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
@@ -295,7 +295,9 @@ function check(s: State): void {
   if (s.wild) {
     const w = s.wild, r = w.raid;
     number(w.killed, w.raids, ...Object.values(w.cleared)); need(w.met === undefined || w.met === true);
-    if (r) { number(r.x, r.z, r.size, r.t, r.killed ?? 0, r.broke ?? 0); need(Array.isArray(r.waiting) && r.waiting.length <= 200 && r.waiting.every(k => ['skitter', 'spitter', 'breaker'].includes(k))); }
+    if (w.loot) { need(Array.isArray(w.loot) && w.loot.length <= 50); for (const o of w.loot) { number(o.x, o.z, o.organics, o.iridium); need(o.organics >= 0 && o.iridium >= 0); } }
+    number(w.harvest ?? 0, ...Object.values(w.bosses ?? {}), ...Object.values(w.felled ?? {}));
+    if (r) { number(r.x, r.z, r.size, r.t, r.killed ?? 0, r.broke ?? 0); need(Array.isArray(r.waiting) && r.waiting.length <= 200 && r.waiting.every(k => /^((skitter|spitter|breaker)[23]?|colossus)$/.test(k))); }
   }
   if (s.fallen) { need(Array.isArray(s.fallen) && s.fallen.length <= 500); for (const f of s.fallen) { number(f.who, f.sol); need(Number.isInteger(f.who) && f.who >= 0 && f.why === 'wound'); } }
   if (s.replaced !== undefined) number(s.replaced);

@@ -8,7 +8,7 @@ export type Stock = Record<ItemKind, number>;
 export type Cost = Partial<Stock>;
 export type CorpId = 'helix' | 'kestrel' | 'vanta' | 'solace';
 export type BuildingKind = 'solar' | 'battery' | 'oxygen' | 'foundry' | 'habitat' | 'workshop' | 'hydro' | 'depot' | 'pad' | 'comms' | 'spaceport' | 'command' | 'reactor' | 'rig' | 'collector' | 'well' | 'medical' | 'armory' | 'quarry' | 'turret' | 'searchlight' | 'lamp';
-export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | WeaponId;
+export type UpgradeId = 'drill' | 'pack' | 'tank' | 'rover' | 'arm' | 'core' | 'scanner' | 'rack' | 'cell' | 'light' | 'shield' | 'digger' | 'cannon' | 'siege' | WeaponId;
 export type RecipeId = 'ironBar' | 'glass' | 'cable' | 'titanBar' | 'water' | 'circuit' | 'powerCell' | 'organics' | 'meals' | 'signal' | 'spare' | 'sandGlass' | 'ammo';
 export type WeaponId = 'pistol' | 'shotgun' | 'rifle' | 'plasma';
 
@@ -169,6 +169,8 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot' | 'armory'; name:
   core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
   rack: { at: 'depot', name: 'Cargo rack', text: 'The heavy rover carries 140 units.', cost: { ironBar: 12, titanBar: 8 }, time: 2 * hour, needs: 'rover', level: 2 },
   cell: { at: 'depot', name: 'Long-range cell', text: 'The heavy rover drives 3600 m, once around the planet and half again.', cost: { titanBar: 6, powerCell: 8 }, time: 2 * hour, needs: 'rover', level: 3 },
+  cannon: { at: 'depot', name: 'Rail cannon', text: 'Sits on the roof of the heavy rover, and you fire it from the seat. Each shot takes 0.3 kWh from the battery. The only weapon that gets through the armour of the largest creatures.', cost: { ironBar: 24, titanBar: 12, circuit: 8, powerCell: 4 }, time: 3 * hour, needs: 'rover', level: 2 },
+  siege: { at: 'depot', name: 'Siege cannon', text: 'A longer barrel for the rail cannon. Hits nearly twice as hard, fires faster, and the blast reaches further.', cost: { titanBar: 20, circuit: 12, powerCell: 8, iridium: 10 }, time: 5 * hour, needs: 'cannon', level: 3 },
   pistol: { at: 'armory', name: 'HX-2 pistol', text: 'Light, quick to draw and steady. Sits on your thigh, so you always have it with you.', cost: { ironBar: 8, circuit: 1 }, time: 30 * min },
   shotgun: { at: 'armory', name: 'HX-12 shotgun', text: 'Eight pellets at once. Terrible up close, and of little use beyond twenty metres.', cost: { ironBar: 16, titanBar: 2, circuit: 1 }, time: hour },
   rifle: { at: 'armory', name: 'HX-7 automatic rifle', text: 'Ten rounds a second and a long reach. Hold the button and it keeps firing.', cost: { ironBar: 14, titanBar: 8, circuit: 4 }, time: 2 * hour, level: 2 },

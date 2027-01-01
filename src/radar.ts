@@ -164,10 +164,12 @@ export function drawRadar(g: Game): void {
   dot({ x: 0, z: 0 }, Math.max(5, 5 * scale), R.home, true);
   for (const o of PLACES) if (isSeen(g, o.id)) { const at = near(p, o), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, n = 8 * small; c.strokeStyle = LOOK.relic.mark; c.lineWidth = 3; c.beginPath(); c.moveTo(x - n, y); c.lineTo(x, y - n * 1.3); c.lineTo(x + n, y); c.lineTo(x, y + n * 1.3); c.closePath(); c.stroke(); }
   for (const o of s.people ?? []) dot(o, 4 * small, R.home);
-  for (const a of g.wild.all) dot(a, (a.what === 'breaker' ? 8 : 5) * small, LOOK.wild.dot);
-  for (const n of nests) if (g.wild.nests.has(n.id) || s.wild?.cleared[n.id] !== undefined) { // a burrow you know: a ring with a cross through it once it is empty
-    const at = near(p, n), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, r = 10 * small;
+  for (const o of s.wild?.loot ?? []) dot(o, 6 * small, LOOK.wild.glow);
+  for (const a of g.wild.all) dot(a, (a.armour ? 15 : a.what === 'breaker' ? 8 : 5) * small, LOOK.wild.dot);
+  for (const n of nests) if (g.wild.nests.has(n.id) || s.wild?.cleared[n.id] !== undefined) { // a nest you know: a ring with a cross through it once it is empty, and a second ring around a hive
+    const at = near(p, n), x = (at.x - p.x) * scale, y = (at.z - p.z) * scale, r = { burrow: 10, little: 7, hive: 11, pod: 6 }[n.kind] * small;
     c.strokeStyle = LOOK.wild.dot; c.lineWidth = 4; c.globalAlpha = nestCleared(g, n.id) ? 0.45 : 1;
+    if (n.kind === 'hive') { c.beginPath(); c.arc(x, y, r * 1.7, 0, 7); c.stroke(); }
     c.beginPath(); c.arc(x, y, r, 0, 7); if (nestCleared(g, n.id)) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); } c.stroke();
     c.globalAlpha = 1; c.lineWidth = 2;
   }

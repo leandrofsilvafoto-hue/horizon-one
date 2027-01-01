@@ -1,9 +1,10 @@
 // The creatures of Veyra: burrows, attacks on the base, wounds, deaths and the people who come after.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ALIENS, WILD, danger, nearestNest, nestCleared, nests, raid, raidMayCome, raidStrength, sendRaid, wayFrom } from '../src/aliens.ts';
+import { ALIENS, NESTS, WILD, bossNear, danger, lootNear, nearestNest, nestCleared, nests, raid, raidMayCome, raidStrength, sendRaid, statsOf, takeLoot, wayFrom, type AlienKind, type Tier } from '../src/aliens.ts';
 import { bodyOf } from '../src/body.ts';
 import { eventNow, soundAlarm } from '../src/calendar.ts';
+import { CANNON, hasCannon, pressCannon, shotsLeft } from '../src/cannon.ts';
 import { cragsLeft } from '../src/crags.ts';
 import { CREW, DAY, PEOPLE } from '../src/data.ts';
 import { makeGame, stateToSave, type Game } from '../src/game.ts';
@@ -38,7 +39,7 @@ const killAll = (g: Game) => { for (const m of [...g.marks]) if (m.kind === 'ali
 
 test('burrows lie on clear ground, away from ore and the base', () => {
   for (const n of nests) {
-    assert.ok(distance(n, { x: 0, z: 0 }) > 400, n.name);
+    assert.ok(distance(n, { x: 0, z: 0 }) > (n.kind === 'little' ? 230 : 400), n.name);
     assert.ok(depositSpots.every(d => distance(d, n) > 8), n.name);
     assert.ok(cragsLeft([], []).every(c => distance(c, n) > c.reach), n.name);
   }
@@ -89,10 +90,19 @@ test('a destroyed burrow gives iridium once, stays empty for a while and sends n
   assert.ok(g.wild.all.length >= 1, 'another one came out');
   strike(g, m, 9999);
   run(g, 0.1);
-  assert.equal(g.s.pack.iridium, WILD.prize);
+  assert.equal(g.s.pack.iridium, 0);
+  const left = lootNear(g, n, 3)!;
+  assert.deepEqual([left.organics, left.iridium], [NESTS.burrow.organics, NESTS.burrow.iridium]);
+  Object.assign(g.s, { x: n.x + 2, z: n.z });
+  run(g, 0.1);
+  assert.equal(g.use?.kind, 'loot');
+  assert.equal(takeLoot(g, left), '');
+  assert.equal(g.s.pack.iridium, NESTS.burrow.iridium);
+  assert.ok(g.s.pack.organics > 0);
+  assert.ok(g.s.wild!.harvest! > 0);
   assert.ok(nestCleared(g, n.id));
   assert.notEqual(nearestNest(g, { x: 0, z: 0 })!.id, n.id);
-  g.s.played += WILD.back + 1;
+  g.s.played += NESTS.burrow.back + 1;
   assert.ok(!nestCleared(g, n.id));
 });
 
@@ -265,4 +275,87 @@ test('the missions about them open by themselves, and what they teach counts', (
   g.s.resupply!.left = 0.01;
   run(g, 0.1);
   assert.equal(at().chair, 'done');
+});
+
+/** In the heavy rover with a cannon, this far from a nest. */
+function armed(id: number, far: number, siege = false): Game {
+  const g = base(0), n = nests.find(o => o.id === id)!;
+  Object.assign(g.s.upgrades, { rover: true, cell: true, cannon: true, ...(siege && { siege }) });
+  const rover = { x: n.x + far, z: n.z, heading: -Math.PI / 2, charge: 1, cargo: { ...g.s.pack } };
+  Object.assign(g.s, { rover, inRover: true });
+  run(g, 0.5);
+  return g;
+}
+
+test('each tier is larger, tougher and hits harder, and later attacks bring them', () => {
+  for (const what of ['skitter', 'spitter', 'breaker'] as AlienKind[]) {
+    const [a, b, c] = ([1, 2, 3] as Tier[]).map(tier => statsOf({ what, tier }));
+    assert.ok(a.health < b.health && b.health < c.health && a.blow < b.blow && b.blow < c.blow && a.r < b.r && b.r < c.r);
+    assert.equal(new Set([a.name, b.name, c.name]).size, 3);
+  }
+  const tiers = (raids: number) => { const g = base(4); g.s.wild = { killed: 0, raids, cleared: {} }; sendRaid(g, 1); const all = g.s.wild.raid!.waiting; return [all.filter(w => /2$/.test(w)).length, all.filter(w => /3$/.test(w)).length, all.length]; };
+  assert.deepEqual(tiers(0).slice(0, 2), [0, 0]);
+  const late = tiers(14);
+  assert.ok(late[0] + late[1] > late[2] / 3, String(late));
+  assert.ok(late[1] > 0);
+});
+
+test('a boss shrugs off everything but the cannon, which brings it down and leaves a great deal', () => {
+  const g = armed(17, 70);
+  const m = bossNear(g)!;
+  assert.equal(m.what, 'matriarch');
+  strike(g, m, 500);
+  assert.equal(m.health, m.whole, 'armour');
+  assert.ok(hasCannon(g));
+  pressCannon(g);
+  const before = shotsLeft(g);
+  g.input.mine = true;
+  const t = run(g, 200, () => { g.s.rover!.harm = 0; g.s.rover!.charge = Math.max(g.s.rover!.charge, 0.3); return !bossNear(g); });
+  assert.ok(t < 150, `down after ${t} s`);
+  assert.ok(shotsLeft(g) < before);
+  assert.equal(g.s.wild!.felled!.matriarch, 1);
+  assert.ok(g.s.wild!.loot!.some(o => o.organics === WILD.boss.leaves.matriarch[0]));
+});
+
+test('the heart of a hive is out of reach until its nests are gone', () => {
+  const g = armed(17, 60), heart = g.wild.nests.get(17)!;
+  strike(g, heart, 400, 'cannon');
+  assert.equal(heart.health, heart.whole);
+  for (const id of [18, 19, 20]) strike(g, g.wild.nests.get(id)!, 9999);
+  run(g, 0.1);
+  assert.ok(!heart.armour);
+  strike(g, heart, 9999);
+  run(g, 0.1);
+  assert.ok(nestCleared(g, 17));
+});
+
+test('the cannon needs the heavy rover and a charged battery', () => {
+  const g = armed(1, 300);
+  g.s.rover!.charge = 0;
+  pressCannon(g);
+  g.input.mine = true;
+  run(g, 1);
+  assert.equal(shotsLeft(g), 0);
+  assert.ok(g.events.some(e => e.type === 'toast' && /battery/.test(e.text)));
+  assert.ok(!g.events.some(e => e.type === 'cannon'));
+  g.s.rover!.charge = 1;
+  run(g, CANNON.levels[0].every + 0.5);
+  assert.ok(g.events.some(e => e.type === 'cannon'));
+  g.s.inRover = false;
+  run(g, 0.1);
+  assert.ok(!g.cannon.out);
+  pressCannon(g);
+  assert.ok(!g.cannon.out);
+});
+
+test('a Colossus only joins an attack once there is a cannon to stop it', () => {
+  for (const cannon of [false, true]) {
+    const g = base(4);
+    g.s.wild = { killed: 0, raids: WILD.boss.from, cleared: {} };
+    if (cannon) { Object.assign(g.s.upgrades, { rover: true, cannon: true }); g.s.rover = { x: 40, z: 40, heading: 0, charge: 1, cargo: { ...g.s.pack } }; }
+    sendRaid(g, 1);
+    assert.equal(g.s.wild.raid!.waiting.some(w => w.startsWith('colossus')), cannon);
+    const h = makeGame(readSave(JSON.parse(JSON.stringify(stateToSave(g)))));
+    assert.deepEqual(h.s.wild!.raid!.waiting, g.s.wild.raid!.waiting);
+  }
 });

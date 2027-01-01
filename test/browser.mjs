@@ -596,6 +596,28 @@ async function aliens() {
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await shot(page, '41-down');
 
+  // From the seat of the heavy rover the cannon hurts a boss, and what it leaves goes into the rover.
+  await page.evaluate(() => {
+    const g = window.horizon.game, s = g.s; g.arms.out = null;
+    Object.assign(s.upgrades, { rover: true, cannon: true, siege: true });
+    Object.assign(s, { x: -232 + 62, z: -804, inRover: true }); s.rover = { x: s.x, z: s.z, heading: -Math.PI / 2, charge: 1, cargo: { ...s.pack, ammo: 0 } };
+    window.whole = setInterval(() => { s.rover.harm = 0; }, 50);
+  });
+  await page.waitForFunction(() => window.horizon.game.wild.all.some(a => a.what === 'matriarch'), null, { timeout: 30000 });
+  await page.tap('#arms');
+  await page.waitForFunction(() => document.querySelector('#action').textContent === 'Fire' && window.horizon.game.cannon.aim !== null, null, { timeout: 30000 });
+  await page.evaluate(() => { for (const a of window.horizon.game.wild.all) if (a.what === 'matriarch') a.health = 250; });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] });
+  await page.waitForFunction(() => window.horizon.game.s.wild.felled?.matriarch === 1, null, { timeout: 90000 });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await shot(page, '41-boss');
+  await page.tap('#scan');
+  await page.evaluate(() => { const g = window.horizon.game, o = g.s.wild.loot.at(-1); Object.assign(g.s.rover, { x: o.x + 3, z: o.z }); Object.assign(g.s, { x: o.x + 3, z: o.z }); });
+  await page.waitForFunction(() => document.querySelector('#action').textContent === 'Collect', null, { timeout: 30000 });
+  await page.tap('#action');
+  await page.waitForFunction(() => window.horizon.game.s.rover.cargo.organics > 30, null, { timeout: 30000 });
+  await page.evaluate(() => { clearInterval(window.whole); window.horizon.game.s.inRover = false; });
+
   // One of the crew dies. The Crew page remembers them, and the hub sends for somebody new.
   await page.evaluate(() => {
     const g = window.horizon.game, s = g.s, b = (id, kind, x, z) => ({ id, kind, x, z, angle: 0, built: 1, charge: 50, jobs: [] });

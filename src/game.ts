@@ -10,7 +10,8 @@ import { isRested, type Sleep } from './sleep.ts';
 import type { Dig } from './digging.ts';
 import { airOf, cargoSize, kindOf, rangeOf, vehicleOf } from './vehicles.ts';
 import type { Joint, Road } from './roads.ts';
-import { newWild, packRaid, type AlienCall, type AlienKind, type WildNow } from './aliens.ts';
+import { type Tier, newWild, packRaid, type AlienCall, type AlienKind, type WildNow } from './aliens.ts';
+import { newCannon, type CannonNow } from './cannon.ts';
 import { newArms, type ArmsNow, type Mark } from './weapons.ts';
 import type { Doing } from './people.ts';
 import type { Stretch } from './walls.ts';
@@ -46,7 +47,8 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; ends: { x: number; z: number; up: number; hit: boolean }[] } // up: height as the ground counts it. hit: something stopped it
   | { type: 'burst'; x: number; z: number; up: number } // a ball of plasma
   | { type: 'struck'; x: number; z: number; up: number; kind: Mark['kind']; down: boolean }
-  | { type: 'alien'; name: AlienCall; what: AlienKind; x: number; z: number; id?: number } // what the creatures do, for sound and splashes
+  | { type: 'cannon'; from: Point & { up: number }; end: Point & { up: number }; hit: boolean; level: 1 | 2 }
+  | { type: 'alien'; name: AlienCall; what: AlienKind; tier: Tier; x: number; z: number; id?: number } // what the creatures do, for sound and splashes
   | { type: 'crewShot'; who: number; to: Point & { up: number } } // a guard fires
   | { type: 'fallen'; who: number; x: number; z: number }
   | { type: 'hurt'; share: number } // the commander was hit, by this share of their health
@@ -57,7 +59,7 @@ export type SoundName = 'mineHand' | 'mineRover' | 'unload' | 'online' | 'place'
 export type Cutscene = { kind: 'landing' | 'crew' | 'blackout'; t: number; length: number; lost?: boolean; why?: Harm };
 export type Placing = { kind: BuildingKind; turn: number; x: number; z: number; angle: number; problem: string };
 /** building: its id. station: which piece of equipment there, see plans.ts. */
-export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined } | { kind: 'wall'; wall: number; building?: undefined; station?: undefined } | { kind: 'place'; place: PlaceId; building?: undefined; station?: undefined } | { kind: 'lab'; lab: LabId; building?: undefined; station?: undefined };
+export type Target = { kind: BuildingKind; building: number; station?: string } | { kind: 'zero' | 'ship' | 'rover' | 'loot'; building?: undefined; station?: undefined } | { kind: 'aboard'; building?: undefined; station: ShipStation } | { kind: 'crew'; who: number; building?: undefined; station?: undefined } | { kind: 'wall'; wall: number; building?: undefined; station?: undefined } | { kind: 'place'; place: PlaceId; building?: undefined; station?: undefined } | { kind: 'lab'; lab: LabId; building?: undefined; station?: undefined };
 /** Running a cable. from and to are building ids; to is whatever stands close enough to connect. */
 export type Cabling = { from: number | null; to: number | null; pieces: number; joined: boolean; problem: string };
 
@@ -103,6 +105,7 @@ export type Game = {
   canPark: boolean; // at the wheel, inside a garage
   mining: boolean;
   arms: ArmsNow; // the commander's weapons, see weapons.ts
+  cannon: CannonNow; // on the roof of the heavy rover
   marks: Mark[]; // everything there is to shoot at
   wild: WildNow; // the creatures that are about, see aliens.ts
   exposed: number; // radiation taken in each second
@@ -136,7 +139,7 @@ export function makeGame(s: State): Game {
     s, ship, found: new Set(s.found ?? knownBefore(s)), sightTimer: 0, rigTimers: new Map(), pulse: null,
     deposits: depositSpots.filter(d => !d.bare).filter(d => d.id < 328 || !s.buildings.some(b => distance(b, d) < BLD[b.kind].radius + 1.5)).map(d => ({ ...d, full: d.full * PACE.fuller })).map(d => ({ ...d, amount: Math.min(d.full, s.deposits[d.id] ?? d.full) })),
     input: { x: 0, z: 0, mine: false }, events: [], cutscene: null, placing: null, cabling: null, paving: null, walling: null, gates: new Map(), guns: new Map(), manned: new Set(), lit: new Set(), litTimer: 0,
-    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), marks: [], wild: newWild(), exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
+    target: null, dig: null, dugUnits: 0, use: null, canBoard: false, ramp: 0, sleep: null, sweep: null, study: null, refilling: false, canPark: false, portFlight: null, mining: false, arms: newArms(), cannon: newCannon(), marks: [], wild: newWild(), exposed: 0, harm: null, choking: false, hot: false, speed: 0, mineTimer: 0, walked: 0, stride: 0, wheel: 0,
     grids: new Map(), wiring: '', crew: new Map(), help: new Map(), told: new Set(), brought: 0, away: false, regrowTimer: 0, saveTimer: 0,
   };
 }

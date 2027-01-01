@@ -23,7 +23,8 @@ import {
   LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
   airRover, drills, me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
-import { runWild } from './aliens.ts';
+import { lootNear, runWild, takeLoot } from './aliens.ts';
+import { runCannon } from './cannon.ts';
 import { runResupply } from './resupply.ts';
 import { postWorks, runPosts } from './defenses.ts';
 import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
@@ -74,6 +75,7 @@ export function tick(g: Game): void {
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
   runArms(g, TICK, g.input.mine);
+  runCannon(g, TICK, g.input.mine);
   runWild(g, TICK);
   mine(g, TICK);
   runSweep(g, TICK);
@@ -376,8 +378,10 @@ function lookAround(g: Game): void {
   let reach = s.inRover ? 7 : 4;
   for (const d of g.deposits) if (hasOre(d)) { const m = distance(d, p); if (m < reach) { reach = m; g.target = d; } }
   if (s.inRover) {
+    if (g.cannon.out) { g.target = null; return; }
     if (!drills(g)) g.target = null;
     if (g.target) return;
+    if (lootNear(g, p, 7)) { g.use = { kind: 'loot' }; return; }
     // From the seat you reach the ship's hold, the bins of machines and building sites.
     const b = s.buildings.find(b => (isSite(b) || (b.built >= 1 && isMachine(b.kind))) && distance(b, p) - radiusOf(b) < 5);
     const w = b ? null : nearestWall(s, p, 5, w => !!w.fed);
@@ -398,6 +402,7 @@ function lookAround(g: Game): void {
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
+  if (!g.use && lootNear(g, p, 3.4)) { g.target = null; g.use = { kind: 'loot' }; }
   const strange = studyHere(g);
   if (strange) g.use = { kind: 'place', place: strange.id };
   if (isAt(g, 'life', 'lab-mats') && labHere(g, 'mats')) g.use = { kind: 'lab', lab: 'mats' };
@@ -418,7 +423,7 @@ function lookAround(g: Game): void {
 
 function mine(g: Game, d: number): void {
   const s = g.s, t = g.target ?? g.dig;
-  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && canMine(g);
+  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && !g.cannon.out && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
   g.mineTimer += d;
@@ -528,7 +533,7 @@ export function pressAction(g: Game): void {
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
   if (g.walling) return buildWall(g);
-  if (inTreatment(g) || g.arms.out) return;
+  if (inTreatment(g) || g.arms.out || g.cannon.out) return;
   const u = g.use;
   if (u?.kind === 'aboard') {
     g.input.mine = false;
@@ -539,6 +544,7 @@ export function pressAction(g: Game): void {
   }
   if (u?.kind === 'place') { g.input.mine = false; const p = PLACES.find(p => p.id === u.place)!, no = startStudy(g, p); if (no) { toast(g, no, 4); sound(g, 'refuse'); } return; }
   if (u?.kind === 'lab') { g.input.mine = false; return handIn(g, u.lab); }
+  if (u?.kind === 'loot') { g.input.mine = false; const o = lootNear(g, me(g), 7), no = o && takeLoot(g, o); if (no) { toast(g, no + '.'); sound(g, 'refuse'); } return; }
   if (u?.kind === 'wall') { g.input.mine = false; g.events.push({ type: 'openWall', wall: u.wall }); return; }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');

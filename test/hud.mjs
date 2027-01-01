@@ -66,6 +66,12 @@ const MOMENTS = {
     s.wild = { met: true, killed: 4, raids: 2, cleared: {}, raid: { x: s.x + 4, z: s.z - 14, waiting: ['skitter', 'skitter', 'breaker'], size: 12, t: 0 } };
     s.big = { next: 1e9, now: { kind: 'attack', from: s.time - 100, start: s.time, end: null, strength: 1 } };
   },
+  // At the wheel with the cannon out, and the largest of them ahead.
+  'boss': () => {
+    const g = window.horizon.game, s = g.s;
+    s.upgrades = { rover: true, cannon: true }; s.x = -915; s.z = -569; s.rover = { x: s.x, z: s.z, heading: -Math.PI / 2, charge: 0.1, cargo: structuredClone(s.pack) }; s.inRover = true; g.cannon.out = true;
+    s.wild = { met: true, killed: 9, raids: 0, cleared: {} };
+  },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */
 const clashes = () => {
@@ -128,12 +134,12 @@ for (const [name, width, height, [top, right, bottom, left]] of DEVICES) {
   await page.evaluate(touch => window.horizon.hand(touch), touch);
   for (const [moment, set] of Object.entries(MOMENTS)) {
     if (some && !some.includes(moment)) continue;
-    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); delete g.s.big; delete g.s.wild; g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
+    await page.evaluate(s => { const g = window.horizon.game; Object.assign(g.s, structuredClone(s)); delete g.s.big; delete g.s.wild; g.placing = g.paving = g.cabling = null; if (g.arms) g.arms.out = null; if (g.cannon) g.cannon.out = false; if (g.walling) g.walling = null; g.events.push({ type: 'radio', text: '' }); }, start);
     await page.evaluate(set);
     await settle();
     await look(name, moment);
     await page.evaluate(() => document.getElementById('goal').classList.add('brief'));
-    if (moment === 'full' || moment === 'laying-roads' || moment === 'solar-warning' || moment === 'attack') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
+    if (moment === 'full' || moment === 'laying-roads' || moment === 'solar-warning' || moment === 'attack' || moment === 'boss') { await page.evaluate(talk, LONG); await settle(); await look(name, moment + '-talking'); }
   }
 }
 // The tour lights up every part, and its card stays on the screen, on all of them.

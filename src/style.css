@@ -23,7 +23,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="Crew"] { --icon: url("./icons/users.svg"); }
 [data-is="Talk"] { --icon: url("./icons/message.svg"); }
 [data-is="Scan"] { --icon: url("./icons/radar.svg"); }
-[data-is="Open"], [data-is="Upkeep"] { --icon: url("./icons/tool.svg"); }
+[data-is="Collect"], [data-is="Open"], [data-is="Upkeep"] { --icon: url("./icons/tool.svg"); }
 [data-is="Connect"] { --icon: url("./icons/plug-connected.svg"); }
 [data-is="Take up"] { --icon: url("./icons/plug-connected-x.svg"); }
 [data-is="Repeat"] { --icon: url("./icons/repeat.svg"); }
@@ -71,7 +71,7 @@ button:disabled { color: var(--muted); cursor: default; }
 [data-is="primary"], [data-is="shotgun"] { --icon: url("./icons/hx-shotgun.svg"); }
 [data-is="sidearm"], [data-is="pistol"] { --icon: url("./icons/hx-pistol.svg"); }
 [data-is="rifle"] { --icon: url("./icons/hx-rifle.svg"); }
-[data-is="plasma"] { --icon: url("./icons/hx-plasma.svg"); }
+[data-is="cannon"], [data-is="plasma"] { --icon: url("./icons/hx-plasma.svg"); }
 [data-is="Fire"], [data-is="Practice"] { --icon: url("./icons/target.svg"); }
 [data-is="Put away"] { --icon: url("./icons/holster.svg"); }
 [data-is="Reload"] { --icon: url("./icons/reload.svg"); }

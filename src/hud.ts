@@ -1,7 +1,8 @@
 // The overlay in play: stores, commander, goal, map, vitals, place readouts, buttons, radio and short messages.
 import { binName, binShare, binSize, inBin, isMachine, leftIn, nearestSeam, rigLevelFor, seamOf } from './underground.ts';
 import * as T from 'three';
-import { ALIENS } from './aliens.ts';
+import { NESTS, lootNear, nests, statsOf } from './aliens.ts';
+import { cannonMark, hasCannon, shotsLeft } from './cannon.ts';
 import { BLD, CORPS, DAY, ITEMS, PRACTICE, RES, TUNE, WEAPONS, isPost, type ItemKind } from './data.ts';
 import { offShip, shipStation } from './aboard.ts';
 import { sleepProblem } from './sleep.ts';
@@ -42,7 +43,7 @@ import { pillarLeft, pillarUnits } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 import { WEAR, about, broken, condition, cover, dustOf, harmOf, isBuilding, mendPace, percent, type Thing } from './wear.ts';
 
-const { round, floor, abs } = Math;
+const { round, floor, abs, min } = Math;
 const pad = (n: number, digits = 2) => String(n).padStart(digits, '0');
 export const sol = (s: { time: number }) => floor(s.time / DAY + 0.25) + 1;
 export { clock, span };
@@ -142,9 +143,12 @@ function noteworthy(g: Game): Note | null {
   if (bed) return { at: p, up: 3, name: o.sick ? 'Curing radiation sickness' : 'Treatment', text: canWork(g, bed) ? `${clock(Math.ceil(o.treat!))} left. Goes on while the game is closed` : 'Waiting for power', bad: !canWork(g, bed), progress: 1 - o.treat! / o.whole! };
   if (g.sweep) { const o = about(g.sweep); return { at: o.at, up: 3, name: o.name, text: 'Brushing off the sand. Stay close', progress: 1 - dustOf(g.sweep) }; }
   if (g.study) { const o = placeAt(g.study.id); return { at: o, up: 3, name: o.name, text: o.verb === 'Listen' ? 'Listening. Stay close' : o.verb === 'Wake' ? 'Something is happening. Stay close' : 'Looking closely. Stay close', progress: 1 - g.study.left / o.seconds }; }
-  const mark = aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
+  const mark = cannonMark(g) ?? aimedAt(g), bout = g.arms.bout, left = bout ? `${dronesLeft(g)} of ${PRACTICE.drones} left, ${clock(Math.ceil(PRACTICE.seconds - bout.t))}` : '';
   const beast = mark?.kind === 'alien' ? g.wild.all.find(a => a.id === mark.id) : undefined;
-  if (mark && (beast || mark.kind === 'nest')) return { at: mark, up: mark.up + (beast ? mark.r : 2.6) + 0.5, name: beast ? ALIENS[beast.what].name : 'Burrow', text: `${round(distance(p, mark))} m away`, progress: mark.health / mark.whole };
+  if (mark && (beast || mark.kind === 'nest')) {
+    const home = beast ? undefined : nests.find(n => g.wild.nests.get(n.id) === mark), no = mark.armour === 'brood' ? 'Destroy the three nests around it first' : mark.armour && !g.cannon.out ? 'Only a rover’s cannon gets through' : '';
+    return { at: mark, up: mark.up + (beast ? mark.r : mark.r + 0.2) + 0.5, name: beast ? statsOf(beast).name : home ? NESTS[home.kind].name : 'Nest', text: no || `${round(distance(p, mark))} m away`, bad: !!no, progress: mark.health / mark.whole };
+  }
   if (mark) return { at: mark, up: mark.up + 0.9, name: mark.kind === 'target' ? 'Target' : 'Practice drone', text: `${round(distance(p, mark))} m away. ${left}`, progress: mark.health / mark.whole };
   if (bout && !g.use) return { at: p, up: 3, name: 'Target practice', text: g.arms.out ? left : `${left}. Take out your weapon` };
   if (g.placing) return { at: g.placing, up: BLD[g.placing.kind].height + 1, name: BLD[g.placing.kind].name, text: g.placing.problem || 'Clear to build', bad: !!g.placing.problem };
@@ -155,6 +159,7 @@ function noteworthy(g: Game): Note | null {
     return { at: at ?? p, up: at ? 4 : 3, name: c.to === null ? 'Cable' : c.to === 0 ? 'Ship' : BLD[s.buildings.find(b => b.id === c.to)!.kind].name, text: c.problem || (c.from === null ? 'Start here' : c.joined ? 'Already connected' : `Takes ${c.pieces} cable`), bad: !!c.problem };
   }
   if (g.use?.kind === 'place') { const o = placeAt(g.use.place), no = studyProblem(g, o); return { at: o, up: 3, name: o.name, text: no || o.note, bad: !!no }; }
+  if (g.use?.kind === 'loot') { const o = lootNear(g, p, 9); if (o) return { at: o, up: 1.6, name: 'Remains', text: bagFull(g) ? s.inRover ? 'The rover is full' : 'Your backpack is full' : [o.organics && `${o.organics} organics`, o.iridium && `${o.iridium} iridium`].filter(Boolean).join(', '), item: 'organics', bad: bagFull(g) }; }
   if (g.use?.kind === 'lab') return { at: p, up: 3, name: LABS[g.use.lab].name, text: `Ready for the ${BLD[LABS[g.use.lab].at].name.toLowerCase()}. Takes ${span(LABS[g.use.lab].seconds)}` };
   if (g.use?.kind === 'zero') return { at: p, up: 4, name: 'Horizon Zero', text: 'A log is still playing' };
   if (g.use?.kind === 'ship') return { at: p, up: 4, name: 'The ship', text: `${total(s.stores)} units in the hold. Walk up the ramp to go inside` };
@@ -332,32 +337,39 @@ export function showHud(g: Game, d: number): void {
   write(el('bearing').children[1], room ? 'Inside' : `${reach()} m`);
 
   const lying = inTreatment(g), free = !g.cutscene && !lying && !g.placing && !g.cabling && !g.paving && !g.walling && !room;
-  const gun = g.arms.out, spare = primaryOf(g) ?? sidearmOf(g), shown = gun ?? spare;
+  const big = hasCannon(g), blasts = big && g.cannon.out, gun = g.arms.out, spare = primaryOf(g) ?? sidearmOf(g), shown = gun ?? spare;
   show(el('scan'), free);
-  if (free) label('scan', gun ? 'Put away' : 'Scan');
-  show(el('arms'), free && !!shown && !s.inRover);
-  if (shown) {
+  if (free) label('scan', gun || blasts ? 'Put away' : 'Scan');
+  show(el('arms'), free && (s.inRover ? big : !!shown));
+  if (big) {
+    const n = shotsLeft(g), arms = el('arms');
+    arms.dataset.is = 'cannon';
+    write(arms, String(n));
+    arms.classList.toggle('out', blasts);
+    arms.classList.toggle('low', n <= 5);
+  } else if (shown) {
     const n = loadedIn(g, shown), arms = el('arms');
     arms.dataset.is = shown;
     write(arms, g.arms.reload ? 'Loading' : `${n}/${WEAPONS[shown].holds}`);
     arms.classList.toggle('out', !!gun);
     arms.classList.toggle('low', n <= WEAPONS[shown].holds * 0.2 && !g.arms.reload);
   }
-  (el('scan') as HTMLButtonElement).disabled = !gun && !!g.pulse && g.pulse.t < TUNE.scan.rest;
+  (el('scan') as HTMLButtonElement).disabled = !gun && !blasts && !!g.pulse && g.pulse.t < TUNE.scan.rest;
 
   // Buttons. The large one shows how much of the deposit is left.
   if (g.cutscene) for (const id of ['action', 'second', 'third']) label(id, '');
   else if (g.placing) { label('action', 'Place'); label('second', 'Cancel'); label('third', g.s.roads.length && !isMachine(g.placing.kind) && !isPost(g.placing.kind) ? 'Turn' : ''); }
   else if (g.cabling) { label('action', g.cabling.from !== null && g.cabling.joined ? 'Take up' : 'Connect'); label('second', 'Cancel'); label('third', ''); }
+  else if (blasts) { label('action', 'Fire'); label('second', 'Exit'); label('third', ''); }
   else if (gun) { label('action', 'Fire'); label('second', offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : ''); label('third', 'Reload'); }
   else if (lying) { label('action', ''); label('second', 'Get up'); label('third', ''); }
   else {
-    label('action', g.sleep ? 'Wake up' : g.study ? '' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'place' ? placeAt(g.use.place).verb : g.use.kind === 'lab' ? 'Hand in' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
+    label('action', g.sleep ? 'Wake up' : g.study ? '' : g.use ? (g.use.kind === 'zero' ? 'Listen' : g.use.kind === 'place' ? placeAt(g.use.place).verb : g.use.kind === 'loot' ? 'Collect' : g.use.kind === 'lab' ? 'Hand in' : g.use.kind === 'crew' ? 'Talk' : g.use.station === 'bunk' ? 'Sleep' : g.use.station === 'suit' ? 'Fill air' : 'Open') : g.dig ? 'Dig' : g.target ? 'Mine' : '');
     label('second', g.sleep ? '' : s.inRover ? g.canPark ? 'Park' : 'Exit' : offersAir(g) ? 'Fill air' : g.canBoard ? 'Drive' : '');
     label('third', s.inRover || below || aboard ? '' : 'Build');
   }
-  el('action').style.setProperty('--share', String(gun ? g.arms.reload ? 1 - g.arms.reload / WEAPONS[gun].reload : loadedIn(g, gun) / WEAPONS[gun].holds : note?.share ?? 1));
-  el('action').classList.toggle('off', gun ? !!g.arms.reload || !loadedIn(g, gun) : !!note?.bad);
+  el('action').style.setProperty('--share', String(blasts ? 1 - min(1, g.cannon.rest / 1.6) : gun ? g.arms.reload ? 1 - g.arms.reload / WEAPONS[gun].reload : loadedIn(g, gun) / WEAPONS[gun].holds : note?.share ?? 1));
+  el('action').classList.toggle('off', blasts ? !shotsLeft(g) : gun ? !!g.arms.reload || !loadedIn(g, gun) : !!note?.bad);
   if (!room) drawRadar(g);
   measure();
 }
