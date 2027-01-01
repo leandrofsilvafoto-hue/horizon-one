@@ -71,7 +71,7 @@ function skin(level: Level, cx: number, cz: number, size: number, seed: number):
   for (let i = 0; i <= rings; i++) for (let j = 0; j <= around; j++) {
     const a = j / around * 2 * PI, t = i / rings, r = t * edge(a), x = cx + sin(a) * r, z = cz + cos(a) * r;
     const fold = abs(sin(x * 2.1 + sin(z * 1.7 + seed) * 1.8)) * 0.6 + abs(sin(z * 2.9 + x * 0.8 + seed)) * 0.4, lip = smooth(0.8, 0.94, t) * (1 - smooth(0.94, 1, t));
-    places.push(x, level(x, z) + (t === 1 ? -0.06 : 0.05 + (1 - fold) ** 2 * 0.24 * (1 - t * 0.6) + lip * 0.1), z);
+    places.push(x, level(x, z) + (t === 1 ? -0.08 : (0.05 + (1 - fold) ** 2 * 0.24 * (1 - t * 0.6) + lip * 0.03) * (1 - 0.9 * smooth(0.72, 0.97, t))), z);
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < around; j++) { const q = i * (around + 1) + j, u = q + around + 1; index.push(q, u, q + 1, q + 1, u, u + 1); }
   return as([0, 0.38, 4, 0.02], part(solid(places, index), [seed % 2 ? R.mat[0] : R.mat[1]]));
@@ -225,7 +225,7 @@ function lostShape(level: Level): Shape {
     const v = makeVehicle('heavy'), lying = new T.Group();
     v.wheels[1].visible = false;
     v.arm!.visible = false;
-    v.wear!({ harm: 0.93, dust: 0.75 }, 3);
+    v.wear!({ harm: 1, dust: 0.75 }, 3);
     lying.add(v.group);
     // Three cuts through the door, which now faces the sky.
     const cuts = meshes(model([0, 1, 2].flatMap(i => [as([0, 1, 0, 0.011], part(new T.CircleGeometry(1, 20).scale(0.075, 0.92 - i * 0.1, 1).rotateZ(0.5).rotateY(PI / 2), ['#000', 1.3, 1.95, 0.35 - i * 0.42])),

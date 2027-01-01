@@ -9,10 +9,11 @@ import { PLACES, RING, labLeft, placeOf, solidAt, type PlaceId } from '../src/pl
 import { depositSpots, groundAt, roughness } from '../src/planet.ts';
 import { TICK, catchUp, pressAction, tick } from '../src/simulation.ts';
 import { scan } from '../src/finding.ts';
-import { newBuilding, newState, readSave, type State } from '../src/state.ts';
+import { newBuilding, newState, readSave, stock, type State } from '../src/state.ts';
 import { seams } from '../src/underground.ts';
 import { fields } from '../src/vents.ts';
 
+const wheels = (): Partial<State> => ({ upgrades: { light: true } as State['upgrades'], rover: { x: 20, z: 20, heading: 0, charge: 1, cargo: stock(), kind: 'light' } });
 const start = (more: Partial<State> = {}): Game => makeGame({ ...newState('kestrel'), savedAt: 1, step: 'depot', ...more });
 const run = (g: Game, seconds: number) => { for (let i = 0; i < seconds / TICK; i++) { g.s.oxygen = 1; tick(g); } };
 const mission = (id: string) => MISSIONS.find(m => m.id === id)!;
@@ -84,7 +85,7 @@ test('a place means nothing before its mission, is noticed when near, and a scan
 });
 
 test('walking off stops the study', () => {
-  const g = start({ upgrades: { light: true } as State['upgrades'] });
+  const g = start(wheels());
   run(g, 0.1);
   goTo(g, 'mat');
   pressAction(g);
@@ -95,7 +96,7 @@ test('walking off stops the study', () => {
 });
 
 test('Signs of life, from the first stain to the grove, with the samples examined while the game is closed', () => {
-  const g = start({ upgrades: { light: true } as State['upgrades'] });
+  const g = start(wheels());
   const air = suitAir(g);
   run(g, 0.1);
   study(g, 'mat'); study(g, 'garden');

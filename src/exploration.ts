@@ -24,7 +24,7 @@ const find = (id: PlaceId, title: string, text: string, radio: string): MissionS
   done: g => isStudied(g, id),
   where: g => lacking(g, id) ?? (isSeen(g, id) ? placeOf(id) : roughly(id)),
   around: g => isSeen(g, id) || lacking(g, id) ? 0 : WIDE,
-  progress: g => needs(id).map(([k, n]) => `${RES[k].name} ${Math.min(n, atHand(g, k))}/${n}`).join(', ') || (isSeen(g, id) ? '' : 'Look inside the circle on the map, and use Scan'),
+  progress: g => needs(id).map(([k, n]) => `${RES[k].name} ${Math.min(n, atHand(g, k))}/${n}`).join(', '),
 });
 const needs = (id: PlaceId) => Object.entries(placeOf(id).takes ?? {}) as [ItemKind, number][];
 /** Where to fetch what a place needs, while you do not carry it. */

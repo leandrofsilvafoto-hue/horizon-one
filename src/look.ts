@@ -63,7 +63,7 @@ export const LOOK = {
     companies: [{ name: 'VANTA', main: '#33373c', second: '#c8962a' }, { name: 'KESTREL', main: '#8d3128', second: '#c3cace' }, { name: 'SOLACE', main: '#2f5f73', second: '#c3cace' }] },
 
   // What others left behind on Veyra. stone: the builders' black stone, and the light in its lines. mark: its sign on the map.
-  relic: { stone: '#0c0e11', line: '#7fd8ff', mark: '#9fe3ff', mat: ['#2a1420', '#5a2238'], stalk: '#7d7468', alive: '#3a1f3f', glow: '#59ffd0', tent: '#8d9296' },
+  relic: { stone: '#0c0e11', line: '#7fd8ff', mark: '#9fe3ff', mat: ['#17101a', '#341a2c'], stalk: '#6a6762', alive: '#3a1f3f', glow: '#59ffd0', tent: '#8d9296' },
   ground: { low: '#23282e', mid: '#434a52', high: '#6d757d', cliff: '#171b20' },
   road: { slab: '#262b30', seam: '#0d0f11', worn: '#343a40', line: '#dfe4e6', dash: '#ff6a35', lamp: '#ffd9a0' },
   // Mist that drifts low over the ground: colour by day, by night, and how thick.

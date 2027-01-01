@@ -72,9 +72,11 @@ export function follow(g: Game, id: string): void {
 
 /** Everything the screen needs about what to do next, whichever mission that is from. */
 export type Aim = { key: string; label: string; title: string; text: string; progress: string; missing: ReturnType<typeof lookingFor>; around: number };
+/** What to do at a step, and where to look while the exact place is not known. */
+export const wordsFor = (g: Game, o: MissionStep): string => o.text + (o.around?.(g) ? ' It is somewhere inside the circle on the map. Scan tells you which way.' : '');
 export function aimNow(g: Game): Aim {
   const m = followed(g), step = m && stepOf(g, m);
-  if (m && step) return { key: `${m.id}.${step.id}`, label: `${m.title} ${m.steps.indexOf(step) + 1}/${m.steps.length}`, title: step.title, text: step.text, progress: step.progress(g), missing: null, around: step.around?.(g) ?? 0 };
+  if (m && step) return { key: `${m.id}.${step.id}${step.around?.(g) ? '?' : ''}`, label: `${m.title} ${m.steps.indexOf(step) + 1}/${m.steps.length}`, title: step.title, text: wordsFor(g, step), progress: step.progress(g), missing: null, around: step.around?.(g) ?? 0 };
   const o = currentStep(g.s);
   return { key: o.id, label: `Foundation ${stepNumber(g.s) + 1}/${STEPS.length}`, title: o.title, text: o.text, progress: o.progress(g), missing: lookingFor(g), around: 0 };
 }

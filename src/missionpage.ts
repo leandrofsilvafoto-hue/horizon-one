@@ -1,7 +1,7 @@
 // The Missions tab: the main mission, the others, what each is waiting for, and everything that has been found, to read again.
 import { me, type Game } from './game.ts';
 import { distance } from './maths.ts';
-import { FOUNDATION, MISSIONS, aimNow, follow, followed, standing, stepOf, type Mission } from './missions.ts';
+import { FOUNDATION, MISSIONS, follow, followed, standing, stepOf, wordsFor, type Mission } from './missions.ts';
 import { PLACES, isSeen, isStudied, placeOf, type Place, type PlaceId } from './places.ts';
 import { act, deck, facts, item, openSheet, story } from './sheets.ts';
 import { setStage } from './stage.ts';
@@ -33,9 +33,9 @@ export function openMissions(g: Game, see: string = followed(g)?.id ?? FOUNDATIO
     // The latest thing of it that has been seen stands in the window.
     const last = PLACES.filter((p: Place) => p.mission === m.id && isSeen(g, p.id)).at(-1);
     setStage(last ? `at-${last.id}` : 'commander');
-    const words = now && m === on ? aimNow(g).progress : now?.progress(g) ?? '';
+    const words = now?.progress(g) ?? '';
     detail = `<h3>${m.title}</h3><p>${m.about}</p>`
-      + (state === 'closed' ? `<p class="hint">${m.after}</p>` : `<ol class="steps">${m.steps.slice(0, n).map(o => line(o.title, '', false)).join('')}${now ? line(now.title, now.text + (words ? ` <em>${words}.</em>` : ''), true) : ''}${now ? more(m.steps.length - n - 1) : ''}</ol>`)
+      + (state === 'closed' ? `<p class="hint">${m.after}</p>` : `<ol class="steps">${m.steps.slice(0, n).map(o => line(o.title, '', false)).join('')}${now ? line(now.title, wordsFor(g, now) + (words ? ` <em>${words}.</em>` : ''), true) : ''}${now ? more(m.steps.length - n - 1) : ''}</ol>`)
       + (state === 'done' ? `<p>${m.end}</p><h4>What it changed</h4><p>${m.reward}</p>` : '')
       + (now ? act('follow', m !== on, m === on ? 'The screen follows this' : 'Follow this mission') : '');
   } else {
