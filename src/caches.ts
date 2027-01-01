@@ -114,9 +114,9 @@ function make(id: CacheId, level: Level): Made {
   for (const d of s.lid.decals) lid.add(new T.Mesh(d.shape, decalMaterial(d)));
   lid.position.set(...s.lid.hinge);
   if (site?.kind === 'lander') lid.rotation.set(0.12, 0, 0.5);
-  const lamp = new T.Mesh(new T.IcosahedronGeometry(0.09, 1), new T.MeshBasicMaterial({ color: LIGHT })), halo = new T.Sprite(new T.SpriteMaterial({ map: softSpot, color: LIGHT, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+  const lamp = new T.Mesh(new T.IcosahedronGeometry(0.09, 1), new T.MeshBasicMaterial({ color: LIGHT })), halo = new T.Sprite(new T.SpriteMaterial({ map: softSpot, color: LIGHT, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
   // A thin light straight up, so that it can be found in the dark and the dust.
-  const beam = new T.Mesh(new T.CylinderGeometry(0.02, 0.1, s.beam, 8, 1, true).translate(0, s.beam / 2, 0), new T.MeshBasicMaterial({ color: LIGHT, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  const beam = new T.Mesh(new T.CylinderGeometry(0.02, 0.1, s.beam, 8, 1, true).translate(0, s.beam / 2, 0), new T.MeshBasicMaterial({ color: LIGHT, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide }));
   for (const o of [lamp, halo, beam]) { o.position.set(...s.lamp); group.add(o); }
   group.add(lid);
   return { group, lid, turn: s.lid.turn, lamp, halo, beam, open: 0, hinge: s.lid.hinge, flat: site?.kind === 'lander' };
@@ -171,8 +171,8 @@ function falling(g: Game | null, eye: Point, d: number): void {
     const s = podShape(() => -0.34);
     pod.add(meshes(model(s.parts.slice(0, -3))), meshes(model(s.lid.parts)));
     pod.children[1].position.set(...s.lid.hinge);
-    trail = new T.Mesh(new T.CylinderGeometry(0.1, 1.1, 1, 12, 1, true).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(2), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-    flare = new T.Sprite(new T.SpriteMaterial({ map: softSpot, color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(3), transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    trail = new T.Mesh(new T.CylinderGeometry(0.1, 1.1, 1, 12, 1, true).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(2), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide }));
+    flare = new T.Sprite(new T.SpriteMaterial({ map: softSpot, color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(3), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
     scene.add(pod, trail, flare);
   }
   const left = e.left!, high = heightAt(left), at = thisSide(eye, to), ground = groundAt(to.x, to.z), y = ground + high, side = max(0, left - 4) * 9, fire = smooth(3, 7, left);

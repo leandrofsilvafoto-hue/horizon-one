@@ -215,7 +215,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
     + (b.kind === 'armory' && b.built >= 1 ? tool('drones', 'Practice', 'Target practice', g.s.arms?.best ? `Your best is ${g.s.arms.best} seconds` : 'Six drones to shoot at') : '')
     + sections(all, open);
   const nodes = part ? branchesOf(g, b, part, thing).map(n => isWeapon(n.id) && up[n.id] ? { ...n, note: held(n.id) } : n) : [];
-  const grown = isLevel(now) ? levelTree(g, b, now) : nodes.length && (part!.whole || nodes.some(n => n.needs) || nodes.some(n => isUpgrade(n.id as MakeId))) ? tree(nodes, now, part!.levels ? { names: [1, 2, 3].map(n => `Level ${n}`), reached: levelOf(b) } : undefined) : '';
+  const grown = isLevel(now) ? levelTree(g, b, now) : nodes.length && part!.id !== 'kit' && (part!.whole || nodes.some(n => n.needs) || nodes.some(n => isUpgrade(n.id as MakeId))) ? tree(nodes, now, part!.levels ? { names: [1, 2, 3].map(n => `Level ${n}`), reached: levelOf(b) } : undefined) : '';
   const own = firstOf(now);
   const page = isLevel(now) ? levelPage(g, b, info.name, now) : own ? `<h3>${own.name}</h3><p>${own.text}</p>` : thing ? makePage(g, b, thing) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '');
   const breathe = b.kind === 'oxygen' && !isLevel(now) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '';
