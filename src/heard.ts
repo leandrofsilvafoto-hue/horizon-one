@@ -207,8 +207,8 @@ function falls(g: Game): void {
 }
 export function impactSound(p: Point & { size: number }): void {
   const big = p.size / 5;
-  once(['boom'], p, 300, 0.7 + 0.5 * big, { rate: 0.95 - 0.35 * big, wet: 0.5 });
-  once(['gunBurst'], p, 120, 0.5 * big, { rate: 0.6, wet: 0.4 });
+  once(['boom'], p, 300, 0.5 + 0.4 * big, { rate: 0.95 - 0.35 * big, wet: 0.5 });
+  once(['gunBurst'], p, 120, 0.38 * big, { rate: 0.6, wet: 0.4 });
   once(ROCK, p, 110, 0.5, { rate: 0.55, wait: 0.12 });
 }
 /** The sirens stand at the ship, and carry far. In a mine only a trace of them is left. */
