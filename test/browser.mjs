@@ -719,7 +719,7 @@ async function gear() {
   await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
   await page.waitForSelector('#tour:not(.hide)');
   await page.tap('#tourSkip');
-  await page.evaluate(() => { const s = window.horizon.game.s; s.upgrades.guardChest = true; s.x = -97; s.z = -262; });
+  await page.evaluate(() => { const s = window.horizon.game.s; s.upgrades.guardChest = true; s.x = -31; s.z = -280; });
   await page.waitForFunction(() => window.horizon.game.use?.cache === 'depot1', null, { timeout: 30000 });
   await page.tap('#action');
   await page.waitForFunction(() => window.horizon.game.prying, null, { timeout: 30000 });
