@@ -14,7 +14,7 @@ import { feedAll, upgradeOf } from '../src/levels.ts';
 import type { Building } from '../src/state.ts';
 import { isMachine, nearestSeam, seams, seamsKnown } from '../src/underground.ts';
 import { kindOf, type VehicleKind } from '../src/vehicles.ts';
-import { eventNow } from '../src/calendar.ts';
+import { KINDS, eventNow } from '../src/calendar.ts';
 import { WEAR, about, dustOf, harmOf, repairCost, startRepair, startSweep } from '../src/wear.ts';
 import { offShip } from '../src/aboard.ts';
 import { distance as distanceTo, type Point } from '../src/maths.ts';
@@ -36,11 +36,11 @@ export class Bot {
     if (this.g.cutscene?.kind === 'blackout' && !was) this.blackouts++;
     for (const e of this.g.events.splice(0)) if (e.type === 'radio') this.radio.push(e.text);
     const e = eventNow(this.g);
-    if (e && !this.hiding && !this.g.cutscene && (e.kind === 'meteors' || e.kind === 'metal')) this.hide();
+    if (e && !this.hiding && !this.g.cutscene && KINDS[e.kind]?.shelter) this.hide();
     if (++this.ticks > 60 * 60 * 600) throw new Error(`Stuck on step ${this.g.s.step} after ten hours: ${JSON.stringify(this.g.s)}`);
   }
-  hiding = false;
-  /** Something falls from the sky: into the ship until it is over, and then on with whatever it was. */
+  hiding = false; hides = 0;
+  /** A storm nobody lives through outside, or something falls from the sky: into the ship until it is over, and then on with whatever it was. */
   hide(): void {
     const g = this.g, drove = g.s.inRover, { mine } = g.input;
     this.hiding = true;
@@ -52,6 +52,7 @@ export class Bot {
     goOutside(g);
     this.step();
     if (drove) this.board();
+    this.hides++;
     g.input.mine = mine;
     this.hiding = false;
   }
@@ -66,10 +67,11 @@ export class Bot {
 
   /** Head for a point until arrive() is true, going round whatever is in the way. */
   goTo(to: Point, arrive: () => boolean, seconds = 200): boolean {
-    let path: Point[] = [], last = { x: Infinity, z: 0 };
+    let path: Point[] = [], last = { x: Infinity, z: 0 }, { hides } = this;
     for (let i = 0; i < seconds * 60; i++) {
       if (arrive()) { this.stop(); return true; }
       const p = me(this.g);
+      if (hides !== this.hides) { hides = this.hides; path = this.findWay(p, to); } // come out of the ship after a storm: the old way can lead back up the ramp
       if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); last = { x: p.x, z: p.z }; }
       const near = this.g.s.inRover ? 1.6 : 0.35;
       while (path.length > 1 && distanceTo(p, path[0]) < near) path.shift();
@@ -254,7 +256,7 @@ export class Bot {
     if (g.s.inRover) { this.goHome(); pressSecond(g); this.step(); }
     this.breathe();
     const seam = isMachine(kind) ? nearestSeam(g, g.s, Infinity, kind)! : null, k = seam ? 1 - 7 / Math.hypot(seam.x, seam.z) : 0, spot = seam ? { site: { ...seam, angle: 0 }, from: { x: seam.x * k, z: seam.z * k } } : this.findSite(kind);
-    if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error('Could not walk to the place for ' + kind);
+    if (!this.goTo(spot.from, () => distanceTo(g.s, spot.from) < 1.2)) throw new Error(`Could not walk to the place for ${kind}: ${JSON.stringify([spot.from, me(g), g.s.oxygen, g.s.body, g.cutscene, g.s.big, g.s.rover && { x: g.s.rover.x, z: g.s.rover.z }, this.radio.slice(-3)])}`);
     startPlacing(g, kind);
     for (let i = 0; g.placing; i++) {
       if (i > 120) throw new Error(`No room for ${kind}: ${g.placing.problem}`);

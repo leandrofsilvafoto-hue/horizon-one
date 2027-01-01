@@ -25,7 +25,7 @@ export const FALLING = {
   rises: 15, // seconds the metal rain takes to reach full strength, and to stop
   burns: 1 / 32, // health a second in the open, in the thick of it
   burnsCabin: 0.12, // share of that in a closed cabin
-  pits: 0.08, pitsSun: 0.15, pitsTop: 0.7, // damage a whole rain does to everything outside, to solar arrays, and never beyond this
+  pits: 0.08, pitsSun: 0.15, pitsTop: 0.5, pitsTopSun: 0.7, // damage a whole rain does to everything outside, to solar arrays, and never beyond this
   crew: 1 / 26, // share of a wound that one of the crew takes each second in the rain
   mends: 1.5 * 3600, // seconds a wounded one of the crew stays in bed
 };
@@ -66,8 +66,9 @@ export function runFalling(g: Game, d: number): void {
   if (Math.floor(g.s.time) === Math.floor(g.s.time - d)) return;
   const e = g.s.big!.now!, long = e.end! - e.start;
   for (const t of things(g)) {
-    if (harmOf(t) >= FALLING.pitsTop || (isVehicle(t) && (isBelow(t) || roomAt(g.s.buildings, t)))) continue;
-    strike(g, t, about(t).strength * (isBuilding(t) && t.kind === 'solar' ? FALLING.pitsSun : FALLING.pits) * rain / long);
+    const sun = isBuilding(t) && t.kind === 'solar';
+    if (harmOf(t) >= (sun ? FALLING.pitsTopSun : FALLING.pitsTop) || (isVehicle(t) && (isBelow(t) || roomAt(g.s.buildings, t)))) continue;
+    strike(g, t, about(t).strength * (sun ? FALLING.pitsSun : FALLING.pits) * rain / long);
   }
 }
 
