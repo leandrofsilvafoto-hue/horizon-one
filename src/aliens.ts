@@ -61,6 +61,7 @@ export type Alien = Mark & {
   what: AlienKind; home: number; heading: number; speed: number; gone: number; // gone: metres walked, for its legs
   goal: Goal | null; think: number; cool: number; hit: number; // hit: seconds since its last blow
   way: Point[]; wayLeft: number; angry: number; spot: Point | null; pause: number; stuck: number; fleeing?: true; was: number;
+  look: number; last: Point; tries: number; dodge: number; side: number; // whether it gets on, and how it goes round what is in its way
 };
 type Goal = { who: Person } | { me: true } | { thing: Thing };
 /** Acid in the air. t of whole seconds. */
@@ -84,7 +85,7 @@ export const raid = (g: Game): { left: number; size: number; from: Point } | nul
 /* ---------- Coming and going ---------- */
 
 function bring(g: Game, what: AlienKind, p: Point, home: number): Alien {
-  const k = ALIENS[what], a: Alien = { id: ++g.arms.marked, kind: 'alien', what, x: p.x, z: p.z, up: k.up, r: k.r, health: k.health, whole: k.health, home, heading: random() * 2 * PI, speed: 0, gone: random() * 9, goal: null, think: random() * 0.5, cool: 1, hit: 99, way: [], wayLeft: 0, angry: 0, spot: null, pause: random() * 3, stuck: 0, was: k.health };
+  const k = ALIENS[what], a: Alien = { id: ++g.arms.marked, kind: 'alien', what, x: p.x, z: p.z, up: k.up, r: k.r, health: k.health, whole: k.health, home, heading: random() * 2 * PI, speed: 0, gone: random() * 9, goal: null, think: random() * 0.5, cool: 1, hit: 99, way: [], wayLeft: 0, angry: 0, spot: null, pause: random() * 3, stuck: 0, tries: 0, dodge: 0, side: 1, look: 1.2, last: { x: p.x, z: p.z }, was: k.health };
   g.wild.all.push(a);
   g.marks.push(a);
   return a;
@@ -270,10 +271,20 @@ function around(g: Game, a: Alien): (Point & { r: number })[] {
   return o.all;
 }
 
+const settle = (a: Alien) => { a.look = 1.2; a.last.x = a.x; a.last.z = a.z; };
 function go(g: Game, a: Alien, to: Point, pace: number, d: number, stop = 0): void {
   const goal = near(a, to), far = hypot(goal.x - a.x, goal.z - a.z) || 0.01;
   let x = (goal.x - a.x) / far, z = (goal.z - a.z) / far;
-  const block = around(g, a);
+  // No nearer after a while, as in the corner between two landing legs: to one side first, and at last straight through.
+  a.dodge = max(0, a.dodge - d);
+  if ((a.look -= d) <= 0) {
+    if (distance(a, a.last) < pace * 0.3) { a.tries++; a.dodge = 0.9 + random() * 0.8; a.side = random() < 0.5 ? -1 : 1; } else a.tries = max(0, a.tries - 0.2);
+    settle(a);
+  }
+  const through = a.tries > 3;
+  if (through && !a.dodge) a.tries = 0;
+  const block = through ? [] : around(g, a);
+  if (a.dodge && !through) [x, z] = [z * a.side - x * 0.3, -x * a.side - z * 0.3];
   for (const c of block) {
     const q = near(a, c), dx = a.x - q.x, dz = a.z - q.z, m = hypot(dx, dz) || 0.01, gap = m - c.r;
     if (gap > 2.4 || x * dx + z * dz > 0 || distance(c, to) < c.r + 0.5) continue; // never mind what stands right where it wants to go
@@ -298,7 +309,7 @@ function go(g: Game, a: Alien, to: Point, pace: number, d: number, stop = 0): vo
     if (at.far < r && at.far > 1e-4) { a.x = at.x + (a.x - at.x) / at.far * r; a.z = at.z + (a.z - at.z) / at.far * r; }
   }
 }
-const face = (a: Alien, to: Point, d: number) => { const at = near(a, to); a.heading = turn(a.heading, atan2(at.x - a.x, at.z - a.z), min(1, d * 7)); a.speed *= max(0, 1 - d * 8); };
+const face = (a: Alien, to: Point, d: number) => { const at = near(a, to); a.heading = turn(a.heading, atan2(at.x - a.x, at.z - a.z), min(1, d * 7)); a.speed *= max(0, 1 - d * 8); settle(a); };
 
 function runOne(g: Game, a: Alien, d: number): void {
   const k = ALIENS[a.what];
@@ -319,7 +330,7 @@ function runOne(g: Game, a: Alien, d: number): void {
   }
   const o = a.goal;
   if (!o) { // wandering around the burrow, or waiting for something to do
-    if ((a.pause -= d) > 0) { a.speed *= max(0, 1 - d * 5); return; }
+    if ((a.pause -= d) > 0) { a.speed *= max(0, 1 - d * 5); settle(a); return; }
     const n = nestById(a.home) ?? { x: 0, z: 0 };
     if (!a.spot || distance(a, a.spot) < 1.5) { const t = random() * 2 * PI, r = 7 + random() * 15; a.spot = { x: n.x + sin(t) * r, z: n.z + cos(t) * r }; a.pause = random() * 5; }
     return go(g, a, a.spot, k.pace * 0.28, d);

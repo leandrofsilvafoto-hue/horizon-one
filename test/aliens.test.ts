@@ -128,12 +128,14 @@ test('an attack is warned of, damages the base, and ends when the last one is go
   assert.equal(g.s.crew, 4, 'whoever hides is safe');
 });
 
-test('left alone, an attack gives up by itself', () => {
-  const g = base(0);
-  sendRaid(g, 1);
-  const t = run(g, 620, () => !eventNow(g));
-  assert.ok(t > 40 && t < 620, String(t));
-  assert.ok(g.s.buildings.some(broken) && g.s.buildings.filter(broken).length <= 4);
+test('left alone, an attack always gets to the base, and always gives up by itself', () => {
+  for (let i = 0; i < 6; i++) { // more than once: creatures used to run on the spot between two landing legs, now and then
+    const g = base(0);
+    sendRaid(g, 1);
+    const t = run(g, 620, () => !eventNow(g)), down = g.s.buildings.filter(broken).length;
+    assert.ok(t > 40 && t < 300, `over after ${t} s`);
+    assert.ok(down >= 1 && down <= 4, `${down} broken`);
+  }
 });
 
 test('turrets and guards shoot back', () => {
