@@ -16,8 +16,8 @@ const inBranch = (b: Branch) => SKILL_IDS.filter(id => SKILLS[id].branch === b);
 /** The switch between the two pages of the commander, and how far the commander is. */
 export function rankPanel(s: State, page: 'gear' | 'skills'): string {
   const { level, into, of } = rankOf(s), left = pointsLeft(s);
-  return `<div class="pick"><button data-id="page:gear" aria-pressed="${page === 'gear'}">Equipment</button><button data-id="page:skills" aria-pressed="${page === 'skills'}">Skills${left ? `<em class="count">${left}</em>` : ''}</button></div>`
-    + meter(`Level ${level}`, `${into}/${of} XP`, into / of);
+  return `<div class="rank"><div class="pick"><button data-id="page:gear" aria-pressed="${page === 'gear'}">Equipment</button><button data-id="page:skills" aria-pressed="${page === 'skills'}">Skills${left ? `<em class="count">${left}</em>` : ''}</button></div>`
+    + meter(`Level ${level}`, `${into}/${of} XP`, into / of) + '</div>';
 }
 
 const node = (s: State, id: SkillId): TreeNode => {
@@ -39,8 +39,9 @@ export function openSkills(g: Game, branch: Branch = last, seen: SkillId = first
     + `<h4>Your experience</h4><p>Everything you do out here gives XP. ${of - into} more and you reach level ${level + 1}, with ${points(next)}.</p>`
     + facts(...names.map((n): [string, string] => [n, `${Math.round(by[n])} XP`]), ['In all', `${Math.round(xpOf(s))} XP`])
     + (s.skills?.has.length ? `<button class="big again" data-id="forget">${sure ? 'Yes, forget every skill' : 'Choose again'}</button><p class="hint">${sure ? 'You get all your points back, and uranium and iridium are closed until you learn them again.' : 'Gives all your points back, as often as you like.'}</p>` : '');
-  setStage('commander', { primary: primaryOf(g), sidearm: sidearmOf(g) });
-  openSheet('Commander', `<div class="deck grown skills"><div class="side">${rankPanel(s, 'skills')}<div class="list">${list}</div></div><div class="mid"><div class="window"></div><p class="hint">${BRANCHES[branch].about} ${left ? `You have ${points(left)} to spend.` : 'No points to spend right now.'}</p>${tree(inBranch(branch).map(id => node(s, id)), seen)}</div><div class="side detail">${detail}</div></div>`, id => {
+  const roomy = innerWidth > 600; // a phone shows the tree without the suit, so that it and the words fit together
+  if (roomy) setStage('commander', { primary: primaryOf(g), sidearm: sidearmOf(g) });
+  openSheet('Commander', rankPanel(s, 'skills') + `<div class="deck grown skills"><div class="side">${rankPanel(s, 'skills')}<div class="list">${list}</div></div><div class="mid">${roomy ? '<div class="window"></div>' : ''}<p class="hint">${BRANCHES[branch].about} ${left ? `You have ${points(left)} to spend.` : 'No points to spend right now.'}</p>${tree(inBranch(branch).map(id => node(s, id)), seen)}</div><div class="side detail">${detail}</div></div>`, id => {
     const asked = sure;
     sure = false;
     if (id === 'page:gear') return openCommander(g);
