@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { nests } from '../src/aliens.ts';
 import { beginEvent, eventNow } from '../src/calendar.ts';
 import { crags } from '../src/crags.ts';
 import { makeGame, stateToSave, type Game } from '../src/game.ts';
@@ -39,6 +40,7 @@ test('crashes and depots lie on level ground, clear of everything else', () => {
     for (const m of mines) assert.ok(distance(m, o) > o.r + 8, o.id + ' and a mine');
     for (const f of fields) assert.ok(distance(f, o) > f.radius, o.id + ' and a field');
     for (const p of PLACES) assert.ok(distance(p, o) > p.r + o.r + 20, o.id + ' and ' + p.id);
+    for (const n of nests) assert.ok(distance(n, o) > 100, o.id + ' and a nest');
     for (const q of SITES) if (q !== o) assert.ok(distance(q, o) > 100, o.id + ' and ' + q.id);
   }
 });

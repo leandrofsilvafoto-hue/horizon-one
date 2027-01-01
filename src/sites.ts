@@ -17,13 +17,13 @@ export const SITES: Site[] = [
     log: ['Courier 7 thought it was four hundred metres higher than it was. So did Courier 3.', 'Whatever confuses their radar, it comes out of the ground here.'] },
   { id: 'courier11', kind: 'lander', name: 'Courier 11', note: 'Its beacon is still blinking', x: 644, z: 647, r: 6, solid: WRECK, gear: 'ghostWeave', gives: { titanBar: 8, circuit: 8, powerCell: 4 },
     log: ['The last of the three, and the only one that recorded its own fall.', 'You take the memory out of it. With all three, the Long Patience can work out what pulls its landers off course.'] },
-  { id: 'depot1', kind: 'depot', name: 'Depot one', note: 'Sealed for eleven years. The stamp says 00', x: -97, z: -268, r: 6, solid: VAULT, gear: 'meridianArms', gives: { ironBar: 16, glass: 6, meals: 4 },
+  { id: 'depot1', kind: 'depot', name: 'Depot one', note: 'Sealed for eleven years. The stamp says 00', x: -31, z: -286, r: 6, solid: VAULT, gear: 'meridianArms', gives: { ironBar: 16, glass: 6, meals: 4 },
     log: ['Four names are painted on the lid. None of them is Adeyemi. This was laid down for the crew that never came.', 'Inside lie arm plates in gold and white, still in their foil. The label says Meridian, one of four.'] },
   { id: 'depot2', kind: 'depot', name: 'Depot two', note: 'Somebody has tried to open it with a cutter', x: -539, z: 194, r: 6, solid: VAULT, gear: 'meridianLegs', gives: { titanBar: 6, circuit: 4, ammo: 3 },
     log: ['There are cuts all around the lock. Adeyemi found this one. She had no code for it, and nobody gave her one.', 'The inventory lists ammunition. Eleven years ago, somebody already thought a crew would need it here.'] },
   { id: 'depot3', kind: 'depot', name: 'Depot three', note: 'The ground around it is scratched', x: 408, z: -486, r: 6, solid: VAULT, gear: 'meridianHead', gives: { circuit: 6, powerCell: 4, ammo: 4 },
     log: ['The helmet lies on top. Its visor is coated against a dose of radiation that no survey of Veyra has ever mentioned.', 'You check the date on the crate. It was packed before the survey.'] },
-  { id: 'depot4', kind: 'depot', name: 'Depot four', note: 'The largest of them, and the furthest out', x: -916, z: -572, r: 6, solid: VAULT, gear: 'meridianChest', gives: { iridium: 6, powerCell: 6, ammo: 6 },
+  { id: 'depot4', kind: 'depot', name: 'Depot four', note: 'The largest of them, and the furthest out', x: -808, z: -698, r: 6, solid: VAULT, gear: 'meridianChest', gives: { iridium: 6, powerCell: 6, ammo: 6 },
     log: ['The last piece. On the inside of the plate there is a line that was not meant for you:', '*“Meridian, type 4. For work at depth, in the presence of.”', 'The rest has been scraped off.'] },
 ];
 const byId = new Map(SITES.map(o => [o.id, o]));
