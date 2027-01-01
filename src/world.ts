@@ -485,16 +485,32 @@ export function paintNebula(renderer: T.WebGLRenderer): void {
   new T.CubeCamera(0.1, 20, nebula).update(renderer, room);
 }
 
+/** What the sky is up to, each 0 to 1: dust in the air, and how hard the star burns. clock: seconds, for things that move with it. */
+export const weather = { dust: 0, flare: 0, clock: 0 };
+const flare = { value: 0 }, skyClock = { value: 0 }, S = LOOK.storm;
 const top = { value: new T.Color() }, horizon = { value: new T.Color() }, sunAt = { value: new T.Vector3() }, sunColour = { value: new T.Color() }, gas = { value: 1 }, haze = { value: 1 };
 const dome = new T.Mesh(new T.SphereGeometry(1200, 32, 20), new T.ShaderMaterial({
-  side: T.BackSide, depthWrite: false, fog: false, uniforms: { top, horizon, sunAt, sunColour, gas, nebula: { value: nebula.texture } }, vertexShader: DIRECTION,
-  fragmentShader: `uniform vec3 top, horizon, sunAt, sunColour; uniform float gas; uniform samplerCube nebula; varying vec3 p;
+  side: T.BackSide, depthWrite: false, fog: false, uniforms: { top, horizon, sunAt, sunColour, gas, flare, skyClock, green: colour(S.curtains[0]), red: colour(S.curtains[1]), nebula: { value: nebula.texture } }, vertexShader: DIRECTION,
+  fragmentShader: `uniform vec3 top, horizon, sunAt, sunColour, green, red; uniform float gas, flare, skyClock; uniform samplerCube nebula; varying vec3 p;
+${NOISE}
     void main() {
       vec3 d = normalize(p);
       float up = max(d.y, 0.), near = max(dot(d, sunAt), 0.);
       vec3 c = mix(horizon, top, 1. - exp(-up * 4.6));
       c += textureCube(nebula, vec3(-d.x, d.y, d.z)).rgb * gas * smoothstep(.02, .3, d.y);
       c += sunColour * (smoothstep(.99955, .9998, near) * 14. + pow(near, 700.) * .9 + pow(near, 24.) * .09);
+      // A solar storm sets the thin air alight: folded curtains, green at the foot and red above.
+      if (flare > .004 && d.y > .01) {
+        float reach = max(length(d.xz), .001), rise = d.y / reach, t = skyClock * .05; vec2 n = d.xz / reach;
+        for (float i = 0.; i < 2.; i++) {
+          float foot = .1 + .2 * i + .42 * (soft(vec3(n * (2.1 + i), t + i * 7.)) - .5) + .07 * soft(vec3(n * 9., t * 3. + i)), over = rise - foot;
+          if (over < 0.) continue;
+          // Thin upright rays, each of its own height, that flicker and drift along the fold.
+          float ray = soft(vec3(n * 34., t * 7. + i * 5.)), tall = (.2 + .13 * i) * (.35 + 1.5 * ray * ray);
+          float sheet = smoothstep(0., .03, over) * exp(-over / tall) * (.35 + .9 * ray) * smoothstep(.3, .72, soft(vec3(n * 1.7, t * 1.6 + 20. + i * 9.)));
+          c += mix(green, red, smoothstep(.04, .42, over + .1 * ray)) * sheet * flare * smoothstep(.02, .1, d.y) * 1.25;
+        }
+      }
       gl_FragColor = vec4(c, 1.);
     }`,
 }));
@@ -606,7 +622,7 @@ function lightCover(centre: T.Vector3): void {
 export const centreSky = (at: T.Vector3): void => void heaven.position.copy(at);
 
 /** Low drifting mist, drawn by picture.ts. */
-export const mist = { colour: new T.Color(), thick: 0, shade: 0, centre: new T.Vector3(), sunAt: sunAt.value, sun: new T.Color(), day: 0 };
+export const mist = { colour: new T.Color(), thick: 0, shade: 0, centre: new T.Vector3(), sunAt: sunAt.value, sun: new T.Color(), day: 0, near: LOOK.mist.near, wind: 1, rays: 0 };
 
 /** Indoors, the world outside goes dim, so the room stands out. 0 to 1. */
 let indoors = 0;
@@ -645,6 +661,36 @@ function lightMine(centre: T.Vector3): void {
   dustMaterial.color.setScalar(0.25);
 }
 
+/** Dust dims and colours everything. A flare burns hotter than daylight, and lights of its own wander over the ground. */
+const haze2 = new T.Color();
+function storm(day: number, across: number): void {
+  const { dust, flare: f, clock: t } = weather, k = dust ** 0.7;
+  flare.value = f * (1 - dust);
+  skyClock.value = t;
+  mist.wind = 1 + dust * 9;
+  mist.near = lerp(LOOK.mist.near, 0.5, k);
+  mist.rays = f * (1 - indoors);
+  if (dust) {
+    haze2.set(S.dust[1]).lerp(other.set(S.dust[0]), day);
+    top.value.lerp(haze2, k); horizon.value.lerp(haze2, k); fog.color.lerp(haze2, k);
+    gas.value *= 1 - k; starLight.value *= 1 - k; haze.value += k * k * 9000;
+    sun.intensity *= lerp(1, 0.16, k); fill.intensity *= lerp(1, 1.5, k); fill.color.set(L.skyFill).lerp(haze2, k * 0.8);
+    scene.environmentIntensity *= lerp(1, 0.5, k);
+    sunColour.value.multiplyScalar(1 - 0.96 * k);
+    mist.colour.lerp(haze2, k).multiplyScalar(1 + 0.35 * k * (0.7 + 0.3 * sin(t * 0.7) * sin(t * 0.31)));
+    mist.thick = lerp(mist.thick, S.drifts * (1 - indoors), k); mist.shade *= 1 - 0.5 * k;
+  }
+  if (f) {
+    // It comes in surges, like a fire in the wind.
+    const surge = 0.72 + 0.28 * sin(t * 1.9) * sin(t * 0.83 + 1) + 0.12 * sin(t * 11) * sin(t * 2.3), wave = 0.5 + 0.5 * sin(t * 0.6);
+    sun.color.lerp(other.set(S.burn), f * 0.7); sun.intensity *= 1 + f * 0.55 * surge * day;
+    fill.color.set(L.skyFill).lerp(haze2.set(S.glow[0]).lerp(other.set(S.glow[1]), wave), f * 0.75);
+    fill.intensity += f * surge * lerp(1.5, 0.5, day) * (1 - 0.8 * indoors);
+    sunColour.value.lerp(other.set(S.sun), f * 0.5).multiplyScalar(1 + f * surge);
+    mist.colour.lerp(haze2, f * 0.3);
+  }
+}
+
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
 export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500, seen: T.PerspectiveCamera | null = null): void {
   keepNear(centre.x, centre.z, reach, seen);
@@ -677,6 +723,9 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   mist.day = day;
   mist.centre.copy(centre);
   mist.sun.copy(sunColour.value);
+  fill.color.set(L.skyFill); fill.groundColor.set(L.groundFill);
+  if (coverYaw !== null) weather.dust = weather.flare = 0;
+  storm(day, across);
   poolMaterial.opacity = lerp(L.poolGlow, 0.01, day);
   lampPower.value = L.lampOnGround * (1 - day) * (1 - indoors);
   for (const sheet of lampSheets.values()) sheet.visible = (sheet !== beams || beamCount > 0) && day < 0.97 && !below && coverYaw === null;
@@ -687,6 +736,8 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   heaven.visible = !below;
   oreShine.value = below ? 5 : 1;
   if (below) return lightMine(centre);
-  if (fog.far !== LOOK.fog.far) { fog.near = LOOK.fog.near; fog.far = LOOK.fog.far; fill.color.set(L.skyFill); fill.groundColor.set(L.groundFill); }
+  // Far off everything drowns in the dust. Counted from the camera, so the middle of the picture stays clear at any height.
+  const k = weather.dust ** 0.6;
+  fog.near = lerp(LOOK.fog.near, across * S.sees[0], k); fog.far = lerp(LOOK.fog.far, across * S.sees[1] + 24, k);
   sun.shadow.needsUpdate = oddFrame = !oddFrame; // redrawing shadows every second frame halves their cost and cannot be seen
 }

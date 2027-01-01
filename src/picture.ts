@@ -64,7 +64,7 @@ const contact = pass(`uniform sampler2D depthMap, noiseMap; uniform vec4 lens; u
 const soften = pass(`void main() { vec3 c = texture2D(map, at).rgb; float sum = 0., all = 0.;
   for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) { vec2 s = texture2D(map, at + px * vec2(x, y)).rg; float w = max(1. - abs(s.g - c.g) / (.02 * c.g + .15), .001); sum += s.r * w; all += w; }
   gl_FragColor = vec4(sum / all, c.g, c.b, 1.); }`, { map, px });
-const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, lit; uniform vec4 lens; uniform mat4 stand; uniform vec3 mistColour, sunAt, sunColour; uniform float exposure, contrast, glow, vignette, grain, time;
+const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, lit; uniform vec4 lens; uniform mat4 stand; uniform vec3 mistColour, sunAt, sunColour; uniform float exposure, contrast, glow, vignette, grain, time, rays;
   vec3 film(vec3 v) { v *= .6; return clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0., 1.); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
@@ -79,11 +79,19 @@ const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, li
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
     // Contrast around a dark grey, so shadows deepen while white hulls and lamps keep their light.
     c = mix(c, c * c * (3. - 2. * c) * 1.06, contrast);
+    // Radiation strikes the camera itself: short white scratches, a new set many times a second.
+    if (rays > 0.) {
+      vec2 cell = floor(gl_FragCoord.xy / 46.), in1 = fract(gl_FragCoord.xy / 46.) - .5; float beat = floor(time / 62.), h = hash(cell + beat * 7.3), a = h * 950.;
+      vec2 way = vec2(cos(a), sin(a)); float along = dot(in1, way), off = abs(dot(in1, vec2(-way.y, way.x)));
+      c += step(1. - .05 * rays, hash(cell * 1.7 + beat * 3.1)) * smoothstep(.035, .0, off) * smoothstep(.36 * h + .04, 0., abs(along)) * .8;
+      c += vec3(.16, .015, .0) * rays * smoothstep(.12, .5, dot(d, d) * 1.5);
+    }
     gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + time) - .5) * grain, 1.);
-  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, contrast: { value: P.contrast }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 } });
+  }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, contrast: { value: P.contrast }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 }, rays: { value: 0 } });
 
 const size = new T.Vector2();
-export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number; shade: number; centre: T.Vector3; sunAt: T.Vector3; sun: T.Color } | null = null): void {
+let blown = 0, drawnAt = 0;
+export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number; shade: number; centre: T.Vector3; sunAt: T.Vector3; sun: T.Color; near: number; wind: number; rays: number } | null = null): void {
   renderer.getDrawingBufferSize(size);
   if (full.width !== size.x || full.height !== size.y) {
     full.setSize(size.x, size.y);
@@ -106,7 +114,11 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.P
     // Depth on screen is (e10 * z + e14) / -z with z counting backwards, so the distance is e14 / (depth + e10).
     contact.uniforms.stand.value.copy(view.matrixWorld);
     contact.uniforms.thick.value = mist?.thick ?? 0;
-    contact.uniforms.wind.value = performance.now() / 1000 * 0.0034 % 100;
+    const now = performance.now() / 1000;
+    blown += Math.min(0.2, now - drawnAt) * (mist?.wind ?? 1);
+    drawnAt = now;
+    contact.uniforms.wind.value = blown * 0.0034 % 100;
+    contact.uniforms.near.value = mist?.near ?? 0;
     contact.uniforms.shade.value = mist?.shade ?? 0;
     last.uniforms.stand.value.copy(view.matrixWorld);
     if (mist) { contact.uniforms.centre.value.copy(mist.centre); last.uniforms.mistColour.value.copy(mist.colour); last.uniforms.sunAt.value.copy(mist.sunAt); last.uniforms.sunColour.value.copy(mist.sun); }
@@ -124,6 +136,7 @@ export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.P
   last.uniforms.glowMap.value = steps[0].texture;
   last.uniforms.glow.value = glowing ? P.glow : 0;
   last.uniforms.closeIn.value = touching ? P.contact : mist?.thick ? 1 : 0;
+  last.uniforms.rays.value = mist?.rays ?? 0;
   last.uniforms.time.value = performance.now() % 1000;
   run(last, full, null);
 }

@@ -92,6 +92,9 @@ export const LOOK = {
   dust: '#6d757d',
   flame: ['#ffd58a', '#ff5630'],
 
+  // A dust storm: the colour of the air by day and night, how far you see in the thick of it (times the distance of the camera), and how thick the drifts are. A solar storm: the colours of the lights in the sky, and the light that falls on everything.
+  storm: { dust: ['#8d6f52', '#1d1a1a'], sees: [0.55, 2.1], drifts: 2.4, sun: '#ffb27a', curtains: ['#2dffa0', '#ff2f6a'], burn: '#ffd0b0', glow: ['#39e6a0', '#e23a68'] },
+
   // The air is thin, so the sky stays near black even at noon. Colours are [top, horizon]. Fog takes the horizon colour.
   sky: { day: ['#050b15', '#55636f'], dusk: ['#080c1a', '#705e5e'], night: ['#02040b', '#1a2f44'] },
   fogShade: 0.88, // distant ground is darker than the sky behind it, so ridges stand out

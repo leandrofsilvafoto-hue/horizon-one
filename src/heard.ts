@@ -9,9 +9,11 @@ import { activeJob } from './jobs.ts';
 import { clamp, distance, near as thisSide, smooth, type Point } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { crewScore, playMood, playScore, stopScore } from './music.ts';
+import { alarmOn } from './calendar.ts';
+import { covered, dustAt, flareAt } from './storms.ts';
 import { portShip } from './port.ts';
 import { canWork, isPowered } from './power.ts';
-import { anyOf, hum, shot, type How } from './sound.ts';
+import { SIREN, anyOf, hum, shot, siren, type How } from './sound.ts';
 import type { Building } from './state.ts';
 import { isSite } from './state.ts';
 import { isMachine, rigWorking } from './underground.ts';
@@ -192,8 +194,33 @@ function moving(g: Game, d: number, here: unknown): void {
 
 /** The counter on the suit ticks faster the more radiation comes in. Plain sunlight is silent. */
 function counter(g: Game, d: number): void {
-  const often = max(0, g.exposed - 0.0006) * 1500;
+  const often = min(24, max(0, g.exposed - 0.0006) * 1500);
   if (random() < often * d) shot('tap', { gain: 0.16 + random() * 0.1, rate: 3.1 + random() * 0.5, wet: 0 });
+}
+/** The wind of a dust storm with sand in it, and the crackle of a solar storm. */
+function storm(g: Game, gust: number): void {
+  const dust = dustAt(g.s), burn = flareAt(g.s), soft = walled ? 0.4 : 1;
+  if (dust > 0.02) {
+    const howl = 0.6 + 0.4 * sin(time * 0.43) * sin(time * 0.19 + 1);
+    hum('wind', 0.75 * dust * (0.6 + 0.4 * gust) * soft, { key: 'gale', rate: 0.72 + 0.35 * howl, cut: walled ? 420 : 1400 + 3200 * howl, pan: 0.35 * sin(time * 0.17) });
+    hum('steam', 0.3 * dust * howl * soft, { key: 'sand', rate: 0.6, cut: walled ? 500 : 5200, pan: -0.3 * sin(time * 0.17) });
+    hum('deep', 0.3 * dust * soft, { key: 'storm deep', rate: 0.55 });
+    if (!walled && nowAndThen('grit', 0.3, 1.6)) anyOf(ROCK, { gain: 0.05 * dust, rate: 2.4, pan: random() * 1.6 - 0.8 });
+    if (walled && nowAndThen('creak', 5, 14)) shot('scrape', { gain: 0.09 * dust, rate: 0.45, pan: random() - 0.5, wet: 0.5 });
+  }
+  if (burn > 0.02) {
+    hum('deep', 0.55 * burn * soft, { key: 'flare deep', rate: 0.7 + 0.12 * sin(time * 1.9) });
+    hum('hum', 0.2 * burn * soft, { key: 'flare hum', rate: 2.1 + 0.25 * sin(time * 0.8), cut: walled ? 700 : 5000, pan: 0.5 * sin(time * 0.37) });
+    if (nowAndThen('crackle', 0.15, 1.1)) shot('weld', { gain: 0.16 * burn * soft, rate: 1.5 + random(), pan: random() * 1.6 - 0.8, cut: covered(g) ? 900 : 7000, wet: 0.5 });
+  }
+}
+/** The sirens stand at the ship, and carry far. In a mine only a trace of them is left. */
+let wailed = -99;
+function sirens(g: Game): void {
+  if (!alarmOn(g) || time - wailed < SIREN) return;
+  wailed = time;
+  const far = distance(ears, { x: 0, z: 0 }), level = (0.25 + 0.75 * clamp(1 - far / 420, 0, 1) ** 1.5) * (isBelow(ears) ? 0.15 : walled ? 0.5 : 1);
+  siren(level, walled || isBelow(ears) ? 620 : 900 + 2600 * clamp(1 - far / 300, 0, 1));
 }
 function planet(g: Game): void {
   if (isBelow(ears)) {
@@ -204,6 +231,7 @@ function planet(g: Game): void {
   }
   const gust = 0.55 + 0.3 * sin(time * 0.23) + 0.15 * sin(time * 0.61 + 2);
   hum('wind', (walled ? 0.09 : 0.22) * gust * (sunHeight(g.s) < 0 ? 1.25 : 1), { cut: walled ? 350 : 700 + 1900 * gust, rate: 0.9 + 0.1 * gust, pan: 0.3 * sin(time * 0.11) });
+  storm(g, gust);
   // Vapour rushes out of cracks and vents, in breaths.
   const breathe = (v: Point, i: number, level: number, rate: number) => {
     if (distance(v, ears) > 48) return;
@@ -247,6 +275,7 @@ export function hear(g: Game, d: number, at: Listening): void {
       if (at.aboard) { hum('hum', 0.12, { rate: 0.85 }); hum('jet', 0.035, { rate: 0.5, cut: 700 }); } // fans and pumps
       work(g, at.here);
       planet(g);
+      sirens(g);
       const ship = portShip(g), site = landingSite(g);
       if (ship && site && ship.t < 0) engines(site, ship.t, 420);
     }

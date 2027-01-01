@@ -116,8 +116,18 @@
 #actions #action:active { background: radial-gradient(circle closest-side, var(--action) 72%, transparent 73%); }
 #actions #action.off { color: var(--text); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--panel) 85%, transparent) 78%, transparent 79%); }
 
+/* Something is coming over the whole base: what, what to do about it, and how long there is left */
+#warning { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 14px; width: 100%; padding: 9px 16px 12px 14px; color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 84%, transparent), color-mix(in srgb, var(--shade) 62%, transparent)); text-shadow: var(--soft); }
+#warning > i { width: 30px; height: 30px; background: currentColor; -webkit-mask: url("./icons/warning.svg") center / contain no-repeat; mask: url("./icons/warning.svg") center / contain no-repeat; }
+#warning b { display: block; font: 400 16px/1.35 var(--display); } #warning span { display: block; font-size: 14px; line-height: 1.35; } #warning span:empty { display: none; }
+#warning em { font: 500 27px/1 var(--mono); font-style: normal; }
+#warning u { position: absolute; inset: auto 0 0; height: 3px; background: linear-gradient(90deg, currentColor calc(var(--share, 1) * 100%), var(--hair) 0); }
+#warning.grave { color: var(--action-text); background: var(--action); text-shadow: none; } #warning.grave u { background: linear-gradient(90deg, var(--action-text) calc(var(--share, 1) * 100%), transparent 0); }
+#warning.grave.fresh { animation: pulse .55s ease-in-out 6; }
+#hud.storm::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--action) 30%, transparent)); animation: pulse 2.2s ease-in-out infinite; }
+
 /* Asleep: only the clock and the way out of bed */
-#hud.sleeping :is(#stores, #goal, #radio, #timers, #left, #topRight, #marker, #place, #callout, #frame, .hand) { display: none; }
+#hud.sleeping :is(#warning, #stores, #goal, #radio, #timers, #left, #topRight, #marker, #place, #callout, #frame, .hand) { display: none; }
 
 /* Laying roads: the view belongs to the ground, so everything about the commander steps aside */
 #hud.laying :is(#timers, #goal, #commander, #vitals, #bodyNote, #actions, #marker, #place) { display: none; }
