@@ -1,6 +1,8 @@
 // The rooms you can walk into, seen from above with the roof off. Each wall is its own piece, so the ones between you and the camera can be left out.
 import * as T from 'three';
 import type { BuildingKind } from './data.ts';
+import type { WeaponId } from './data.ts';
+import { plainParts } from './guns.ts';
 import { LOOK } from './look.ts';
 import { around, as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
 import { WALL, planOf } from './plans.ts';
@@ -44,6 +46,17 @@ const robot = (x: number, z: number, ry: number): Part[] => spin([
   tube(0.3, 0.36, 0.22, 20, C.dark, 0, 0.11, 0), tube(0.24, 0.28, 0.34, 20, C.hull, 0, 0.36, 0), tube(0.17, 0.17, 0.46, 16, C.band, 0, 0.7, 0, 0, 0, PI / 2), strut([0, 0.7, 0], [0, 1.6, -0.25], 0.12, C.hull, 8), tube(0.15, 0.15, 0.4, 16, C.band, 0, 1.6, -0.25, 0, 0, PI / 2), strut([0, 1.6, -0.25], [0, 1.72, 0.55], 0.09, C.hull, 8), tube(0.1, 0.1, 0.26, 14, C.dark, 0, 1.72, 0.55, 0, 0, PI / 2), strut([0, 1.72, 0.55], [0, 1.36, 0.72], 0.05, C.metal, 8), lit(ball(0.035, C.cutter, 0, 1.33, 0.735), 5),
   pipe(0.028, C.tyre, [0.14, 0.5, -0.1], [0.24, 1.2, -0.3], [0.16, 1.75, -0.3], [0.1, 1.86, 0.2], [0.06, 1.74, 0.5]), box(0.03, 0.3, 0.1, LOOK.accent, 0.125, 1.2, -0.14)], x, z, ry);
 
+/** A weapon as part of the furniture: laid on its side or hung up. */
+function gun(id: WeaponId, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Part[] {
+  const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)).setPosition(x, y, z);
+  return plainParts(id).map(p => { p.shape.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at).premultiply(m)); return { ...p, at: [0, 0, 0], turn: [0, 0, 0], round: undefined }; });
+}
+/** A short rod along x, for parts on a bench. */
+const along = (r: number, long: number, x: number, y: number, z: number): Part => tube(r, r, long, 10, C.metal, x, y, z, 0, 0, PI / 2);
+const slide = (p: Part): Part => ({ ...p, at: [p.at[0] - 0.15, p.at[1], p.at[2]] });
+/** A stackable box of ammunition. */
+const rounds = (x: number, y: number, z: number, ry: number, colour: string = C.frame): Part[] => spin([housing(0.5, 0.26, 0.32, 0.025, colour, 0, y + 0.13, 0), box(0.52, 0.05, 0.34, C.dark, 0, y + 0.24, 0), box(0.12, 0.08, 0.02, LOOK.accent, 0, y + 0.13, 0.165), box(0.2, 0.025, 0.04, C.metal, 0, y + 0.285, 0)], x, z, ry);
+
 const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
   workshop() {
     const store = lockers(4, 1.93, -2.16), tool = (x: number, y: number, n: number): Part[] => [[box(0.05, 0.4, 0.05, C.metal, x, y, 0.1), box(0.16, 0.07, 0.06, C.dark, x, y + 0.2, 0.1)], [tube(0.05, 0.05, 0.34, 8, LOOK.accent, x, y, 0.12), tube(0.03, 0.03, 0.2, 8, C.metal, x, y + 0.26, 0.12)], [hoop(0.09, 0.02, C.metal, x, y + 0.12, 0.1, 0), box(0.035, 0.34, 0.04, C.metal, x, y - 0.1, 0.1)]][n % 3];
@@ -61,6 +74,30 @@ const interiors: Partial<Record<BuildingKind, (level: number) => Inside>> = {
       ],
       decals: store.decals,
       back: [box(2.6, 1, 0.06, C.dark, -1.98, 1.72, 0.05), ...Array.from({ length: 8 }, (_, i) => tool(-3.05 + i * 0.3, 1.74, i)).flat(), lit(box(2.4, 0.05, 0.08, C.lamp, -1.98, 2.34, 0.12), 4)],
+    };
+  },
+  armory(level) {
+    const store = lockers(3, 0, 0, 4), hook = (x: number, y: number): Part[] => [-0.14, 0.2].map(k => box(0.03, 0.05, 0.14, C.metal, x + k, y - 0.02, 0.12));
+    // Each row of the rack shows what this armory is able to make.
+    const rack = (row: number, id: WeaponId, on: boolean): Part[] => [box(3.5, 0.03, 0.05, C.frame, 1.75, 1.02 + row * 0.46, 0.09), lit(box(3.1, 0.02, 0.03, C.lamp, 1.7, 1.46 + row * 0.46, 0.1), 2.2), ...[0.62, 1.68, 2.74].flatMap(x => [...hook(x, 1.22 + row * 0.46), ...on ? gun(id, x, 1.22 + row * 0.46, 0.2, 0, PI / 2, 0) : [lit(box(0.5, 0.02, 0.01, C.airGlow, x + 0.1, 1.25 + row * 0.46, 0.075), 0.35)]]), lit(box(0.05, 0.3, 0.02, on ? C.statusOk : LOOK.accent, 3.42, 1.24 + row * 0.46, 0.09), 1.6)];
+    return {
+      floor: [
+        // The weapon bench: a rifle in its vice, a scope on an arm, and trays of parts.
+        housing(2.8, 0.1, 1, 0.03, C.hull, -2.35, 0.92, -2.27), ...[-3.45, -2.35, -1.25].map(x => housing(0.56, 0.86, 0.86, 0.04, C.band, x, 0.45, -2.3)), ...[-3.45, -2.35, -1.25].flatMap(x => [0.28, 0.56, 0.78].map(y => box(0.36, 0.03, 0.03, C.metal, x, y, -1.86))),
+        box(1.5, 0.015, 0.6, C.tyre, -2.2, 0.978, -2.15), housing(0.12, 0.16, 0.16, 0.02, C.frame, -2.3, 1.05, -2.2), housing(0.12, 0.16, 0.16, 0.02, C.frame, -1.9, 1.05, -2.2), ...gun(level > 1 ? 'rifle' : 'shotgun', -2.32, 1.13, -2.2, 0, PI / 2, 0), ...gun('pistol', -1.45, 1, -1.98, 0, 0.7, PI / 2),
+        ...[0, 1, 2, 3].map(i => along(0.018, 0.16 + i % 2 * 0.1, -3.2 + i * 0.09, 1, -2.0)), ...[0, 1, 2].map(i => box(0.16, 0.06, 0.2, i ? C.frame : LOOK.accent, -3.5 + i * 0.2, 1.0, -2.45)), ...spin(robot(0, 0, 0), -3.15, -2.45, 0.9).map(p => lift(p, 0.9)), housing(0.7, 0.44, 0.05, 0.02, C.dark, -1.35, 1.55, -2.6), lit(box(0.62, 0.36, 0.02, C.screen, -1.35, 1.55, -2.56), 0.7), lit(hoop(0.1, 0.008, LOOK.accent, -1.35, 1.55, -2.545, 0), 2), box(0.05, 0.4, 0.05, C.metal, -1.35, 1.15, -2.62),
+        // Low drawers under the rack.
+        housing(4.3, 0.78, 0.5, 0.04, C.band, 1.6, 0.4, -2.52), box(4.34, 0.05, 0.54, C.hull, 1.6, 0.81, -2.52), ...[0, 1, 2, 3, 4].flatMap(i => [0.22, 0.56].map(y => housing(0.78, 0.28, 0.04, 0.012, C.frame, -0.1 + i * 0.85, y, -2.26))), ...[0, 1, 2, 3, 4].flatMap(i => [0.22, 0.56].map(y => box(0.26, 0.03, 0.03, C.metal, -0.1 + i * 0.85, y + 0.07, -2.23))),
+        // Ammunition along the left wall, on steel shelves.
+        ...[-0.7, 0.95, 2.6].flatMap(z => [-3.7, -2.98].map(x => box(0.06, 1.7, 0.06, C.frame, x, 0.85, z))), ...[0.12, 0.7, 1.28].flatMap((y, k) => [box(0.8, 0.05, 3.4, C.dark, -3.34, y, 0.95), ...[-0.35, 0.25, 0.85, 1.6, 2.25].flatMap((z, i) => (i * 3 + k * 2) % 7 === 3 ? [] : [...rounds(-3.34, y + 0.025, z, PI / 2, (i + k) % 3 ? C.frame : C.hull), ...((i + k) % 2 && k < 2 ? rounds(-3.34, y + 0.29, z, PI / 2, C.band) : [])])]),
+        ...spin(store.parts, 3.46, -0.15, -PI / 2),
+        // Marks on the floor: where to stand, and a crate being filled.
+        ...[1.15, 1.55].map(r => lit(hoop(r, 0.012, r > 1.2 ? LOOK.accent : C.airGlow, 0.4, 0.012, 0.6), 0.9)), ...[0, 1, 2, 3].map(i => box(i % 2 ? 0.5 : 0.04, 0.012, i % 2 ? 0.04 : 0.5, LOOK.accent, 0.4 + sin(i * PI / 2) * 1.35, 0.012, 0.6 + cos(i * PI / 2) * 1.35)), ...rounds(-1.7, 0, 2.3, 0.3), ...rounds(-1.65, 0.28, 2.32, 0.1, C.hull), ...rounds(-1.1, 0, 2.4, -0.2),
+        ...level > 2 ? [housing(0.9, 0.5, 0.9, 0.06, C.dark, 2.9, 0.25, 2), ...gun('plasma', 2.82, 0.72, 1.86, 0.1, 0.4, 0), lit(hoop(0.4, 0.02, C.airGlow, 2.9, 0.52, 2), 2.4)] : [],
+      ],
+      decals: store.decals.map(d => { d.shape.rotateY(-PI / 2).translate(3.46, 0, -0.15); return d; }),
+      back: [box(4.3, 1.75, 0.06, C.frame, 1.6, 1.86, 0.05), ...rack(0, 'shotgun', true).map(slide), ...rack(1, 'rifle', level > 1).map(slide), ...rack(2, 'plasma', level > 2).map(slide), lit(box(4.1, 0.05, 0.08, C.lamp, 1.6, 2.78, 0.14), 4), box(2.7, 0.9, 0.05, C.dark, -2.3, 2.1, 0.04), ...[0, 1, 2, 3, 4, 5].map(i => box(0.045, 0.36 - i % 3 * 0.07, 0.04, i % 2 ? C.metal : LOOK.accent, -3.4 + i * 0.22, 2.1, 0.1))],
+      left: [box(2.4, 0.5, 0.05, C.dark, 0, 2.3, 0.05), lit(box(2.2, 0.06, 0.04, LOOK.accent, 0, 2.3, 0.1), 1.6)],
     };
   },
   depot(level) {

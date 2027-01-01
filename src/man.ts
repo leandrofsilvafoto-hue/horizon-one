@@ -1,5 +1,7 @@
 // The people: one smooth body with a skeleton inside, and how it walks, runs, works and stands about.
 import * as T from 'three';
+import type { WeaponId } from './data.ts';
+import { GUNS, makeGun } from './guns.ts';
 import { LOOK } from './look.ts';
 import { clamp, distance, lerp } from './maths.ts';
 import { decal, decalMaterial, model, type Finish, type Model, type Part } from './models.ts';
@@ -161,11 +163,18 @@ const HIP = [loop([0, 28], [0.12, 23], [0.32, 2], [0.5, -12], [0.62, -2], [0.78,
 const KNEE = [loop([0, 5], [0.13, 18], [0.36, 6], [0.5, 32], [0.7, 62], [0.86, 28], [0.95, 5]), loop([0, 20], [0.14, 42], [0.34, 20], [0.48, 58], [0.64, 100], [0.8, 74], [0.93, 24])];
 const ANKLE = [loop([0, 2], [0.08, -5], [0.3, 7], [0.46, 9], [0.62, -18], [0.76, 2], [0.9, 3]), loop([0, 6], [0.15, 22], [0.36, -20], [0.5, -16], [0.72, 4], [0.9, 8])];
 
-export type Mood = { x: number; z: number; heading: number; working: boolean };
+/** aim: the weapon is up, not held low. pitch: how far up it points, in radians. */
+export type Mood = { x: number; z: number; heading: number; working: boolean; aim?: boolean; pitch?: number };
 export type Man = {
   group: T.Group;
   /** Move the body to suit how fast it is going. x, z and heading say where it is now. */
   move(m: Mood, d: number, walkSpeed?: number): void;
+  /** Which weapons they wear, and which of the two is in their hands. */
+  wear(primary: WeaponId | null, sidearm: WeaponId | null, out: WeaponId | null): void;
+  /** The weapon in hand has just fired. kick: 0 to 1. */
+  kick(kick: number): void;
+  /** Where shots leave the weapon in hand, in the world. */
+  muzzle(): T.Vector3 | null;
   /** Draw the finer or the simpler body. */
   close(near: boolean): void;
   /** Flat on the back, feet at the group's place and the head behind them. */
@@ -176,6 +185,13 @@ export type Man = {
   rest(time: number): void;
   discard(): void;
 };
+// Where the grip of a weapon is, from the chest: held low, and up to the shoulder.
+const LOW: Spot = [-0.13, -0.17, 0.2], UP: Spot = [-0.095, 0.1, 0.23], UP_BIG: Spot = [-0.13, 0.03, 0.2], LOW_SMALL: Spot = [-0.05, -0.17, 0.27], UP_SMALL: Spot = [-0.035, 0.16, 0.43];
+const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const SLUNG = new T.Vector3(0.5, 0.866, 0), basis = new T.Matrix4(), aim = new T.Vector3(), joint = new T.Vector3(), fore = new T.Vector3(), rest = new T.Vector3();
+const holsterModel = (): Model => model([
+  { shape: new T.BoxGeometry(0.052, 0.17, 0.085), colour: C.dark, at: [-0.118, -0.185, 0.055], turn: [-0.06, 0, 0.08], finish: RUBBER }, { shape: new T.BoxGeometry(0.02, 0.24, 0.1), colour: C.band, at: [-0.088, -0.17, 0.03], turn: [0, 0, 0.08], finish: RUBBER },
+  ...[-0.1, -0.24].map((y): Part => ({ shape: new T.BoxGeometry(0.06, 0.022, 0.1), colour: C.metal, at: [-0.112, y, 0.045], turn: [0, 0, 0.08], finish: ARMOUR }))]);
 const X = new T.Vector3(1, 0, 0), Z = new T.Vector3(0, 0, 1), turnA = new T.Quaternion(), turnB = new T.Quaternion(), wide = new T.Vector3();
 const DEG = PI / 180;
 
@@ -210,6 +226,78 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
   pin(tool, toolModel());
   group.add(tool);
   tool.visible = false;
+
+  // Weapons: in the hands, on the back, or on the thigh.
+  const held = new T.Group(), guns = new Map<WeaponId, T.Group>();
+  held.rotation.order = 'YXZ';
+  group.add(held);
+  let worn = '', inHand: WeaponId | null = null, armed = 0, raised = 0, pitch = 0, recoil = 0;
+  function wear(primary: WeaponId | null, sidearm: WeaponId | null, out: WeaponId | null): void {
+    const key = [primary, sidearm, out].join();
+    if (key === worn) return;
+    worn = key;
+    if (out) inHand = out;
+    for (const [id, o] of guns) if (id !== primary && id !== sidearm) { o.removeFromParent(); }
+    for (const id of [primary, sidearm]) {
+      if (!id) continue;
+      let o = guns.get(id);
+      if (!o) { // The shadow map is far coarser than a gun, and would cover it in its own shadow.
+        guns.set(id, o = makeGun(id)); o.traverse(m => { if (m instanceof T.Mesh) { extras.push(m.geometry); m.receiveShadow = m.castShadow = false; } });
+        // A plain bar throws the shadow for it, which nobody can tell apart on the ground.
+        const long = GUNS[id].muzzle[2] + (id === 'pistol' ? 0.07 : 0.28), bar = new T.Mesh(new T.BoxGeometry(0.04, 0.09, long), unseen);
+        bar.position.set(0, 0.07, GUNS[id].muzzle[2] - long / 2); bar.castShadow = true; extras.push(bar.geometry); o.add(bar);
+      }
+      if (id === out) { held.add(o); o.position.set(0, 0, 0); o.quaternion.identity(); }
+      else if (id === primary) {
+        // Slung across the air pack, muzzle over the left shoulder.
+        bones.chest.add(o);
+        const up = SLUNG, flat = wide.set(up.y, -up.x, 0);
+        o.quaternion.setFromRotationMatrix(basis.makeBasis(Z, flat, up));
+        o.position.set(0, 0.06, id === 'plasma' ? -0.375 : -0.345).addScaledVector(up, -0.13).addScaledVector(flat, -0.07);
+      } else {
+        // Down the right thigh, grip to the back.
+        bones.legR.add(o);
+        o.position.set(-0.118, -0.09, 0.0);
+        o.rotation.set(PI / 2 + 0.06, 0, 0.08);
+      }
+    }
+    if (sidearm && !holster) { holster = new T.Mesh(holsterModel().solid, kitMaterial); extras.push(holster.geometry); bones.legR.add(holster); }
+    if (holster) holster.visible = !!sidearm;
+  }
+  let holster: T.Mesh | null = null;
+  /** Bring a hand to a place in the group's own space, with the elbow down and out. much: 0 to 1. */
+  function reachFor(s: 'L' | 'R', to: T.Vector3, much: number): void {
+    const arm = bones[`arm${s}`], elbow = bones[`elbow${s}`], hand = bones[`hand${s}`], k = s === 'L' ? 1 : -1, l1 = elbow.position.length(), l2 = hand.position.length();
+    const line = to.applyMatrix4(group.matrixWorld).applyMatrix4(basis.copy(bones.chest.matrixWorld).invert()).sub(arm.position), far = clamp(line.length(), 0.09, l1 + l2 - 0.004);
+    line.normalize();
+    const bend = (l1 * l1 + far * far - l2 * l2) / (2 * l1 * far), out = wide.set(k * 0.6, -0.8, -0.1);
+    out.addScaledVector(line, -out.dot(line)).normalize();
+    joint.copy(line).multiplyScalar(bend * l1).addScaledVector(out, Math.sqrt(max(0, 1 - bend * bend)) * l1);
+    fore.copy(line).multiplyScalar(far).sub(joint).normalize();
+    turnA.setFromUnitVectors(rest.copy(elbow.position).normalize(), joint.normalize());
+    arm.quaternion.slerp(turnA, much);
+    fore.applyQuaternion(turnA.invert());
+    turnB.setFromUnitVectors(rest.copy(hand.position).normalize(), fore);
+    elbow.quaternion.slerp(turnB, much);
+  }
+  /** Weapon up to the shoulder, or held low across the body while walking. */
+  function holdWeapon(): void {
+    const id = inHand!, small = id === 'pistol', a = raised, g = going * (1 - a * 0.6), step = phase * 2 * PI, still = 1 - going, breath = sin(time * 1.5) * 0.004 * still;
+    group.updateMatrixWorld(true);
+    group.worldToLocal(bones.chest.getWorldPosition(held.position));
+    const low = small ? LOW_SMALL : LOW, up = small ? UP_SMALL : id === 'plasma' ? UP_BIG : UP, jolt = recoil * (small ? 0.5 : 1);
+    held.position.x += lerp(low[0], up[0], a) + sin(step) * 0.012 * g;
+    held.position.y += lerp(low[1], up[1], a) + breath + Math.abs(sin(step)) * 0.012 * g + jolt * 0.012;
+    held.position.z += lerp(low[2], up[2], a) - jolt * 0.06;
+    held.rotation.set(lerp(small ? 0.95 : 0.62, -pitch, a) - jolt * 0.13, lerp(small ? 0.3 : 0.85, 0, a) + sin(step) * 0.04 * g, lerp(small ? 0 : -0.18, 0, a));
+    held.updateMatrix();
+    const wrist = (x: number, y: number, z: number) => aim.set(x, y, z).applyMatrix4(held.matrix), [fx, fy, fz] = GUNS[id].fore;
+    reachFor('R', wrist(-0.004, -0.045, -0.075), armed);
+    bones.chest.updateMatrixWorld(true);
+    reachFor('L', small ? wrist(0.03, -0.065, -0.055) : wrist(fx + 0.03, fy - 0.045, fz - 0.065), armed);
+    bones.handR.rotation.set(-0.5 * armed, 0, 0.12);
+    bones.handL.rotation.set(-0.4 * armed, 0, -0.12);
+  }
 
   // Everything here eases towards what is wanted, so nothing ever snaps.
   let phase = seed, going = 0, running = 0, working = 0, leanSide = 0, leanAhead = 0, time = seed * 7, heading = NaN, lastX = 0, lastZ = 0, high = 1.03;
@@ -246,7 +334,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     const ahead = leanAhead + g * lerp(2.5, 11, run) * DEG + w * 0.12;
     bones.hips.rotation.set(ahead * 0.45, sin(step + 0.4) * -lerp(5, 8, run) * DEG * g, sin(step - 0.4) * 3.2 * DEG * g + leanSide * 0.6 - sway * 0.035);
     bones.waist.rotation.set(ahead * 0.35 + breath * 0.004, sin(step + 0.4) * lerp(5, 9, run) * DEG * g, -bones.hips.rotation.z * 0.6 + leanSide * 0.5);
-    bones.chest.rotation.set(ahead * 0.3 - breath * 0.012 * still, sin(step + 0.4) * lerp(6, 10, run) * DEG * g - w * 0.25, -bones.hips.rotation.z * 0.3 + leanSide * 0.4);
+    const stance = armed * raised;
+    bones.chest.rotation.set(ahead * 0.3 - breath * 0.012 * still, sin(step + 0.4) * lerp(6, 10, run) * DEG * g * (1 - stance * 0.8) - w * 0.25 - stance * 0.38, -bones.hips.rotation.z * 0.3 + leanSide * 0.4);
     // The head stays level and now and then looks about.
     const glance = idle * sin(time * 0.31 + seed * 3) * max(0, sin(time * 0.17 + seed)) * 0.75;
     bones.head.rotation.set(-ahead * 0.75 + sin(step * 2) * 0.015 * g + w * 0.2, glance - (bones.hips.rotation.y + bones.waist.rotation.y + bones.chest.rotation.y) * 0.8, -leanSide * 0.9);
@@ -257,6 +346,8 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       const out = lerp(9, 13, g * run) + breath * 0.5 * still;
       swingArm(s, lerp(swing + still * 3, i ? 6 : 40, w), lerp(out, 14, w), lerp(elbow, i ? 68 : 38, w), lerp(g * run * -14, i ? -16 : -34, w));
     });
+    held.visible = armed > 0.02;
+    if (held.visible && inHand) { bones.head.rotation.x += stance * 0.1 - pitch * stance * 0.5; holdWeapon(); }
     tool.visible = w > 0.05;
     tool.scale.setScalar(clamp(w * 1.4, 0.01, 1));
     if (!tool.visible) return;
@@ -266,7 +357,9 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
     tool.rotation.set(0.42, 0.16, 0);
   }
   return {
-    group,
+    group, wear,
+    kick(kick) { recoil = max(recoil, 0.35 + kick * 0.65); },
+    muzzle() { return inHand && held.visible ? held.localToWorld(new T.Vector3(...GUNS[inHand].muzzle)) : null; },
     move(m, d, walkSpeed = 7) {
       if (heading !== heading || distance(m, { x: lastX, z: lastZ }) > 3) { heading = m.heading; lastX = m.x; lastZ = m.z; }
       const moved = distance(m, { x: lastX, z: lastZ }), speed = d > 0 ? moved / d : 0, ease = (rate: number) => 1 - exp(-rate * d);
@@ -275,8 +368,15 @@ export function makeMan(accent: string, seed = 0, portrait = false): Man {
       const before = going * (1 + running);
       going += (clamp(speed / 1.2, 0, 1) - going) * ease(speed > 0.3 ? 9 : 7);
       running += (clamp((speed - 2.2) / (walkSpeed * 0.8 - 2.2), 0, 1) - running) * ease(6);
+      const out = held.children.length > 0;
+      armed += ((out ? 1 : 0) - armed) * ease(out ? 12 : 9);
+      raised += ((out && m.aim ? 1 : 0) - raised) * ease(m.aim ? 24 : 5);
+      pitch += ((m.aim ? m.pitch ?? 0 : 0) - pitch) * ease(16);
+      recoil *= exp(-d * 13);
       working += ((m.working ? 1 : 0) - working) * ease(8);
-      phase += moved / lerp(1.55, 3.7, running);
+      // Backwards, away from what they face.
+      const back = m.aim && moved > 1e-4 && (m.x - lastX) * sin(m.heading) + (m.z - lastZ) * cos(m.heading) < -0.3 * moved;
+      phase += moved / lerp(1.55, 3.7, running) * (back ? -1 : 1);
       if (d > 0) {
         leanSide += (clamp(-turned / d * 0.055, -0.3, 0.3) * running - leanSide) * ease(6);
         leanAhead += (clamp((going * (1 + running) - before) / d * 0.06, -0.22, 0.2) - leanAhead) * ease(7);

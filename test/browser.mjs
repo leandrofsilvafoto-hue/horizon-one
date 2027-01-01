@@ -477,6 +477,8 @@ async function aboard() {
   await page.tap('[data-id=new]');
   await page.tap('#skip');
   await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  // The tour of the screen stops time until it is closed.
+  await page.waitForSelector('#tour:not(.hide)');
   await page.tap('#tourSkip');
   // Beside the ship at dusk, at the foot of the ramp. x: to its left, z: to its nose.
   const stand = (x, z) => page.evaluate(([x, z]) => { const g = window.horizon.game, h = g.ship.heading; g.s.x = x * Math.cos(h) + z * Math.sin(h); g.s.z = z * Math.cos(h) - x * Math.sin(h); }, [x, z]);

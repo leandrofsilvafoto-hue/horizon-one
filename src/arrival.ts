@@ -8,6 +8,7 @@ import { LOOK } from './look.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { el, show } from './page.ts';
 import { groundAt } from './planet.ts';
+import { BENT, bending } from './round.ts';
 import { groundScan, kitMaterial, cragMaterial } from './surfaces.ts';
 import { camera, gameLens, renderer } from './view.ts';
 import { discardPrologue, endPrologue, makePrologue, playPrologue, type Prologue } from './prologue.ts';
@@ -96,11 +97,11 @@ function makePlanet(ground: string, sky: string, lights = 0): T.Mesh {
 function makeFire(): T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
   const fire = new T.Mesh(new T.SphereGeometry(1, 64, 48), new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-    uniforms: { heat: { value: 0 }, time: { value: 0 }, hot: colour(F.fire[0]), warm: colour(F.fire[1]), edge: colour(F.fire[2]) },
-    vertexShader: `uniform float heat, time; varying vec3 n, see, q; varying float back; const vec3 flow = vec3(0., -.5, .866);
+    uniforms: { bending, heat: { value: 0 }, time: { value: 0 }, hot: colour(F.fire[0]), warm: colour(F.fire[1]), edge: colour(F.fire[2]) },
+    vertexShader: BENT + `uniform float heat, time; varying vec3 n, see, q; varying float back; const vec3 flow = vec3(0., -.5, .866);
       void main() { vec3 o = normalize(position); float along = dot(o, flow); back = max(-along, 0.); q = o;
-        vec3 p = o * vec3(5.9, 2.7, 10.6) * (1. - .55 * back * back); p -= flow * back * back * (26. + 26. * heat) - vec3(0., 0., 0.); p += flow * .7;
-        vec4 v = modelViewMatrix * vec4(p, 1.); see = -v.xyz; n = normalMatrix * normalize(o / vec3(6.6, 3.1, 11.2) + flow * back * .1); gl_Position = projectionMatrix * v; }`,
+        vec3 p = o * vec3(5.9, 2.7, 10.6) * (1. - .55 * back * back); p -= flow * back * back * (26. + 26. * heat) - vec3(0., 0., 0.); p += flow * .35;
+        vec4 v = modelViewMatrix * vec4(p, 1.); see = -v.xyz; n = normalMatrix * normalize(o / vec3(6.6, 3.1, 11.2) + flow * back * .1); gl_Position = projectionMatrix * bent(v); }`, // over the landing place the sky bends, and the ship with it
     fragmentShader: `uniform float heat, time; uniform vec3 hot, warm, edge; varying vec3 n, see, q; varying float back;\n${NOISE.replace('i < 6', 'i < 3')}
       void main() {
         const vec3 flow = vec3(0., -.5, .866);
@@ -286,7 +287,7 @@ function onGround(g: Game, t: number): void {
   if (heat > 0 && !skyFire) landerShip().group.add(skyFire = makeFire());
   if (skyFire) {
     skyFire.visible = heat > 0.01;
-    skyFire.scale.setScalar(2);
+    skyFire.scale.setScalar(1.2);
     skyFire.material.uniforms.heat.value = heat;
     skyFire.material.uniforms.time.value = t;
   }

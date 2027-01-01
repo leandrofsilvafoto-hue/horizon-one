@@ -14,6 +14,7 @@ import { makeMan, type Man } from './man.ts';
 import { LANDED, makeShip, type Ship } from './ship.ts';
 import { CREW_FILM, FILM, RAMP, RAMP_SLOPE, WALK_FROM, descent, fromShip, park } from './flight.ts';
 import { groundAt } from './planet.ts';
+import { SHOULDER, aimedAt, primaryOf, sidearmOf } from './weapons.ts';
 import { berth, portShip } from './port.ts';
 import { sickbed } from './body.ts';
 import { BED, floorUnder, fromPlan, planOf, roomAt } from './plans.ts';
@@ -58,6 +59,8 @@ export function resetActors(): void {
   scene.add(ship.group, man.group);
   settleShip(park([]).heading);
 }
+/** The commander has fired: the weapon jumps, and shots leave from its muzzle. */
+export function fired(kick: number): T.Vector3 { man.group.updateMatrixWorld(true); man.kick(kick); return man.muzzle() ?? man.group.position.clone().setY(man.group.position.y + SHOULDER); }
 export const landerShip = (): Ship => ship;
 let parked = 0;
 /** Stand the ship on its legs where it belongs. */
@@ -142,7 +145,7 @@ function comeDown(o: Ship, x: number, ground: number, z: number, heading: number
   const at = descent(t);
   o.group.position.set(x - sin(heading) * at.back, ground + at.height, z - cos(heading) * at.back);
   o.group.rotation.set(-at.pitch, heading, 0);
-  o.pose({ ...at, time: t + 50 });
+  o.pose({ ...at, time: t + 50, ground });
   if (o === ship) rampOut = at.ramp;
   const shine = at.lift * at.boosters * smooth(38, 3, at.height);
   glare.visible = shine > 0.01;
@@ -173,7 +176,9 @@ function stepOut(g: Game, t: number): Out | null {
 /** The ground, or the floor of a building, wherever somebody stands. */
 const floorAt = (g: Game, m: { x: number; z: number }): number => shipFloor(g.ship.heading, m) ?? groundAt(m.x, m.z) + (g.s.buildings.some(b => b.kind === 'pad' && distance(b, m) < 7.7) ? 0.5 : floorUnder(g.s.buildings, m));
 function showMan(g: Game, m: Pose, d: number, lift = 0): void {
-  man.move({ ...m, working: g.mining && !g.s.inRover }, d, TUNE.walkSpeed);
+  const a = g.arms, mark = aimedAt(g), eye = mark && near(m, mark);
+  man.wear(primaryOf(g), sidearmOf(g), a.out);
+  man.move({ ...m, working: g.mining && !g.s.inRover, aim: a.facing !== null && !a.reload, pitch: mark && eye ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(m.x, m.z) - SHOULDER, Math.hypot(eye.x - m.x, eye.z - m.z)) : 0 }, d, TUNE.walkSpeed);
   man.group.position.y = lift ? groundAt(m.x, m.z) + lift : floorAt(g, m);
   const b = sickbed(g);
   if (b) {

@@ -259,15 +259,16 @@ function lettering(text: string, side: 1 | -1, z: number, wide: number, a0: numb
 /* ---------- Engine flame ---------- */
 
 const flameShape = new T.CylinderGeometry(1, 0.32, 1, 28, 12, true).translate(0, -0.5, 0).rotateX(PI / 2); // from the nozzle back along -z
-/** Soft blue-white exhaust. Brightest at the nozzle, with standing ripples like a real engine. */
+/** Soft blue-white exhaust. Brightest near the nozzle, with standing ripples like a real engine. Both ends are round and soft, also where it meets the ground: a straight cut looks like a square. */
 function flameMaterial(): T.ShaderMaterial {
   return new T.ShaderMaterial({
-    uniforms: { bending, thrust: { value: 0 }, time: { value: 0 }, hot: { value: new T.Color(LOOK.ship.flame[0]) }, cool: { value: new T.Color(LOOK.ship.flame[1]) } },
+    uniforms: { bending, thrust: { value: 0 }, time: { value: 0 }, ground: { value: 0 }, hot: { value: new T.Color(LOOK.ship.flame[0]) }, cool: { value: new T.Color(LOOK.ship.flame[1]) } },
     transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    vertexShader: BENT + 'varying float back; varying vec3 n, see; void main() { back = -position.z; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * vec3(position.xy, 0.); gl_Position = projectionMatrix * bent(v); }',
-    fragmentShader: `uniform float thrust, time; uniform vec3 hot, cool; varying float back; varying vec3 n, see;
+    vertexShader: BENT + 'uniform float ground; varying float back, above; varying vec3 n, see; void main() { back = -position.z; above = (modelMatrix * vec4(position, 1.)).y - ground; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * vec3(position.xy, 0.); gl_Position = projectionMatrix * bent(v); }',
+    fragmentShader: `uniform float thrust, time; uniform vec3 hot, cool; varying float back, above; varying vec3 n, see;
       void main() {
-        float facing = abs(dot(normalize(n), normalize(see))), core = pow(facing, 2.5), fade = pow(1. - back, 1.7);
+        float facing = abs(dot(normalize(n), normalize(see))), core = pow(facing, 3.2), start = smoothstep(0., .13, back - .07 * (1. - facing)), end = smoothstep(0., 2.2, above - .7 * (1. - facing));
+        float fade = pow(1. - back, 1.7) * start * end;
         float ripple = .8 + .2 * sin(back * 34. - time * 60.) * (1. - back);
         gl_FragColor = vec4((mix(cool, hot, core * fade) * (core * 5. + .35) * fade * ripple) * thrust, 1.);
       }`,
@@ -319,7 +320,7 @@ function sliced(whole: T.BufferGeometry): { low: T.BufferGeometry; left: T.Buffe
 export type Ship = {
   group: T.Group;
   /** boosters: 0 blows backwards, 1 blows down. legs and ramp: 0 stowed, 1 out. main and lift: engine power, 0 to 1. */
-  pose(p: { boosters: number; legs: number; ramp: number; main: number; lift: number; time: number }): void;
+  pose(p: { boosters: number; legs: number; ramp: number; main: number; lift: number; time: number; ground?: number }): void; // ground: how high it lies, for flames that reach it
   /** Take the roof off, to look inside. from: which side the camera is on, 1 is the left. 0 puts it back. */
   open(from: 0 | 1 | -1): void;
   discard(): void;
@@ -377,7 +378,7 @@ export function makeShip(accent: string, number = '01'): Ship {
   let parts: { low: T.Object3D; left: T.Object3D; right: T.Object3D } | null = null, hatchOpen = false;
   const ship: Ship = {
     group,
-    pose({ boosters, legs: out, ramp: down, main, lift, time }) {
+    pose({ boosters, legs: out, ramp: down, main, lift, time, ground = -1e6 }) {
       for (const pod of pods) pod.rotation.x = -PI / 2 * boosters;
       // Doors first, then the leg swings down, then the piston runs out and locks.
       const doorsOut = smooth(0, 0.35, out), swung = smooth(0.18, 0.8, out), run = smooth(0.62, 1, out);
@@ -404,6 +405,7 @@ export function makeShip(accent: string, number = '01'): Ship {
         f.mesh.scale.set(f.radius, f.radius, f.long * power * (0.94 + 0.06 * sin(time * 71 + f.radius * 9)));
         f.material.uniforms.thrust.value = Math.min(1, power * 1.4);
         f.material.uniforms.time.value = time;
+        f.material.uniforms.ground.value = ground;
       }
     },
     open(from) {

@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, ZERO, type BuildingKind } from './data.ts';
+import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, WEAPON_IDS, ZERO, type BuildingKind } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
@@ -13,6 +13,7 @@ import { groundAt, roughness } from './planet.ts';
 import { FOOT, bayOf, blocksDoor, fromPlan, keepOut, planOf, roomAt, stationAt, toPlan } from './plans.ts';
 import { ROAD, bareGround, footsMeet, layRoad, nearestRoad, pieceTo, roadAt, roadPoint, roadProblem, roadSpots, siteNear, snapRoad, takeRoad, toFoot } from './roads.ts';
 import { crewOf, meetCrew, personNear, restCrew, runPeople, shortOf } from './people.ts';
+import { endPractice, putAway, runArms, takeWeapon } from './weapons.ts';
 import { berth, movePort, portShip } from './port.ts';
 import { fieldAt, fields, lava, toLava } from './vents.ts';
 import { inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy, runRigs, seams } from './underground.ts';
@@ -62,6 +63,7 @@ export function tick(g: Game): void {
   lookOut(g, TICK);
   if (g.pulse) g.pulse.t += TICK;
   lookAround(g);
+  runArms(g, TICK, g.input.mine);
   mine(g, TICK);
   runSweep(g, TICK);
   runBase(g, TICK);
@@ -178,15 +180,16 @@ export function blocked(g: Game, p: Point, radius: number, onFoot: boolean): boo
 }
 
 function walk(g: Game, d: number): void {
-  const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
+  const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z), aims = g.arms.facing !== null;
+  if (aims) s.heading = turn(s.heading, g.arms.facing!, min(1, d * 14));
   g.stride = push > 0.08 ? push : 0;
   if (g.stride) {
-    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g);
+    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * (aims ? 0.55 : 1);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
-    s.heading = turn(s.heading, heading, min(1, d * 11));
-    g.walked += v * d * 1.5;
+    if (!aims) s.heading = turn(s.heading, heading, min(1, d * 11));
+    g.walked += v * d * 1.5 * (cos(angleBetween(s.heading, heading)) < -0.3 ? -1 : 1); // backwards, away from what is being shot at
   }
   if (!keepAboard(g.ship.heading, s, g.ramp >= 1)) {
     keepClear(g, s, 0.5);
@@ -360,6 +363,8 @@ function lookAround(g: Game): void {
     if (!g.use && kindOf(s.rover!) === 'digger' && !garage(g)) g.dig = digAhead(g);
     return;
   }
+  // With a weapon in hand the large button fires.
+  if (g.arms.out) { g.target = null; g.canBoard = rovers(s).some(r => distance(r, p) < 6 && r === s.rover); return; }
   // Every finished building can be opened. Where you make things comes first; the others give way to a deposit that is closer.
   let closest = Infinity;
   for (const b of s.buildings) {
@@ -385,7 +390,7 @@ function lookAround(g: Game): void {
 
 function mine(g: Game, d: number): void {
   const s = g.s, t = g.target ?? g.dig;
-  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && canMine(g);
+  g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
   if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
   g.mineTimer += d;
@@ -465,6 +470,8 @@ function addRover(g: Game, r: RoverState): void {
 function finishJob(g: Game, b: Building, id: MakeId): void {
   const m = making(id, levelOf(b)), s = g.s, waiting = b.jobs.some(j => j.paid);
   if (isUpgrade(id)) s.upgrades[id] = true;
+  const weapon = WEAPON_IDS.find(w => w === id);
+  if (weapon) takeWeapon(g, weapon);
   if (id === 'signal') s.called = true;
   if (id === 'tank') s.oxygen = 1;
   if (id === 'rover' || id === 'spare') addRover(g, newRover(g, b));
@@ -487,7 +494,7 @@ export function pressAction(g: Game): void {
   if (g.placing) return place(g);
   if (g.cabling) return connect(g);
   if (g.paving) return pave(g);
-  if (inTreatment(g)) return;
+  if (inTreatment(g) || g.arms.out) return;
   const u = g.use;
   if (u?.kind === 'aboard') {
     g.input.mine = false;
@@ -759,6 +766,8 @@ function blackout(g: Game): void {
   const lost = total(g.s.pack) > 0;
   g.s.pack = stock();
   g.placing = g.cabling = g.paving = null;
+  putAway(g);
+  if (g.arms.bout) endPractice(g, '');
   g.mining = g.refilling = false;
   g.sweep = null;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };

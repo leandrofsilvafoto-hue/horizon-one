@@ -1,14 +1,16 @@
 // The commander menu: who you are, what you carry, and the gear on the suit, with a line from each piece to where it sits.
-import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, type SlotId } from './data.ts';
+import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, WEAPONS, WEAPON_IDS, type SlotId, type WeaponId } from './data.ts';
 import { bodyOf, isSick, vigour } from './body.ts';
 import { bag, bagSize, digProblem, skillOf, suitAir, total, type Game } from './game.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
-import { costList, facts, openSheet } from './sheets.ts';
+import { costList, facts, item, openSheet, photo } from './sheets.ts';
 import { gearOnScreen, setStage, showGear } from './stage.ts';
 import { symbol } from './symbols.ts';
+import { thumbs } from './thumbs.ts';
+import { carry, loadedIn, primaryOf, sidearmOf } from './weapons.ts';
 
 const IDS = Object.keys(SLOTS) as SlotId[];
 // Outlines of the weapons that will go here, drawn as thin plans.
@@ -20,10 +22,11 @@ const PLANS: Partial<Record<SlotId, string>> = {
 export function openCommander(g: Game, seen: SlotId | null = null): void {
   const s = g.s, corp = CORPS[s.corp], up = s.upgrades, load = bag(g), size = bagSize(g);
   const skill = skillOf(s), next = SKILL[skill];
+  const guns: Partial<Record<SlotId, WeaponId | null>> = { primary: primaryOf(g), sidearm: sidearmOf(g) };
   /** What sits in a slot right now. */
-  const worn = (id: SlotId) => { const slot = SLOTS[id], u = slot.upgrade && up[slot.upgrade] ? UPG[slot.upgrade] : null; return u ?? slot; };
-  const mark = (id: SlotId) => id === 'tool' ? `${Math.round(60 / (up.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) * corp.mining)} / min` : id === 'pack' ? `${TUNE.packSize[up.pack ? 1 : 0]} units` : id === 'air' ? `${clock(suitAir(g))} of air` : id === 'suit' ? up.shield ? 'Shielded' : 'No shield' : 'Locked';
-  const slot = (id: SlotId) => `<button class="slot${SLOTS[id].weapon ? ' locked' : ''}" data-id="${id}" aria-pressed="${id === seen}"><i data-is="${id}"></i><span><small>${SLOTS[id].label}</small><b>${worn(id).name}</b></span><em>${mark(id)}</em></button>`;
+  const worn = (id: SlotId) => { const slot = SLOTS[id], u = slot.upgrade && up[slot.upgrade] ? UPG[slot.upgrade] : null; return u ?? (guns[id] ? UPG[guns[id]!] : slot); };
+  const mark = (id: SlotId) => id === 'tool' ? `${Math.round(60 / (up.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) * corp.mining)} / min` : id === 'pack' ? `${TUNE.packSize[up.pack ? 1 : 0]} units` : id === 'air' ? `${clock(suitAir(g))} of air` : id === 'suit' ? up.shield ? 'Shielded' : 'No shield' : guns[id] ? `${loadedIn(g, guns[id]!)} of ${WEAPONS[guns[id]!].holds} loaded` : 'Empty';
+  const slot = (id: SlotId) => `<button class="slot${SLOTS[id].weapon && !guns[id] ? ' locked' : ''}" data-id="${id}" aria-pressed="${id === seen}"><i data-is="${guns[id] ?? id}"></i><span><small>${SLOTS[id].label}</small><b>${worn(id).name}</b></span><em>${mark(id)}</em></button>`;
 
   const cells = ITEMS.flatMap(k => Array.from({ length: load[k] }, () => `<i style="--mineral:${LOOK.mineral[k]}"></i>`)), carried = ITEMS.filter(k => load[k]);
   const many = Math.min(size, 60), each = size / many; // the rover carries too much for one square each
@@ -35,14 +38,25 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   let detail = '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';
   if (seen) {
     const now = SLOTS[seen], better = now.upgrade && !up[now.upgrade] ? UPG[now.upgrade] : null;
-    detail = `<div class="about"><p>${worn(seen).text}</p>` + (PLANS[seen] ?? '')
-      + (better ? `<h4>${better.name}</h4><p>${better.text} Make it at the workshop.</p>${costList(g, better.cost, atBase(g))}` : now.weapon ? '<p>Weapons come with a later chapter, when something out there answers back.</p>' : '') + '</div>';
+    detail = `<div class="about"><p>${worn(seen).text}</p>` + (guns[seen] ? weaponFacts(g, guns[seen]!) : PLANS[seen] ?? '')
+      + (better ? `<h4>${better.name}</h4><p>${better.text} Make it at the workshop.</p>${costList(g, better.cost, atBase(g))}` : '') + (seen === 'primary' ? rack(g) : '') + '</div>';
   }
   if (!seen || seen === 'tool') detail += `<h4>What you can dig</h4>` + facts(...MINERALS.map((k): [string, string] => [RES[k].name, digProblem(g, k) || 'Yes']));
-  setStage('commander');
+  setStage('commander', guns);
   showGear(seen);
   openSheet('Commander', `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side"><h4>Equipment</h4>${IDS.filter(i => !SLOTS[i].weapon).map(slot).join('')}<h4>Weapons</h4>${IDS.filter(i => SLOTS[i].weapon).map(slot).join('')}${detail}</div></div>`,
-    id => openCommander(g, id === seen ? null : id as SlotId), undefined, 'commander');
+    id => { if (id.startsWith('see:')) { carry(g, id.slice(4) as WeaponId); return openCommander(g, 'primary'); } openCommander(g, id === seen ? null : id as SlotId); }, undefined, 'commander');
+}
+
+/** How a weapon shoots, in numbers. */
+export function weaponFacts(g: Game, id: WeaponId): string {
+  const w = WEAPONS[id];
+  return facts(['Damage', w.pellets > 1 ? `${w.pellets} pellets of ${w.hit}` : String(w.hit)], ['Shots a minute', String(Math.round(60 / w.every))], ['Loaded', `${g.s.upgrades[id] ? loadedIn(g, id) : w.holds} of ${w.holds}`], ['Reach', `${w.range} m`], ['One reload uses', `1 ${RES[w.takes].name.toLowerCase()}`], ['You carry', String(g.s.pack[w.takes])]);
+}
+/** The large weapons there are, to pick the one to carry. Changing takes an armory. */
+function rack(g: Game): string {
+  const all = WEAPON_IDS.filter(id => WEAPONS[id].slot === 'primary' && g.s.upgrades[id]);
+  return all.length < 2 ? '' : '<h4>Your weapons</h4>' + all.map(id => item(id, photo(thumbs[id]), UPG[id].name, id === primaryOf(g) ? 'On your back' : 'In the rack', id === primaryOf(g), true)).join('') + '<p class="hint">Change them at an armory.</p>';
 }
 
 /** Draw the lines from the slots to the suit. Call every frame while the menu is open. */
@@ -54,7 +68,7 @@ export function showLeads(): void {
   IDS.forEach((id, i) => {
     const slot = el('sheetBody').querySelector<HTMLElement>(`[data-id=${id}]`)!, b = slot.getBoundingClientRect(), to = gearOnScreen(id), y = b.top + b.height / 2, g = svg.children[i], on = slot === picked;
     const bend = Math.max(to.x + 14, window.right - 46 - i * 9);
-    g.setAttribute('class', on ? 'on' : picked || SLOTS[id].weapon ? 'hide' : ''); // one line for the chosen piece, or one for each piece worn
+    g.setAttribute('class', on ? 'on' : picked || slot.classList.contains('locked') ? 'hide' : ''); // one line for the chosen piece, or one for each piece worn
     g.children[0].setAttribute('d', `M${b.left} ${y}H${bend.toFixed(1)}L${(to.x + 8).toFixed(1)} ${to.y.toFixed(1)}`);
     for (const c of [g.children[1], g.children[2]]) { c.setAttribute('cx', to.x.toFixed(1)); c.setAttribute('cy', to.y.toFixed(1)); }
   });
