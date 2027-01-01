@@ -21,7 +21,7 @@ import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf,
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State, type Wall } from './state.ts';
 import {
   LANDER, airHere, inside, isAboard, atShip, bag, bagFull, bagSize, canMine, chargerFor, digProblem, findBuilding, hasOre, landingSite,
-  airRover, drills, me, others, buildPace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  airRover, drillReach, drills, handTool, me, others, buildPace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { lootNear, runWild, takeLoot } from './aliens.ts';
 import { runCannon } from './cannon.ts';
@@ -459,7 +459,11 @@ function mine(g: Game, d: number): void {
   const s = g.s, t = g.target ?? g.dig;
   g.mining = g.input.mine && !g.placing && !g.cabling && !g.paving && !g.arms.out && !g.cannon.out && canMine(g);
   if (!g.mining || !t) { g.mineTimer = 0; return; }
-  if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9)); }
+  if (!s.inRover) { const at = seenFrom(s, t); s.heading = turn(s.heading, atan2(at.x - s.x, at.z - s.z), min(1, d * 9));
+    // The drill has to touch the rock, so they step up to it.
+    const long = hypot(at.x - s.x, at.z - s.z), gap = g.target && !g.stride && handTool(s) === 'drill' ? long - drillReach(g.target) : 0;
+    if (gap > 0.03) { const k = min(gap, d * 2.2) / long, to = { x: lerp(s.x, at.x, k), z: lerp(s.z, at.z, k) }; if (!blocked(g, to, 0.5, true)) Object.assign(s, to); }
+  }
   g.mineTimer += d;
   if (g.mineTimer < unitTime(g)) return;
   g.mineTimer = 0;

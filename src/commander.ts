@@ -3,7 +3,7 @@ import { CORPS, ITEMS, MINERALS, RES, SLOTS, TUNE, UPG, WEAPONS, WEAPON_IDS, typ
 import { bodyOf, isSick, vigour } from './body.ts';
 import { more } from './bonus.ts';
 import { has } from './skills.ts';
-import { bag, bagSize, packSize, digProblem, suitAir, total, type Game } from './game.ts';
+import { handTool, bag, bagSize, packSize, digProblem, suitAir, total, type Game } from './game.ts';
 import { ARMOUR, ARMOUR_NAMES, GEAR, GEAR_IDS, SETS, fitIn, fitOn, gearName, gearShares, gearText, isFound, owns, piecesOn, seatOf, shareWords, socketsOn, takeOff, wear, wholeSet, wornOn, type ArmourSlot, type GearId } from './gear.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
@@ -44,7 +44,7 @@ export function openCommander(g: Game, seen: Seen | null = null): void {
     + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `<span>${symbol(k)}${RES[k].name} ${load[k]}</span>`).join('') : 'Empty. What you mine goes here until you put it away.'}</p></div>`;
 
   if (seen) open = groupOf(seen);
-  setStage('commander', { ...guns, armour: piecesOn(s) });
+  setStage('commander', { ...guns, tool: handTool(s), armour: piecesOn(s) });
   showGear(seen);
   let right: string;
   if (seen) right = `<button class="back" data-id="back"><i data-is="Back"></i>All gear</button>` + (isArmour(seen) ? armourSlot(g, seen, true) + armourPage(g, seen) : slot(seen) + gearPage(seen));

@@ -64,7 +64,7 @@ el('face').innerHTML = helixEmblem('badge');
 // Health and radiation are two arcs around the oxygen, each with its number above its own side.
 const ARC = 'pathLength="100" d="M';
 el('vitals').innerHTML = `<div id="suit"><div id="body">${['Health', 'Radiation'].map(n => `<div><small data-is="${n}">${n}</small><b></b></div>`).join('')}</div><svg id="arcs" viewBox="0 0 160 160" aria-hidden="true"><path class="track" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="fill" ${ARC}69 153.2A74 74 0 0 1 69 6.8"/><path class="track" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/><path class="limit" d="${limitMark()}"/><path class="fill dose" ${ARC}91 153.2A74 74 0 0 0 91 6.8"/></svg><div id="air"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ticks" cx="60" cy="60" r="55" pathLength="120"/><circle class="track" cx="60" cy="60" r="46" pathLength="100"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100"/></svg><b></b><small>Oxygen</small><span></span></div></div>`
-  + `<div id="bars">${[['air', 'Oxygen'], ['Health', 'Health'], ['Radiation', 'Radiation']].map(([is, n]) => `<div><span data-is="${is}">${n}</span><i></i><b></b></div>`).join('')}</div>`
+  + `<div id="bars">${[['air', 'Oxygen', 'O2'], ['Health', 'Health', 'HP'], ['Radiation', 'Radiation', 'RAD']].map(([is, n, short]) => `<div><em aria-hidden="true">${short}</em><span data-is="${is}">${n}</span><i></i><b></b></div>`).join('')}</div>`
   + `<div id="lines">${['Power', 'Cargo', 'Rover', 'Crew'].map(n => `<div class="line"><span data-is="${n}">${n}</span><b></b><i></i></div>`).join('')}</div>`;
 const PLACE = ['Local time', 'Sunset in', 'Sunlight', 'Position', 'Ship', 'Speed'];
 el('place').innerHTML = PLACE.map(n => `<div><small>${n}</small><b></b></div>`).join('');
@@ -322,7 +322,8 @@ export function showHud(g: Game, d: number): void {
   const bars = el('bars').children;
   [[s.oxygen, low && !breathing], [o.health, weak], [o.dose, hot]].forEach(([share, bad], i) => {
     const bar = bars[i] as HTMLElement, text = (i === 2 && more ? '↑' : '') + round(+share * 100) + '%';
-    if (bar.children[2].textContent !== text) { write(bar.children[2], text); bar.style.setProperty('--share', (+share).toFixed(2)); }
+    const figure = bar.lastElementChild!;
+    if (figure.textContent !== text) { write(figure, text); bar.style.setProperty('--share', (+share).toFixed(2)); }
     bar.classList.toggle('low', !!bad);
   });
   const grid = gridOf(g, 0);

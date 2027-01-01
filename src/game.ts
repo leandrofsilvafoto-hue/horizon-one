@@ -243,6 +243,11 @@ export function airHere(g: Game): number {
 export const unitTime = (g: Game) => g.dig ? TUNE.dig.time : (g.s.inRover ? TUNE.mineTime.rover : g.s.upgrades.drill ? TUNE.mineTime.cutter : TUNE.mineTime.hand) / CORPS[g.s.corp].mining / (1 + 0.1 * miningSteps(g.s)) / (isRested(g.s) ? TUNE.sleep.digs : 1) / (g.s.inRover ? 1 : vigour(g) * more(g.s, 'digging'));
 /** Units still to dig here before the deposit is empty or the cargo is full. */
 export const unitsToGo = (g: Game) => g.target ? Math.min(Math.floor(g.target.amount), bagSize(g) - total(bag(g))) : 0;
+/** What the commander and the crew dig with by hand: the drill they land with, until there is a pulse cutter. */
+export const handTool = (s: State): 'drill' | 'cutter' => s.upgrades.drill ? 'cutter' : 'drill';
+/** How far from the middle of a deposit to stand so that the drill reaches it. Deposits shrink as they are dug. */
+export const drillReach = (d: Deposit): number => 1.05 + 0.95 * d.size * (0.5 + 0.5 * d.amount / d.full);
+
 /** Can the vehicle be fitted with the drill arm and so on? Only the heavy rover. */
 export const drills = (g: Game): boolean => g.s.inRover && kindOf(g.s.rover!) === 'heavy' && !!g.s.upgrades.arm;
 /** Every vehicle there is. The first is the one last driven. */

@@ -89,7 +89,7 @@ const make = (id: StepId, what: MakeId, title: string, text: string, radio: stri
   };
 };
 
-const rigStep = build('rig', 'Build a mining rig', 'Place it on the deposit you found and connect it. A cable to a rig can be twice as long.', 'That’s a big one. No cutter will ever reach it, so stand a rig on top and let it do the digging. It needs steady power.');
+const rigStep = build('rig', 'Build a mining rig', 'Place it on the deposit you found and connect it. A cable to a rig can be twice as long.', 'That’s a big one. No hand tool will ever reach it, so stand a rig on top and let it do the digging. It needs steady power.');
 
 const wellStep = build('well', 'Collect water', 'Mark out a water collector on the frozen spring east of the ship, and connect it.', 'Ice is fine for making air, but a colony drinks. There is a frozen spring east of you, under that cold mist. Put a collector on it and let it melt what it finds.');
 
@@ -102,8 +102,8 @@ export const STEPS: Step[] = [
   build('foundry', 'Build a foundry', 'Raw ore only goes so far. Build a foundry and connect it.', 'That’s breathable. Control owes you a drink. Raw ore won’t hold a roof up, though. You need a furnace.'),
   make('bars', 'ironBar', 'Smelt iron bars', 'Carry iron into the foundry and start the furnace. It keeps working while you mine, and while the game is closed.', 'Light it up. Iron takes a while to melt, so go and find copper while you wait. Look for the green stones, east of the ship.', g => g.s.made.ironBar >= 20, ['ironBar', 20]),
   build('habitat', 'Build living quarters', 'Four beds, one galley. Your suit is not a home.', 'Real iron, made on Veyra. Nobody has ever said that before. Next, somewhere to sleep.'),
-  build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand cutter, build a workshop.'),
-  make('cutter', 'drill', 'Make a better cutter', 'Lithium is too hard for the hand cutter. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
+  build('workshop', 'Set up a workshop', 'Better tools make every trip shorter.', 'Quarters are holding pressure. If you’re tired of that hand drill, build a workshop.'),
+  make('cutter', 'drill', 'Make a pulse cutter', 'Lithium is too hard for the hand drill. Make the pulse cutter at the workshop.', 'You have been at the soft stuff so far. Everything worth having on Veyra is harder than that, and each kind wants its own tool.', g => !!g.s.upgrades.drill),
   build('battery', 'Store some power', 'Make a power cell at the workshop, then build a battery bank and connect it.', 'Everything you run stops when the sun goes down. There is lithium west of you, in the pink stone. Make a cell and bank some daylight.'),
   make('light', 'light', 'Build a light rover', 'The workshop can put one together. It is open, so your suit air still counts, but it covers ground three times as fast as you do.', 'You have walked far enough, Commander. There is a kit in the hold for a small rover: four wheels, a seat and not much else. The workshop can bolt it together.', g => !!g.s.upgrades.light),
   make('scanner', 'scanner', 'Improve your scanner', 'The rocks up here will not last. Make the deep scan upgrade at the workshop, and Scan will look underneath too.', 'You have picked the easy ground clean, Commander. Our orbital survey says most of Veyra’s wealth is deep down. Let’s find out where.', g => !!g.s.upgrades.scanner),

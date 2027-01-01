@@ -12,7 +12,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const DEVICES = [
   ['phone-upright', 440, 956, [62, 0, 34, 0]], ['phone-sideways', 956, 440, [0, 62, 21, 62]],
   ['phone-safari-upright', 440, 760, [0, 0, 0, 0]], ['phone-safari-sideways', 832, 365, [0, 0, 21, 0]], ['phone-small-upright', 375, 667, [20, 0, 0, 0]], ['phone-small-sideways', 667, 375, [0, 0, 0, 0]],
-  ['ipad-mini-upright', 744, 1133, [24, 0, 20, 0]], ['ipad-mini-sideways', 1133, 744, [24, 0, 20, 0]],
+  ['ipad-mini-upright', 744, 1133, [24, 0, 20, 0]], ['ipad-mini-sideways', 1133, 744, [32, 0, 20, 0]],
   ['ipad-pro-upright', 834, 1194, [24, 0, 20, 0]], ['ipad-pro-sideways', 1194, 834, [24, 0, 20, 0]], ['ipad-old-sideways', 1024, 768, [20, 0, 0, 0]], ['ipad-half', 590, 810, [24, 0, 20, 0]],
   ['mac', 1470, 830, [0, 0, 0, 0]], ['mac-full', 1470, 956, [0, 0, 0, 0]], ['mac-small-window', 1100, 620, [0, 0, 0, 0]], ['mac-large', 1920, 1080, [0, 0, 0, 0]],
 ];
@@ -92,6 +92,12 @@ const clashes = () => {
   const out = [], ink = e => { const w = document.createRange(); w.selectNodeContents(e); return w.getBoundingClientRect(); };
   for (const e of document.querySelectorAll('#stores > div')) if (e.checkVisibility() && ink(e).width > e.clientWidth + 1) out.push(`${e.textContent} is too wide for its place`);
   for (const l of document.querySelectorAll('.line, .needs div')) { const a = l.querySelector('span'), b = l.querySelector('b'); if (a?.checkVisibility() && b.checkVisibility() && ink(a).right > ink(b).left && ink(a).width > 0) out.push(`words run together: ${l.textContent}`); }
+  // On a tablet the objective and the five minerals stand in the true middle of the screen.
+  if (document.documentElement.dataset.fit === 'tablet') {
+    const five = [...document.querySelectorAll('#stores:not(.tucked) > div')].filter(e => e.checkVisibility()).slice(0, 5).map(e => e.getBoundingClientRect()), goal = document.querySelector('#goal > b');
+    if (five.length === 5 && Math.abs(five[0].left + five[4].right - innerWidth) > 4) out.push(`the minerals are ${Math.round((five[0].left + five[4].right - innerWidth) / 2)} off the middle`);
+    if (goal.checkVisibility() && Math.abs(ink(goal).left + ink(goal).right - innerWidth) > 4) out.push(`the objective is ${Math.round((ink(goal).left + ink(goal).right - innerWidth) / 2)} off the middle`);
+  }
   const round = name => /^(button|dial|menu|suit|stick)/.test(name);
   parts.forEach((a, i) => {
     if (a.l < -1 || a.t < -1 || a.r > innerWidth + 1 || a.b > innerHeight + 1) if (a.name !== 'sign') out.push(`${a.name} leaves the screen (${[a.l, a.t, a.r, a.b].map(Math.round)})`);

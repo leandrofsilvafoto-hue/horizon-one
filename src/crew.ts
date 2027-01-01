@@ -1,7 +1,7 @@
 // Draws the crew. Where they are and what they do is decided in people.ts; here they walk through doors, work and leave tracks.
 import type { Vector3 } from 'three';
 import { isChest } from './chests.ts';
-import { rovers, type Game } from './game.ts';
+import { handTool, rovers, type Game } from './game.ts';
 import { LOOK } from './look.ts';
 import { distance, lerp, near, turn, type Point } from './maths.ts';
 import { makeMan, type Man } from './man.ts';
@@ -11,7 +11,7 @@ import { floorUnder, fromPlan, keepOut, planOf, roomAt, toPlan } from './plans.t
 import { bareGround } from './roads.ts';
 import type { Building } from './state.ts';
 import { leaveTracks } from './tracks.ts';
-import { scene } from './world.ts';
+import { drillDust, scene } from './world.ts';
 
 const { atan2, min, max } = Math;
 /** deep: how far in they are, 0 outside the door, 1 at their place in the room. room: the building it is about. */
@@ -75,9 +75,10 @@ export function showCrew(g: Game, d: number, visible: boolean): void {
     const guards = arms && p.order?.job === 'guard', mark = guards && m.aims !== undefined ? g.marks.find(o => o.id === m.aims) : undefined;
     if (!!c.armed !== guards) { c.armed = guards; c.man.wear(guards ? 'rifle' : null, null, guards ? 'rifle' : null); }
     if (mark) { const to = near(c, mark); c.heading = turn(c.heading, atan2(to.x - c.x, to.z - c.z), min(1, d * 10)); }
-    c.man.move({ aim: !!mark, pitch: mark ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(c.x, c.z) - 1.35, distance(c, mark)) : 0, x: c.x, z: c.z, heading: c.heading, working: m.there && (m.task.tool || (c.deep === 1 && m.task.key.startsWith('work'))) || false }, d);
+    c.man.move({ tool: m.task.digs ? handTool(g.s) : 'cutter', aim: !!mark, pitch: mark ? atan2(groundAt(mark.x, mark.z) + mark.up - groundAt(c.x, c.z) - 1.35, distance(c, mark)) : 0, x: c.x, z: c.z, heading: c.heading, working: m.there && (m.task.tool || (c.deep === 1 && m.task.key.startsWith('work'))) || false }, d);
     if (c.man.group.visible && c.deep === 0) leaveTracks(c.man, 'foot', c.x, c.z, c.heading, (x, z) => bareGround(g.s.buildings, g.s.roads, { x, z }));
     c.man.group.position.y = groundAt(c.x, c.z) + floorUnder(g.s.buildings, c);
+    if (c.man.group.visible && distance(c, g.s) < 45) drillDust(c.man.bite(), LOOK.dust, d);
   });
 }
 /** Everybody on their way through a door, so that it opens for them. */

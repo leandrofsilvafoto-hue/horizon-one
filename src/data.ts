@@ -168,7 +168,7 @@ export const UPG: Record<UpgradeId, { at: 'workshop' | 'depot' | 'armory'; name:
   rover: { at: 'depot', name: 'Heavy rover', text: 'Six wheels and a sealed cabin. Drives 1500 m, carries 60 units, and its own air tank fills your suit three times. The equipment below fits onto it.', cost: { ironBar: 50, glass: 16, circuit: 6, powerCell: 6 }, time: 6 * hour },
   digger: { at: 'depot', name: 'Mining excavator', text: 'Slow and strong. Breaks up rock pillars for stone, digs sand out of open ground, and leaves a hole behind. Carries 160 units and needs a bay of its own.', cost: { ironBar: 40, titanBar: 16, circuit: 8, powerCell: 8 }, time: 6 * hour, level: 2 },
   arm: { at: 'depot', name: 'Drill arm', text: 'Mine from the driver seat, and break titanium for the first time. Lithium too.', cost: { ironBar: 20, copper: 14 }, time: 2 * hour, needs: 'rover' },
-  core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
+  core: { at: 'depot', name: 'Core drill', text: 'A diamond bit for the drill arm, and one for your pulse cutter. The only way into uranium and iridium.', cost: { titanBar: 14, circuit: 10, powerCell: 8 }, time: 4 * hour, needs: 'arm', level: 2 },
   rack: { at: 'depot', name: 'Cargo rack', text: 'The heavy rover carries 140 units.', cost: { ironBar: 12, titanBar: 8 }, time: 2 * hour, needs: 'rover', level: 2 },
   cell: { at: 'depot', name: 'Long-range cell', text: 'The heavy rover drives 3600 m, once around the planet and half again.', cost: { titanBar: 6, powerCell: 8 }, time: 2 * hour, needs: 'rover', level: 3 },
   cannon: { at: 'depot', name: 'Rail cannon', text: 'Sits on the roof of the heavy rover, and you fire it from the seat. Each shot takes 0.3 kWh from the battery. The only weapon that gets through the armour of the largest creatures.', cost: { ironBar: 24, titanBar: 12, circuit: 8, powerCell: 4 }, time: 3 * hour, needs: 'rover', level: 2 },
@@ -213,7 +213,7 @@ export const PRACTICE = { drones: 6, seconds: 90, health: 40, near: 13, far: 24,
 export type SlotId = 'tool' | 'pack' | 'air' | 'suit' | 'primary' | 'sidearm';
 export type Slot = { label: string; name: string; text: string; upgrade?: UpgradeId; weapon?: true };
 export const SLOTS: Record<SlotId, Slot> = {
-  tool: { label: 'Tool', name: 'Hand cutter', text: 'Cuts iron, silica, ice and copper. Anything harder needs a better tool.', upgrade: 'drill' },
+  tool: { label: 'Tool', name: 'Hand drill', text: 'Drills iron, silica, ice and copper. Anything harder needs a better tool.', upgrade: 'drill' },
   pack: { label: 'Backpack', name: 'Field pack', text: 'Carry 20 units before you have to put them away.', upgrade: 'pack' },
   air: { label: 'Life support', name: 'Single air tank', text: 'Lasts about eight minutes. Fill it at the ship or at an oxygen plant. Rooms with power and the rover cabin use none of it.', upgrade: 'tank' },
   suit: { label: 'Suit', name: 'Field suit', text: 'Good against cold, dust and sunlight. It does little against uranium, so keep your distance.', upgrade: 'shield' },
