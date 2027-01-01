@@ -100,7 +100,8 @@ export const item = (id: string, art: string, name: string, note: string, on: bo
   `<button class="item${ready ? ' ready' : ''}" data-id="see:${id}" aria-pressed="${on}">${art}<span><b>${name}</b><small>${note}</small></span></button>`;
 /** A picture of the building with a line under it. */
 export const portrait = (picture: string, note: string) => `<figure><img alt="" src="${picture}"><figcaption>${note}</figcaption></figure>`;
-export const deck = (list: string, detail: string) => `<div class="deck"><div class="side list">${list}</div><div class="window"></div><div class="side detail">${detail}</div></div>`;
+/** branches: a tree from tree.ts, to stand under the window. */
+export const deck = (list: string, detail: string, branches = '') => `<div class="deck${branches ? ' grown' : ''}"><div class="side list">${list}</div>${branches ? `<div class="mid"><div class="window"></div>${branches}</div>` : '<div class="window"></div>'}<div class="side detail">${detail}</div></div>`;
 export const tool = (id: string, icon: string, name: string, note: string) => `<button class="item wire" data-id="${id}"><i data-is="${icon}"></i><span><b>${name}</b><small>${note}</small></span></button>`;
 /** The button that starts a cable. */
 export const wire = (note: string) => tool('cable', 'Connect', 'Connect a cable', note);
