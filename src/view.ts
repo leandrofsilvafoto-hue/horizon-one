@@ -18,6 +18,7 @@ import { showRubble } from './rubble.ts';
 import { showTracks } from './tracks.ts';
 import { air, showAir } from './air.ts';
 import { dustAt, flareAt } from './storms.ts';
+import { metalAt, showerAt } from './falling.ts';
 import { weather, dimOutside, goBelow, light, mist, paintNebula, scene } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
@@ -112,6 +113,10 @@ export function aimTitleCamera(): void {
   light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
 }
 
+/** Something heavy has hit the ground. k: 1 is right beside it. */
+let shock = 0;
+export function jolt(k: number): void { shock = max(shock, min(1, k)); }
+
 export function aimGameCamera(g: Game, d: number): void {
   lens(false);
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
@@ -153,6 +158,11 @@ export function aimGameCamera(g: Game, d: number): void {
   camera.position.y = max(camera.position.y + riseNow, groundAt(camera.position.x, camera.position.z) + 1.2);
   // Look a little above the commander when the camera is low, to keep the horizon and sky in the picture.
   camera.lookAt(centre.x, centre.y + (watching ? 0 : far * 0.14 * clamp(1.1 - pitchNow * 1.6, 0, 1)), centre.z);
+  if (shock > 0.002) {
+    const t = performance.now() / 1000, k = shock * min(1.1, far * 0.022) * (here || below ? 0.4 : 1);
+    camera.position.x += sin(t * 61) * k; camera.position.y += sin(t * 73 + 1) * k * 0.8; camera.position.z += sin(t * 67 + 2) * k;
+    shock *= Math.exp(-d * 5.5);
+  }
   // How far away the ground at the top of the picture is. Low down the camera sees to the horizon.
   const top = pitchNow - camera.fov * PI / 360 - 0.04, reach = g.cutscene ? 500 : top < 0.12 ? 340 : min(340, (camera.position.y - centre.y + 12) / Math.tan(top) + 20);
   showDetail(far < 30, smooth(20, 34, far));
@@ -162,7 +172,7 @@ export function aimGameCamera(g: Game, d: number): void {
   goBelow(below ? lampHere(focus) : null);
   if (below) seeThrough.value.set(camera.position.distanceTo(focus), focus.y - 1.2);
   const calm = g.cutscene || below;
-  Object.assign(weather, { dust: calm ? 0 : dustAt(g.s), flare: calm ? 0 : flareAt(g.s), clock: weather.clock + d });
+  Object.assign(weather, { dust: calm ? 0 : dustAt(g.s), flare: calm ? 0 : flareAt(g.s), metal: calm ? 0 : metalAt(g.s), shower: calm ? 0 : showerAt(g.s), clock: weather.clock + d });
   light(g.s.time, centre, camera.position, renderer.getPixelRatio(), null, watching ? 70 : far, reach, g.cutscene ? null : camera);
   showAir(centre, far, mist.day, mist.colour, below ? 0 : 1 - dimNow, g.s.buildings);
 }

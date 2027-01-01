@@ -1,4 +1,5 @@
 // What a saved game contains, and how older saves are brought up to date.
+import type { Scar } from './falling.ts';
 import { isMachine, spotsFor } from './underground.ts';
 import { MINES_MOVED, mouthSpots } from './mines.ts';
 import { CELLS, depositSpots } from './planet.ts';
@@ -44,10 +45,10 @@ export type Arms = { primary?: WeaponId; loaded: Partial<Record<WeaponId, number
 export type RoverState = { x: number; z: number; heading: number; charge: number; cargo: Stock; kind?: 'light' | 'digger'; air?: number } & Worn;
 /** What somebody was told to do. Places are building ids, SHIP, or OUTER for the walls. item in carry: only this, or anything the place can use. guard: hold a turret or searchlight, or walk along the walls. mend: goes round the base, repairs with what the ship holds, and brushes off sand. */
 export type Order = { job: 'mine'; item: DepositKind; to: number } | { job: 'carry'; from: number; to: number; item?: ItemKind } | { job: 'work'; at: number } | { job: 'guard'; at: number } | { job: 'mend' };
-/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. */
-export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number };
+/** One of the crew. who: which name, see PEOPLE. food, water and rest: 1 is plenty, 0 is none. load: what they carry. dose: radiation from a solar storm, where 1 makes them ill. ill: seconds left in bed. wound: because of a wound, not radiation. */
+export type Person = { who: number; x: number; z: number; food: number; water: number; rest: number; load: Cost; order: Order | null; dose?: number; ill?: number; wound?: true };
 /** What comes over the whole base, one at a time, see calendar.ts. */
-export type BigKind = 'solar' | 'dust' | 'attack';
+export type BigKind = 'solar' | 'dust' | 'attack' | 'meteors' | 'metal';
 /** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
 export type Big = { now?: { kind: BigKind; from: number; start: number; end: number | null; strength: number; on?: true }; next?: number; last?: BigKind; alarm?: true; seen?: Partial<Record<BigKind, number>> };
 export type State = {
@@ -86,6 +87,7 @@ export type State = {
   rested?: number; // the time on Veyra until which a good night's sleep helps
   missions?: Missions; // missing until the first one besides Foundation opens
   arms?: Arms; // missing: no weapon yet
+  scars?: Scar[]; // craters that meteorites left, the newest last
   big?: Big; // missing: nothing has come yet
   world?: 2; // the map this was saved on. Missing: the small one, before the planet became round
 };
@@ -273,6 +275,7 @@ function check(s: State): void {
       if (o.job === 'mine') { need((MINERALS as string[]).includes(o.item)); number(o.to); } else if (o.job === 'carry') { need(o.item === undefined || ITEMS.includes(o.item)); number(o.from, o.to); } else if (o.job !== 'mend') { need(o.job === 'work' || o.job === 'guard'); number(o.at); }
     }
   }
+  if (s.scars) { need(Array.isArray(s.scars) && s.scars.length <= 200); s.scars.forEach(c => number(c[0], c[1], c[2])); }
   if (s.missions) {
     const m = s.missions, words = (l: unknown) => l === undefined || (Array.isArray(l) && l.length <= 200 && l.every(w => typeof w === 'string'));
     need(!!m.at && typeof m.at === 'object' && words(Object.values(m.at)) && (m.follow === undefined || typeof m.follow === 'string') && words(m.seen) && words(m.studied));

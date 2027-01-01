@@ -28,6 +28,7 @@ import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runW
 import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { afterAway, alarmOn, eventNow, runCalendar } from './calendar.ts';
+import { falling, runFalling } from './falling.ts';
 import { covered, flareAt, runStorms, windPace } from './storms.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
@@ -89,7 +90,7 @@ export function tickBase(g: Game): void {
   g.s.played += TICK;
   g.s.time += TICK;
   runBase(g, TICK);
-  if (flareAt(g.s) && !covered(g)) live(g, TICK); // a plan does not keep a solar storm off
+  if ((flareAt(g.s) || falling(g)) && !covered(g)) live(g, TICK); // a plan does not keep a storm off
 }
 
 /** Is there work that time alone moves forward? */
@@ -454,6 +455,7 @@ function runBase(g: Game, d: number, away = false): void {
   if (s.crew && !away) meetCrew(g);
   runCalendar(g, d, () => wakeUp(g));
   runStorms(g, d);
+  runFalling(g, d);
   runPeople(g, d);
   for (const b of s.buildings) if (b.built < 1) {
     if (b.fed) {

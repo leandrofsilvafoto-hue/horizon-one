@@ -487,7 +487,7 @@ export function paintNebula(renderer: T.WebGLRenderer): void {
 }
 
 /** What the sky is up to, each 0 to 1: dust in the air, and how hard the star burns. clock: seconds, for things that move with it. */
-export const weather = { dust: 0, flare: 0, clock: 0 };
+export const weather = { dust: 0, flare: 0, metal: 0, shower: 0, clock: 0 };
 const flare = { value: 0 }, skyClock = { value: 0 }, S = LOOK.storm;
 const top = { value: new T.Color() }, horizon = { value: new T.Color() }, sunAt = { value: new T.Vector3() }, sunColour = { value: new T.Color() }, gas = { value: 1 }, haze = { value: 1 };
 const dome = new T.Mesh(new T.SphereGeometry(1200, 32, 20), new T.ShaderMaterial({
@@ -681,6 +681,17 @@ function storm(day: number, across: number): void {
     mist.colour.lerp(haze2, k).multiplyScalar(1 + 0.35 * k * (0.7 + 0.3 * sin(t * 0.7) * sin(t * 0.31)));
     mist.thick = lerp(mist.thick, S.drifts * (1 - indoors), k); mist.shade *= 1 - 0.5 * k;
   }
+  // The sky glows a dull red behind the fire that falls out of it.
+  const hot = Math.max(weather.metal, weather.shower * 0.45);
+  if (hot) {
+    const beat = 0.85 + 0.15 * sin(t * 2.7) * sin(t * 1.1);
+    haze2.set(LOOK.metal.sky[1]).lerp(other.set(LOOK.metal.sky[0]), day);
+    top.value.lerp(haze2, hot * 0.75); horizon.value.lerp(haze2, hot * 0.6); fog.color.lerp(haze2, hot * 0.6);
+    gas.value *= 1 - hot * 0.7; starLight.value *= 1 - hot * 0.6;
+    sun.intensity *= 1 - 0.5 * hot; sun.color.lerp(other.set(LOOK.metal.glow), hot * 0.3);
+    fill.color.set(L.skyFill).lerp(other.set(LOOK.metal.glow), hot * 0.6); fill.intensity += hot * lerp(0.9, 0.35, day) * beat * (1 - 0.8 * indoors);
+    mist.colour.lerp(haze2, hot * 0.5); mist.thick *= 1 + hot * 0.8 * (1 - indoors);
+  }
   if (f) {
     // It comes in surges, like a fire in the wind.
     const surge = 0.72 + 0.28 * sin(t * 1.9) * sin(t * 0.83 + 1) + 0.12 * sin(t * 11) * sin(t * 2.3), wave = 0.5 + 0.5 * sin(t * 0.6);
@@ -725,7 +736,7 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   mist.centre.copy(centre);
   mist.sun.copy(sunColour.value);
   fill.color.set(L.skyFill); fill.groundColor.set(L.groundFill);
-  if (coverYaw !== null) weather.dust = weather.flare = 0;
+  if (coverYaw !== null) weather.dust = weather.flare = weather.metal = weather.shower = 0;
   storm(day, across);
   poolMaterial.opacity = lerp(L.poolGlow, 0.01, day);
   lampPower.value = L.lampOnGround * (1 - day) * (1 - indoors);

@@ -12,7 +12,7 @@ import type { Mark } from './weapons.ts';
 import { kickDust, puff, scene } from './world.ts';
 
 const { min, max, random, sin, cos } = Math, L = LOOK.shots;
-const glowing = (colour: string, power: number, more: T.MeshBasicMaterialParameters = {}) => new T.MeshBasicMaterial({ color: new T.Color(colour).multiplyScalar(power), transparent: true, blending: T.AdditiveBlending, depthWrite: false, ...more });
+export const glowing = (colour: string, power: number, more: T.MeshBasicMaterialParameters = {}) => new T.MeshBasicMaterial({ color: new T.Color(colour).multiplyScalar(power), transparent: true, blending: T.AdditiveBlending, depthWrite: false, ...more });
 const helper = new T.Object3D(), from = new T.Vector3(), way = new T.Vector3(), AHEAD = new T.Vector3(0, 0, 1);
 
 /* Tracers: thin bright darts that fly to where the shot landed. */
@@ -28,7 +28,7 @@ type Flash = { mesh: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; at: T.Vector3
 const spot = new T.PlaneGeometry(1, 1), flashes: Flash[] = Array.from({ length: 14 }, () => { const mesh = new T.Mesh(spot, glowing('#fff', 1, { map: softSpot })); mesh.visible = false; mesh.renderOrder = 3; scene.add(mesh); return { mesh, at: new T.Vector3(), left: 0, whole: 1, size: 1, grows: 0, power: 1 }; });
 let next = 0;
 /** flat: lies on the ground, as the light something throws on it. */
-function flash(x: number, y: number, z: number, colour: string, power: number, size: number, time: number, grows = 0, flat = false): void {
+export function flash(x: number, y: number, z: number, colour: string, power: number, size: number, time: number, grows = 0, flat = false): void {
   const f = flashes[next = (next + 1) % flashes.length];
   f.mesh.position.set(x, y, z);
   f.at.set(x, y, z);
@@ -37,7 +37,7 @@ function flash(x: number, y: number, z: number, colour: string, power: number, s
   f.mesh.userData.flat = flat;
   f.mesh.visible = true;
 }
-const onGround = (x: number, z: number, colour: string, power: number, size: number, time: number) => flash(x, groundAt(x, z) + 0.14, z, colour, power, size, time, 0, true);
+export const onGround = (x: number, z: number, colour: string, power: number, size: number, time: number) => flash(x, groundAt(x, z) + 0.14, z, colour, power, size, time, 0, true);
 
 /** A shot has left the weapon. at: its muzzle in the world. */
 export function showShot(id: WeaponId, at: T.Vector3, ends: { x: number; z: number; up: number; hit: boolean }[]): void {

@@ -27,7 +27,7 @@ import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent 
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
-import { gunSound, burstSound, hear, heardAt, minedSound, struckSound } from './heard.ts';
+import { gunSound, burstSound, hear, heardAt, impactSound, minedSound, struckSound } from './heard.ts';
 import { playMood, stopScore } from './music.ts';
 import { showStakes } from './stakes.ts';
 import { showCollectors } from './collectors.ts';
@@ -59,6 +59,7 @@ import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacin
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
 import { endTour, nextStop, startTour, touring } from './tour.ts';
+import { shiftMeteors, showImpact, showMeteors } from './meteors.ts';
 import { resetShots, showBurst, showShot, showShots, showStruck } from './shots.ts';
 import { drawWeapon, primaryOf, putAway, reload, sidearmOf } from './weapons.ts';
 import { WEAPONS } from './data.ts';
@@ -161,8 +162,9 @@ function handle(e: GameEvent): void {
     case 'shot': showShot(e.weapon, fired(WEAPONS[e.weapon].kick), e.ends); return gunSound(e.weapon);
     case 'burst': showBurst(e); return burstSound(e);
     case 'struck': showStruck(e); return struckSound(e, e.down);
+    case 'impact': showImpact(game!, e); return impactSound(e);
     case 'passage': passThrough(e.turn); el('passage').animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 900); return;
-    case 'round': shiftCamera(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
+    case 'round': shiftCamera(e.dx, e.dz); shiftMeteors(e.dx, e.dz); return shiftPuffs(e.dx, e.dz);
     case 'zoom': look.zoom = e.inRover ? Math.max(look.zoom, 66) : Math.min(look.zoom, 54); return;
     case 'open': letGo(); return isChest(e.station) ? openStorage(game!, { at: 'building', id: e.building, station: e.station }) : openBuilding(game!, e.building, e.station === 'rack' ? primaryOf(game!) ?? sidearmOf(game!) ?? undefined : undefined);
     case 'openShip': letGo(); return openStorage(game!, { at: 'ship' });
@@ -321,6 +323,7 @@ function frame(now: number): void {
   settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
   if (g && !g.cutscene && el('hud').classList.contains('hide')) { show(el('hud'), true); drawFrame(); }
+  showMeteors(g, !g || stopped() ? 0 : d);
   showShots(g, !g || stopped() ? 0 : d, camera.quaternion);
   movePuffs(d, camera.quaternion);
   const room = moveStage(d);

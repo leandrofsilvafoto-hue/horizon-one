@@ -165,6 +165,13 @@ export const RADIO = {
   dustComes: 'There is a wall of dust on the horizon, Commander, and it is coming your way. Your solar arrays will make next to nothing until it is gone, and that can take a day. Fill the batteries and switch off what you can spare.',
   dustHits: 'The dust is here. Stay close to what you know, it is easy to get lost out there. Watch your batteries.',
   dustGoes: 'The dust is settling, Commander. Everything out there is buried in sand, your solar arrays too. Brush them off, or they will only give you a part of their power.',
+  meteorsCome: 'Commander, a swarm of rocks is on its way to you. In three minutes meteorites come down all over the base.',
+  metalComes: 'Commander, something large broke up in orbit, and it is melting on the way down. In three minutes it rains hot metal on the base. Nobody lives through that in a suit.',
+  soundIt: ' Sound the alarm on the flight deck, so your crew take cover, and stay under a roof or in a mine.',
+  hideAlone: ' Get into the ship, under a roof or down a mine, and stay there until it is over.',
+  crewHit: (name: string) => `${name} was hit out there and is badly wounded. Get everybody inside. The alarm is on the flight deck.`,
+  fallsGo: 'It is over, Commander, and the base came through it. Everybody can go out again.',
+  fallsGoBad: (n: number) => `It is over, Commander. ${n === 1 ? 'One thing on the base is' : `${n} things on the base are`} badly damaged. Have a look at Upkeep and repair what you need most.`,
   back: (title: string) => `Welcome back, Commander. ${title}.`,
 };
 

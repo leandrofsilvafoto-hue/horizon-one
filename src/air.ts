@@ -52,6 +52,61 @@ dust.frustumCulled = false;
 dust.renderOrder = 4;
 air.add(dust);
 
+/* ---------- Metal rain ---------- */
+// Drops of molten metal that fall fast and nearly straight, and where they hit, sparks that jump from the ground.
+const DROPS = 1500, TALL = 34, HITS = 420, pour = { value: 0 }, dropped = { value: 0 }, hot0 = { value: new T.Color(LOOK.metal.drop[0]) }, hot1 = { value: new T.Color(LOOK.metal.drop[1]) };
+const quads = (count: number, k: number) => { const q = new T.InstancedBufferGeometry(); q.setAttribute('position', flecks.attributes.position); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: count * 4 }, (_, i) => chance(i, k))), 4)); q.instanceCount = count; return q; };
+const hotShade = `uniform vec3 hot0, hot1; varying vec2 on; varying float strong;
+    void main() { float a = (1. - on.y * on.y) * (on.x * .5 + .5) * (1. - smoothstep(.8, 1., on.x)); gl_FragColor = vec4(mix(hot1, hot0, a) * (1.2 + 2.6 * a) * strong * a, 1.); }`;
+const drops = new T.Mesh(quads(DROPS, 31), new T.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { dropped, middle, pour, hot0, hot1, bending },
+  vertexShader: `${BENT}attribute vec4 spot; uniform float dropped, pour; uniform vec3 middle; varying vec2 on; varying float strong;
+    void main() {
+      vec3 box = vec3(84., ${TALL}., 84.), way = normalize(vec3(.16, -1., -.1));
+      vec3 p = spot.xyz * box + way * dropped * (26. + 14. * spot.w);
+      p = middle + mod(p - middle, box) - box * .5; p.y += box.y * .47;
+      vec3 q = p - middle; strong = smoothstep(.5, .4, abs(q.x) / box.x) * smoothstep(.5, .4, abs(q.z) / box.z) * step(fract(spot.w * 7.3), pour) * (.35 + .65 * spot.x);
+      vec4 v = viewMatrix * vec4(p, 1.);
+      strong *= smoothstep(1.5, 5., -v.z);
+      vec3 along = (viewMatrix * vec4(way, 0.)).xyz; vec2 flat2 = normalize(along.xy + 1e-4);
+      float wide = max(.026 + .022 * spot.y, -v.z * .0009);
+      v.xyz += along * position.x * (.5 + .8 * spot.y); v.xy += vec2(-flat2.y, flat2.x) * position.y * wide;
+      on = position.xy;
+      gl_Position = projectionMatrix * bent(v);
+    }`,
+  fragmentShader: hotShade,
+}));
+/** The ground under each spark is worked out here, a few at a time. xyz: where. w: when it hit. */
+const landed = new T.InstancedBufferAttribute(new Float32Array(HITS * 4).fill(-9), 4).setUsage(T.DynamicDrawUsage), hits = new T.Mesh(quads(HITS, 37), new T.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { dropped, hot0, hot1, bending },
+  vertexShader: `${BENT}attribute vec4 spot, landed; uniform float dropped; varying vec2 on; varying float strong;
+    void main() {
+      float t = (dropped - landed.w) * (1.6 + spot.w), a = spot.x * 40.; strong = t < 0. || t > 1. ? 0. : (1. - t) * (1. - t) * 1.3;
+      vec3 go = vec3(sin(a) * 1.5, 3.2 + 2.4 * spot.y, cos(a) * 1.5), p = landed.xyz + go * t * .55 - vec3(0., 2.6 * t * t, 0.);
+      vec4 v = viewMatrix * vec4(p, 1.); vec2 way = normalize((viewMatrix * vec4(go - vec3(0., 9.4 * t, 0.), 0.)).xy + 1e-4);
+      float wide = max(.03, -v.z * .0011); v.xy += way * position.x * wide * 5. + vec2(-way.y, way.x) * position.y * wide;
+      on = position.xy;
+      gl_Position = strong > 0. ? projectionMatrix * bent(v) : vec4(2., 2., 2., 1.);
+    }`,
+  fragmentShader: hotShade,
+}));
+hits.geometry.setAttribute('landed', landed);
+for (const m of [drops, hits]) { m.frustumCulled = false; m.renderOrder = 5; m.visible = false; air.add(m); }
+let turnHit = 0;
+function showMetal(centre: T.Vector3, d: number, much: number): void {
+  const k = weather.metal * much;
+  drops.visible = hits.visible = k > 0.01;
+  if (!drops.visible) return;
+  pour.value = k;
+  dropped.value = (dropped.value + d) % 3600;
+  for (let n = Math.min(40, Math.round(d * HITS * 1.7 * k + Math.random())); n > 0; n--) {
+    const x = centre.x + (Math.random() - 0.5) * 72, z = centre.z + (Math.random() - 0.5) * 72;
+    landed.setXYZW(turnHit, x, groundAt(x, z) + 0.05, z, dropped.value);
+    turnHit = (turnHit + 1) % HITS;
+  }
+  landed.needsUpdate = true;
+}
+
 /* ---------- Clouds of dust in a storm ---------- */
 // Large soft billows that roll past low over the ground, each one a few noisy discs thick.
 const CLOUDS = 34, WIDE = 130, thick = { value: 0 }, near = { value: 50 }, rolling = new T.InstancedBufferGeometry();
@@ -176,6 +231,7 @@ export function showAir(centre: T.Vector3, distance: number, day: number, colour
   fieldTime.value = time.value;
   const now = performance.now() / 1000, k = weather.dust;
   blown.value = (blown.value + Math.min(0.2, now - was) * (1 + 6 * k)) % 7000;
+  showMetal(centre, Math.min(0.1, now - was), much);
   was = now;
   gale.value = k;
   flecks.instanceCount = Math.round(lerp(FLECKS, BLOWN, k));

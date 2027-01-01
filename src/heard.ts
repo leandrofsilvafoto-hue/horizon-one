@@ -8,6 +8,7 @@ import { clamp, distance, near as thisSide, smooth, type Point } from './maths.t
 import { isBelow } from './mines.ts';
 import { crewScore, playMood, playScore, stopScore } from './music.ts';
 import { alarmOn } from './calendar.ts';
+import { metalAt } from './falling.ts';
 import { covered, dustAt, flareAt } from './storms.ts';
 import { portShip } from './port.ts';
 import { canWork, isPowered } from './power.ts';
@@ -195,6 +196,21 @@ function storm(g: Game, gust: number): void {
     if (nowAndThen('crackle', 0.15, 1.1)) shot('weld', { gain: 0.16 * burn * soft, rate: 1.5 + random(), pan: random() * 1.6 - 0.8, cut: covered(g) ? 900 : 7000, wet: 0.5 });
   }
 }
+/** Metal that hammers on the ground and on the roof, and the howl of what comes down. */
+function falls(g: Game): void {
+  const rain = metalAt(g.s);
+  for (const f of g.falls) ask('jet', f, 95, 0.85 * (1 - f.left / 3.2) ** 2, { rate: 1.9 - 0.9 * (1 - f.left / 2.8) });
+  if (rain < 0.02) return;
+  hum('steam', 0.32 * rain * (walled ? 0.35 : 1), { key: 'metal hiss', rate: 1.25, cut: walled ? 900 : 9000 });
+  hum('gravel', 0.5 * rain, { key: 'metal drum', rate: walled ? 0.8 : 1.5, cut: walled ? 1500 : 7000, wet: walled ? 0.5 : 0.1 });
+  if (nowAndThen('ping', 0.05, 0.22)) anyOf(walled ? ['clank', 'drop', 'ore0'] : ['ore0', 'ore1', 'drop'], { gain: (walled ? 0.11 : 0.15) * rain * (0.4 + random()), rate: 1.3 + random() * 0.9, pan: random() * 1.7 - 0.85, cut: walled ? 2600 : 9000, wet: walled ? 0.5 : 0.15 });
+}
+export function impactSound(p: Point & { size: number }): void {
+  const big = p.size / 5;
+  once(['boom'], p, 300, 0.7 + 0.5 * big, { rate: 0.95 - 0.35 * big, wet: 0.5 });
+  once(['gunBurst'], p, 120, 0.5 * big, { rate: 0.6, wet: 0.4 });
+  once(ROCK, p, 110, 0.5, { rate: 0.55, wait: 0.12 });
+}
 /** The sirens stand at the ship, and carry far. In a mine only a trace of them is left. */
 let wailed = -99;
 function sirens(g: Game): void {
@@ -213,6 +229,7 @@ function planet(g: Game): void {
   const gust = 0.55 + 0.3 * sin(time * 0.23) + 0.15 * sin(time * 0.61 + 2);
   hum('wind', (walled ? 0.09 : 0.22) * gust * (sunHeight(g.s) < 0 ? 1.25 : 1), { cut: walled ? 350 : 700 + 1900 * gust, rate: 0.9 + 0.1 * gust, pan: 0.3 * sin(time * 0.11) });
   storm(g, gust);
+  falls(g);
   // Vapour rushes out of cracks and vents, in breaths.
   const breathe = (v: Point, i: number, level: number, rate: number) => {
     if (distance(v, ears) > 48) return;

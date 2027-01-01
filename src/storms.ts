@@ -5,6 +5,7 @@ import { inside, isAboard, me, sealed, type Game } from './game.ts';
 import { clamp, lerp, smooth } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { crewOf, nameOf, outdoors } from './people.ts';
+import { fallWords } from './falling.ts';
 import type { Big, Person } from './state.ts';
 import { RADIO, STEPS, stepNumber } from './story.ts';
 import { broken, settle } from './wear.ts';
@@ -59,7 +60,7 @@ export function runStorms(g: Game, d: number): void {
   if (e?.kind === 'dust' && e.on) settle(g, STORM.sand * e.strength * d / (e.end! - e.start), 0.95);
   const care = crewOf(g).some(p => p.ill) && g.s.buildings.some(b => b.kind === 'medical' && !broken(b) && b.built >= 1 && g.grids.get(b.id)?.served.get(b.id)) ? STORM.cured : 1;
   for (const p of crewOf(g)) {
-    if (p.ill !== undefined && (p.ill -= d * care) <= 0) { delete p.ill; g.events.push({ type: 'toast', text: `${nameOf(p)} is well again`, time: 4 }); }
+    if (p.ill !== undefined && (p.ill -= d * care) <= 0) { delete p.ill; delete p.wound; g.events.push({ type: 'toast', text: `${nameOf(p)} is well again`, time: 4 }); }
     if (flare && !g.away && p.ill === undefined && outdoors(g, p)) { if ((p.dose = (p.dose ?? 0) + STORM.crewDose * flare * d) >= 1) fallIll(g, p); }
     else if (p.dose && (p.dose -= d / STORM.crewFades) <= 0) delete p.dose;
   }
@@ -96,5 +97,5 @@ export function dustWords(g: Game, e: EventNow): Warning {
 /** For the flight deck: what is coming, in one line. */
 export function outlook(g: Game): string {
   const e = eventNow(g);
-  return !e ? 'Clear' : e.kind === 'solar' ? e.stage === 'warn' ? 'Solar storm coming' : 'Solar storm' : e.kind === 'dust' ? e.stage === 'warn' ? 'Dust storm coming' : 'Dust storm' : 'Movement outside';
+  return !e ? 'Clear' : e.kind === 'solar' ? e.stage === 'warn' ? 'Solar storm coming' : 'Solar storm' : e.kind === 'dust' ? e.stage === 'warn' ? 'Dust storm coming' : 'Dust storm' : e.kind === 'attack' ? 'Movement outside' : fallWords(g, e).title;
 }
