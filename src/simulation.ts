@@ -33,6 +33,8 @@ import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
 import { about, broken, crash, fitness, runSweep, runWear, things, wearDown } from './wear.ts';
+import { handIn, labHere, labsBusy, placeNear, runLabs, runStudy, solidAt, startStudy, studyHere, PLACES } from './places.ts';
+import { aimNow, isAt, runMissions } from './missions.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
@@ -47,7 +49,7 @@ const save = (g: Game) => g.events.push({ type: 'save' });
 export function begin(g: Game): void {
   if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
   else if (g.s.step === 'crew' && !g.s.crew) crewDown(g);
-  else radio(g, RADIO.back(currentStep(g.s).title));
+  else radio(g, RADIO.back(aimNow(g).title));
   runPower(g, 0, sunShare(g.s), working(g));
 }
 
@@ -72,10 +74,12 @@ export function tick(g: Game): void {
   runArms(g, TICK, g.input.mine);
   mine(g, TICK);
   runSweep(g, TICK);
+  runStudy(g, TICK);
   runBase(g, TICK);
   if (g.placing) movePlacing(g);
   if (g.cabling) moveCable(g);
   story(g);
+  runMissions(g);
   if ((g.saveTimer += TICK) > TUNE.autosaveEvery) { g.saveTimer = 0; save(g); }
 }
 
@@ -89,12 +93,12 @@ export function tickBase(g: Game): void {
 }
 
 /** Is there work that time alone moves forward? */
-const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order);
+const busy = (g: Game) => g.s.buildings.some(b => (b.built < 1 && !isSite(b)) || activeJob(b) || b.improving !== undefined || rigBusy(g, b)) || wallsOf(g.s).some(underWay) || inTreatment(g) || things(g).some(t => t.mending !== undefined) || crewOf(g).some(p => p.order) || labsBusy(g);
 /** Let the base work on for the time the game was closed: building, making, digging and power, and the crew with their orders for as long as they have food and water. The commander uses no air. Returns what got done, in words for the player, or ''. */
 export function catchUp(g: Game, seconds: number): string {
   const s = g.s, time = min(seconds, TUNE.awayMost);
   if (!(time > 5) || g.cutscene) return '';
-  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g);
+  const events = g.events, was = new Map(s.buildings.map(b => [b.id, { built: b.built, level: levelOf(b) }])), made = { ...s.made }, gear = Object.keys(s.upgrades).length + rovers(s).length, bins = s.buildings.reduce((n, b) => n + inBin(b), 0), worked = busy(g), called = s.called, brought = g.brought, lay = inTreatment(g), lab = labsBusy(g);
   g.events = [];
   if (alarmOn(g) && !eventNow(g)) delete s.big!.alarm; // somebody forgot to turn it off
   g.away = true;
@@ -112,7 +116,7 @@ export function catchUp(g: Game, seconds: number): string {
   if (!worked) return '';
   const grown = s.buildings.filter(b => b.built >= 1 && was.get(b.id)!.built < 1).map(b => `the ${BLD[b.kind].name.toLowerCase()} was finished`), better = s.buildings.filter(b => levelOf(b) > was.get(b.id)!.level).map(b => `the ${BLD[b.kind].name.toLowerCase()} reached level ${levelOf(b)}`);
   const goods = ITEMS.filter(k => s.made[k] > made[k]).map(k => `${s.made[k] - made[k]} ${RES[k].name.toLowerCase()}`), dug = s.buildings.reduce((n, b) => n + inBin(b), 0) - bins;
-  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
+  const all = [...grown, ...better, ...(Object.keys(s.upgrades).length + rovers(s).length > gear ? ['new equipment is ready'] : []), ...(s.called && !called ? ['your crew answered'] : []), ...(lay && !inTreatment(g) ? ['your treatment was finished'] : []), ...(lab && !labsBusy(g) ? ['the samples were examined'] : []), ...(goods.length ? [`${goods.join(', ')} ready to collect`] : []), ...(dug > 0 ? [`${dug} units wait in the bins`] : []), ...(g.brought > brought ? [`your crew moved ${g.brought - brought} units`] : [])], short = shortOf(g);
   return `Welcome back, Commander. You were away for ${longTime(time)}. ${all.length ? `Meanwhile ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.` : 'The work goes on, and nothing is finished yet.'}${short ? ` Your crew need you: ${short}.` : ''}`;
 }
 const longTime = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : m > 1 ? `${m} minutes` : 'a minute'; };
@@ -355,6 +359,7 @@ function keepClear(g: Game, p: Point, radius: number, through = false): void {
   for (const d of g.deposits) if (hasOre(d)) pushOut(p, d, 1.2 + radius);
   for (const c of cragsLeft(g.s.buildings, g.s.roads)) if (distance(c, p) < c.reach + 6) for (const w of c.walls) pushOut(p, w, w.r + radius);
   if (fieldAt(p)) for (const l of lava) pushOut(p, l, l.r + radius);
+  for (const o of PLACES) if (distance(o, p) < o.r + radius + 3) for (const w of solidAt(o)) pushOut(p, w, w.r + radius);
   if (g.s.walls) keepOffWalls(g, p, radius, pushOut, through);
 }
 
@@ -390,6 +395,9 @@ function lookAround(g: Game): void {
     closest = order;
     g.use = station ? { kind: b.kind, building: b.id, station: station.id } : { kind: b.kind, building: b.id };
   }
+  const strange = studyHere(g);
+  if (strange) g.use = { kind: 'place', place: strange.id };
+  if (isAt(g, 'life', 'lab-mats') && labHere(g, 'mats')) g.use = { kind: 'lab', lab: 'mats' };
   if (!s.foundZero && stepNumber(s) >= STEPS.findIndex(o => o.id === 'signal') && distance(p, ZERO) < 11) g.use = { kind: 'zero' };
   if (!g.use && !g.target && atShip(g, 3.2)) g.use = { kind: 'ship' };
   // Somebody to give orders to.
@@ -470,6 +478,7 @@ function runBase(g: Game, d: number, away = false): void {
   runUpgrades(g, d, b => { if (b.kind === 'depot') lineUp(g, b); toast(g, `${BLD[b.kind].name} is now level ${levelOf(b)}`, 4); sound(g, 'online'); save(g); });
   runTreatment(g, d, wasSick => { radio(g, wasSick ? RADIO.cured : RADIO.mended); sound(g, 'online'); });
   for (const r of rovers(s)) if (vehicleOf(r).air && airOf(r) < 1 && chargerFor(g, r) !== null) r.air = min(1, airOf(r) + d / TUNE.roverAirFills);
+  runLabs(g, d);
   runWear(g, d, t => { toast(g, `${about(t).name} repaired`, 4); sound(g, 'online'); save(g); });
   regrow(g, d);
 }
@@ -524,6 +533,8 @@ export function pressAction(g: Game): void {
     g.events.push({ type: 'aboard', station: u.station });
     return;
   }
+  if (u?.kind === 'place') { g.input.mine = false; const p = PLACES.find(p => p.id === u.place)!, no = startStudy(g, p); if (no) { toast(g, no, 4); sound(g, 'refuse'); } return; }
+  if (u?.kind === 'lab') { g.input.mine = false; return handIn(g, u.lab); }
   if (u?.kind === 'wall') { g.input.mine = false; g.events.push({ type: 'openWall', wall: u.wall }); return; }
   if (u) { g.input.mine = false; g.events.push(u.building !== undefined ? { type: 'open', at: u.kind, building: u.building, station: u.station } : u.kind === 'crew' ? { type: 'openCrew', who: u.who } : { type: u.kind === 'zero' ? 'readLog' : u.kind === 'ship' ? 'openShip' : 'openRover' }); return; }
   if ((g.target || g.dig) && !canMine(g)) toast(g, bagFull(g) ? fullText : (g.dig ? g.dig.problem : digProblem(g, g.target!.kind)) + '.');
@@ -622,6 +633,7 @@ export function placingProblem(g: Game, kind: BuildingKind, at: Point, angle: nu
   if (g.deposits.some(d => hasOre(d) && (toFoot({ ...at, kind, angle }, d) < 1.4 || blocksDoor({ ...at, kind, angle }, d, 1.2)))) return 'A mineral deposit is in the way';
   if (nearMouth(at, radius)) return 'Too close to a mine';
   if (rovers(g.s).some(r => toFoot({ ...at, kind, angle }, r) < 3)) return 'The rover is in the way';
+  if (placeNear(at, radius + 2)) return 'There is something here. Leave it room';
   if (toLava(at) < radius + 0.5) return 'Lava is in the way';
   if (kind !== 'collector' && kind !== 'well' && fields.some(f => f.vents.some(v => toFoot({ ...at, kind, angle }, v) < 1))) return 'A vent is in the way';
   if (roadUnder(g, kind, at, angle)) return 'A road is in the way';
@@ -844,7 +856,7 @@ function blackout(g: Game): void {
   putAway(g);
   if (g.arms.bout) endPractice(g, '');
   g.mining = g.refilling = false;
-  g.sweep = null;
+  g.sweep = g.study = null;
   g.cutscene = { kind: 'blackout', t: 0, length: 1.3, lost, why };
 }
 

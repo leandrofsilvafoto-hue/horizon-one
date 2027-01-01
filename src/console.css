@@ -156,3 +156,14 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 .needs3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 14px; } .pick.jobs { grid-template-columns: 1.5fr repeat(4, 1fr); } #sheet .pick.jobs button { padding-inline: 4px; font-size: 13px; }
 #shut { white-space: nowrap; }
 @media (min-width: 601px) and (max-width: 999px) { #sheet #tabs button { padding-inline: 11px; } }
+
+/* The steps of a mission, one under the other along a thin line. */
+.steps { list-style: none; margin: 14px 0 18px 4px; padding: 0 0 0 20px; border-left: 1px solid var(--hair); }
+.steps li { position: relative; padding: 5px 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.steps li::before { content: ''; position: absolute; left: -24px; top: 12px; width: 7px; height: 7px; background: var(--muted); transform: rotate(45deg); }
+.steps .later::before { background: var(--panel); outline: 1px solid var(--hair); }
+.steps li b { font-weight: 400; } .steps .now { color: var(--text); padding-block: 9px; } .steps .now::before { background: var(--action); top: 16px; }
+.steps .now b { display: block; font: 400 15px/1.4 var(--display); margin-bottom: 3px; } .steps em { font-style: normal; color: var(--muted); }
+.list h4 { margin-top: 18px; }
+@media (max-width: 600px) { .list h4 { display: none; } }
+@media (max-width: 410px) { #sheet #tabs button { padding-inline: 6px; font-size: 13px; } }

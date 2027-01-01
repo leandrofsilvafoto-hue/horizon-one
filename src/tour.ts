@@ -5,7 +5,7 @@ import { el, show } from './page.ts';
 type Stop = { at: string; title: string; text: string };
 /** at: the part to light up, as a CSS selector. One that is hidden on this screen is left out. */
 const PARTS: Stop[] = [
-  { at: '#goal', title: 'Your objective', text: 'What to do next, and what it still needs. The orange marker out in the world shows you the way.' },
+  { at: '#goal', title: 'Your objective', text: 'What to do next, and what it still needs. The orange marker out in the world shows you the way. More missions open as you go: see Missions in the menu.' },
   { at: '#body', title: 'Health and radiation', text: 'Health comes back when you rest indoors. Radiation must stay low: too much for too long makes you truly sick, and the cure is a very long time in bed.' },
   { at: '#air', title: 'Oxygen', text: 'How much air your suit has left, and for how long. Fill it at the ship or at an oxygen plant, before it runs out.' },
   { at: '#bars', title: 'Oxygen, health and radiation', text: 'Fill your oxygen at the ship or at an oxygen plant, before it runs out. Health comes back when you rest indoors. Radiation must stay low, or you get truly sick.' },
