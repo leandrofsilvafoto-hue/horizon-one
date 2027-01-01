@@ -13,7 +13,7 @@ const PARTS: Stop[] = [
   { at: '#stores', title: 'Minerals at the base', text: 'What lies at the base in all, for information. To use it, you carry it to where it is needed. The arrow hides them, and where only five fit you can drag to see the rest.' },
   { at: '#dial', title: 'The map', text: 'You are in the middle. It fills up as you find deposits. Tap it to see further.' },
   { at: '#place', title: 'Time and place', text: 'The hour on Veyra, and how long the light lasts.' },
-  { at: '#commander', title: 'You', text: 'Tap your badge to see your suit, your tools, and what you are able to mine. When your crew lands, a page there gives them their jobs.' },
+  { at: '#commander', title: 'You', text: 'Tap your badge to see your suit, your tools, what you are able to mine, and the skills you can learn. When your crew lands, a page there gives them their jobs.' },
   { at: '#actions', title: 'What you can do', text: 'Scan, the radar symbol, looks for deposits. Build, the crane, puts up your base. The large button appears when there is something to mine, open or use.' },
   { at: '#menu', title: 'The menu', text: 'Pause, sound settings, and how to play. You can take this tour again from there.' },
 ];

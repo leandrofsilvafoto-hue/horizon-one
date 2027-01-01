@@ -628,6 +628,35 @@ async function missions() {
   assert.deepEqual(outside, []);
 }
 
-const parts = { aboard, missions, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
+/** Points from experience, spent on a skill by touch, and kept when the game opens again. */
+async function skills() {
+  const { files, open, errors } = await device();
+  let { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(1000);
+  await page.tap('#skip');
+  await page.waitForSelector('#tour:not(.hide)', { timeout: 60000 });
+  await page.tap('#tourSkip');
+  await page.evaluate(() => { window.horizon.game.s.skills.by = { Mining: 120 }; });
+  await page.waitForSelector('#commander.points');
+  await page.tap('#commander');
+  await page.tap('[data-id="page:skills"]:visible');
+  await page.tap('[data-id="see:endurance"]');
+  await page.tap('[data-id=learn]');
+  assert.deepEqual((await state(page)).skills.has, ['legs']);
+  assert.match(await page.textContent('[data-id="see:legs"]'), /Learned/);
+  await shot(page, 'k1-skills');
+  await page.tap('#shut');
+  await page.waitForTimeout(1000);
+  await context.close();
+  ({ context, page } = await open());
+  await page.tap('[data-id=resume]');
+  await page.waitForFunction(() => window.horizon.game?.s.skills?.has[0] === 'legs', null, { timeout: 30000 });
+  await context.close();
+  files.close();
+  assert.deepEqual(errors, []);
+}
+
+const parts = { skills, missions, aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

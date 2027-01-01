@@ -34,7 +34,7 @@ import { showCollectors } from './collectors.ts';
 import { showQuarries } from './quarries.ts';
 import { showRigs, type RigNow } from './rigs.ts';
 import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
-import { direction, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
+import { direction, hurrying, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { setHand, small } from './layout.ts';
 import { LOOK, applyPageColours } from './look.ts';
 import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
@@ -273,7 +273,7 @@ function frame(now: number): void {
         before = remember(g);
         if (sheetOpen() || g.paving || g.walling) tickBase(g); // the suit does not use air while you plan
         else {
-          g.input = { ...direction(), mine: holdingAction() };
+          g.input = { ...direction(), mine: holdingAction(), run: hurrying() };
           tick(g);
           const { x, z } = g.input;
           if (!isBelow(g.s)) look.yaw += homeward(course, me(g), Math.hypot(x, z) > 0.3 && !g.cutscene ? Math.atan2(x, z) : null); // see round.ts

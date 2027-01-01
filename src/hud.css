@@ -171,6 +171,11 @@
 #toast::before { content: ''; position: absolute; left: calc(50% - 16px); bottom: 0; width: 32px; height: 2px; background: var(--action); }
 #stick { position: absolute; width: 128px; height: 128px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--text) 60%, transparent); margin: -64px 0 0 -64px; }
 #stick::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 5px dotted var(--hair); }
+#stick.hurry { border-color: var(--text); }
+/* Stamina, at the feet of the commander while it is not full */
+#breath { position: absolute; left: 0; top: 0; width: 74px; height: 4px; pointer-events: none; background: linear-gradient(90deg, var(--text) calc(var(--share) * 100%), color-mix(in srgb, var(--shade) 65%, transparent) 0); } #breath.low { background: linear-gradient(90deg, var(--action) calc(var(--share) * 100%), color-mix(in srgb, var(--shade) 65%, transparent) 0); }
+/* Skill points to spend */
+#commander.points #face::before { content: ''; position: absolute; z-index: 1; right: -1px; top: -1px; width: 11px; height: 11px; background: var(--action); transform: rotate(45deg); }
 #stick i { position: absolute; left: 40px; top: 40px; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--text); background: color-mix(in srgb, var(--text) 28%, transparent); }
 
 /* The tour on a new planet: everything dark but one part, and a card beside it */
