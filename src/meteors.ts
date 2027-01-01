@@ -10,7 +10,7 @@ import { flash, glowing, onGround } from './shots.ts';
 import { jolt } from './view.ts';
 import { kickDust, puff, scene, smoke } from './world.ts';
 
-const { min, max, random, sin, cos, hypot, PI } = Math, M = LOOK.meteor, MOST = 20, FAST = 92;
+const { min, max, random, sin, cos, hypot, PI } = Math, M = LOOK.meteor, MOST = 20, FAST = 92, SLOW = 46; // metres a second, near and far
 /** From the ground back up the way they came. All of a shower come from one side of the sky. */
 const WAY = new T.Vector3(0.62, 1, -0.38).normalize(), AIM = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), WAY);
 const helper = new T.Object3D(), tint = new T.Color();
@@ -91,7 +91,7 @@ export function showMeteors(g: Game | null, d: number): void {
   const calm = !g || !!g.cutscene || isBelow(g.s), thick = calm ? 0 : showerAt(g.s);
   showScars(g?.s.scars);
   rubble.visible = !!g; pits.visible = !!g && !!drawn?.length;
-  if (thick && random() < d * thick * 2.6) { const a = random() * 2 * PI, m = 130 + random() * 200; far.push({ x: g!.s.x + sin(a) * m, z: g!.s.z + cos(a) * m, size: 3 + random() * 4, left: 3 }); }
+  if (thick && random() < d * thick * 2.6) { const a = random() * 2 * PI, m = 130 + random() * 200; far.push({ x: g!.s.x + sin(a) * m, z: g!.s.z + cos(a) * m, size: 4 + random() * 4, left: 5 }); }
   for (let i = far.length - 1; i >= 0; i--) {
     const f = far[i];
     if ((f.left -= d) > 0) continue;
@@ -104,7 +104,7 @@ export function showMeteors(g: Game | null, d: number): void {
   let circles = 0;
   all.forEach((f, i) => {
     const y = groundAt(f.x, f.z), s = f.size / 4 * (f.ring ? 1 : 1.5);
-    helper.position.set(f.x, y, f.z).addScaledVector(WAY, max(0, f.left) * FAST);
+    helper.position.set(f.x, y, f.z).addScaledVector(WAY, max(0, f.left) * (f.ring ? FAST : SLOW));
     helper.quaternion.copy(AIM);
     helper.scale.set(s * (0.92 + random() * 0.16), s * (0.9 + random() * 0.2), s * (0.92 + random() * 0.16));
     helper.updateMatrix();
