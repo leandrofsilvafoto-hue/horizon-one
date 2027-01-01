@@ -1,4 +1,5 @@
 // Weapons: drawing, aiming, firing, reloading, what stops a shot, and target practice at the armory. Rules only, no drawing.
+import { less, more } from './bonus.ts';
 import { BLD, PRACTICE, RES, WEAPONS, WEAPON_IDS, type WeaponId } from './data.ts';
 import { inTreatment } from './body.ts';
 import { cragsLeft } from './crags.ts';
@@ -192,11 +193,11 @@ function fire(g: Game, id: WeaponId): void {
   }
   const ends: { x: number; z: number; up: number; hit: boolean }[] = [];
   for (let i = 0; i < w.pellets; i++) {
-    const round = random() * 2 * PI, off = Math.sqrt(random()) * w.spread, side = cos(round) * off, high = sin(round) * off;
+    const round = random() * 2 * PI, off = Math.sqrt(random()) * w.spread * less(g.s, 'aim'), side = cos(round) * off, high = sin(round) * off;
     const x = way.dx + way.dz * side, z = way.dz - way.dx * side, u = way.du + high, l = hypot(x, z, u), to = { dx: x / l, dz: z / l, du: u / l };
     const stop = clearWay(g, from, to, w.range), on = firstOn(g, from, to, stop), at = on ? on.at : stop;
     ends.push({ x: from.x + to.dx * at, z: from.z + to.dz * at, up: from.up + to.du * at, hit: !!on || stop < w.range });
-    if (on) strike(g, on.mark, w.hit);
+    if (on) strike(g, on.mark, w.hit * more(g.s, 'harm'));
   }
   g.events.push({ type: 'shot', weapon: id, ends });
 }
@@ -207,7 +208,7 @@ function burst(g: Game, b: Point & { up: number }): void {
   for (const m of [...g.marks]) {
     if (isBelow(m) !== isBelow(b)) continue;
     const p = middleOf(b, m), d = max(0, hypot(p.x - b.x, p.z - b.z, p.up - b.up) - m.r);
-    if (d < wide) strike(g, m, w.hit * (1 - d / wide * 0.7));
+    if (d < wide) strike(g, m, w.hit * more(g.s, 'harm') * (1 - d / wide * 0.7));
   }
 }
 function moveBolts(g: Game, d: number): void {
@@ -241,7 +242,7 @@ export function runArms(g: Game, d: number, trigger: boolean): void {
   if (!trigger) a.dry = false;
   if (a.reload) {
     a.due = false;
-    if ((a.reload -= d) > 0) return;
+    if ((a.reload -= d / less(g.s, 'reload')) > 0) return;
     a.reload = 0;
     a.dry = false;
     if (useUp(g, w.takes, 1)) armsOf(g).loaded[id] = w.holds;
