@@ -72,12 +72,12 @@ export function openCenter(g: Game, c: Building, seen = c.id, part?: string, lev
     if (upkeepTap(g, c, tap, () => show(c.id))) return;
     const [what, which] = tap.split(':');
     if (what === 'cable') { closeSheet(); return startCable(g, c.id); }
-    if (what === 'flip') { flip(g, c); return show(b.id, open, at); }
+    if (what === 'flip') { flip(g, c); return show(b.id, open, level); }
     if (what === 'part') return show((groups.find(p => p.id === which)?.list[0] ?? c).id);
     if (what === 'see') return isLevel(which) ? show(b.id, open, which) : show(+which);
     levelTap(g, b, tap);
-    show(b.id, open, at);
-  }, undefined, undefined, () => show(b.id, open, buildingById(g.s, b.id) === b && level ? at : undefined));
+    show(b.id, open, level);
+  }, undefined, undefined, () => show(b.id, open, level));
 }
 
 /** What a level gives, and for the next one what has to be put in. */
