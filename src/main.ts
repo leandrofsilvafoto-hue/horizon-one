@@ -9,7 +9,7 @@ import './style.css';
 import './hud.css';
 import './layout.css';
 import './console.css';
-import { actorDust, fired, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
+import { actorDust, breakLoose, drillPush, fired, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { atDoors, crewFires, layDown } from './crew.ts';
@@ -28,7 +28,7 @@ import { showCabin, viewCabin } from './cabin.ts';
 import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
-import { inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
+import { handTool, inside, isAboard, makeGame, me, stateToSave, type Game, type GameEvent } from './game.ts';
 import { onScreen, radio, refreshHud, resetHud, showHud, toast, tuckStores } from './hud.ts';
 import { filmSound } from './filmsound.ts';
 import { showGuides } from './guides.ts';
@@ -165,7 +165,7 @@ function handle(e: GameEvent): void {
     case 'radio': return radio(e.text);
     case 'sound': return play(e.name);
     case 'save': return void saveGame();
-    case 'mined': minedSound(e.deposit.kind, game!.s.inRover); if (e.deposit.kind === 'stone' || e.deposit.kind === 'sand') return; return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
+    case 'mined': minedSound(e.deposit.kind, game!.s.inRover); if (e.deposit.kind === 'stone' || e.deposit.kind === 'sand') return; if (!game!.s.inRover && handTool(game!.s) === 'drill') return breakLoose(LOOK.mineral[e.deposit.kind]); return puff(e.deposit.x, groundAt(e.deposit.x, e.deposit.z) + 1.2, e.deposit.z, LOOK.mineral[e.deposit.kind], 6, 5, 1.2);
     case 'shot': showShot(e.weapon, fired(WEAPONS[e.weapon].kick), e.ends); return gunSound(e.weapon);
     case 'burst': showBurst(e); return burstSound(e);
     case 'impact': showImpact(game!, e); return impactSound(e);
@@ -294,7 +294,7 @@ function frame(now: number): void {
         if (g.events.length) runEvents();
       }
     }
-    if (playing) { actorDust(g); buildingDust(g.s.buildings); wearSmoke(g, d); }
+    if (playing) { actorDust(g, d); buildingDust(g.s.buildings); wearSmoke(g, d); }
     else if (sheetRuns() && (sinceRefresh += d) > 0.2) { sinceRefresh = 0; refreshSheet(); }
     showDeposits(g.deposits);
     const here = inside(g), who = g.s.inRover ? g.s.rover! : g.s;
@@ -333,7 +333,7 @@ function frame(now: number): void {
   if (g) {
     const playing = !stopped();
     if (g.cutscene?.kind === 'landing') filmSound(g.cutscene.t, !playing);
-    hear(g, d, { here: inside(g), aboard: isAboard(g), yaw: look.yaw, playing, running: sheetRuns() });
+    hear(g, d, { here: inside(g), aboard: isAboard(g), yaw: look.yaw, playing, running: sheetRuns(), push: drillPush() });
   }
   settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
@@ -391,7 +391,7 @@ async function boot(): Promise<void> {
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
-  Object.assign(window, { horizon: { hand: setHand, get game() { return game; }, get fps() { return fps; }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
+  Object.assign(window, { horizon: { hand: setHand, get game() { return game; }, get fps() { return fps; }, get push() { return drillPush(); }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
   if (early) {
     el('appState').textContent = 'Loading the finer detail of the ground. You can start playing.';
     await surfacesReady;

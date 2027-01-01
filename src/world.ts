@@ -302,9 +302,9 @@ export function showDeposits(deposits: Deposit[]): void {
 /* ---------- Dust and sparks ---------- */
 type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number };
 /** A pool of soft specks that always face the camera. */
-function specks(room: number, material: T.MeshBasicMaterial, size: number, fall: number, grow: number, fades = 1.1) {
+function specks(room: number, material: T.Material, size: number, fall: number, grow: number, fades = 1.1, shape: T.BufferGeometry = new T.PlaneGeometry(size, size)) {
   const list: Puff[] = Array.from({ length: room }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
-  const mesh = new T.InstancedMesh(new T.PlaneGeometry(size, size), material, room), tint = new T.Color('#fff');
+  const mesh = new T.InstancedMesh(shape, material, room), tint = new T.Color('#fff');
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   for (let i = 0; i < room; i++) mesh.setColorAt(i, tint);
@@ -340,14 +340,25 @@ const dust = specks(220, dustMaterial, 0.9, 0.6, 1.6);
 /** How many clouds of smoke there can be at once, each lasting about three seconds. */
 export const SMOKES = 150;
 const smokes = specks(SMOKES, new T.MeshBasicMaterial({ map: softSpot, transparent: true, opacity: 0.5, depthWrite: false }), 0.9, -0.6, 2.2, 0.32);
+const chips = specks(90, new T.MeshStandardMaterial({ roughness: 0.9 }), 1, 9, 0, 1.3, new T.TetrahedronGeometry(0.048));
+const rubble = new T.Color(), ground = new T.Color();
+/** Broken bits of rock that jump out and fall. They glow no more than the ground does. */
+export const chip = (x: number, y: number, z: number, colour: string, count: number, spread = 3.2, size = 1): void => chips.add(x, y, z, '#' + rubble.set(colour).lerp(ground.set(LOOK.dust), 0.55).multiplyScalar(0.75).getHexString(), 1, count, spread, size, 1.1);
+/** What comes out of the hole while somebody drills. bite: where, and how hard, from Man. */
+export function drillDust(bite: { at: T.Vector3; push: number } | null, colour: string, d: number): void {
+  if (!bite || !d) return;
+  const { at, push } = bite;
+  if (Math.random() < d * (10 + 34 * push)) chip(at.x, at.y, at.z, Math.random() < 0.4 ? colour : LOOK.dust, 1, 3.4, 0.6 + push * 0.6);
+  if (Math.random() < d * (5 + 13 * push)) kickDust(at.x, at.y - 0.05, at.z, 1, 1.1, 0.42 + push * 0.3, 0.7);
+}
 /** Glowing sparks. */
 export const puff = (x: number, y: number, z: number, colour: string, count: number, spread = 3, size = 1): void => sparks.add(x, y, z, colour, 5, count, spread, size);
 export const kickDust = (x: number, y: number, z: number, count: number, spread = 3, size = 1, rise = 0.8): void => dust.add(x, y, z, LOOK.dust, 1, count, spread, size, rise);
 /** Dark smoke that rises slowly from something broken. */
 export const smoke = (x: number, y: number, z: number, size: number): void => smokes.add(x, y, z, LOOK.wear.smoke, 1, 1, 0.5, size, 4);
 /** Over the line where the map joins up: what is still in the air comes along. */
-export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz); dust.shift(dx, dz); smokes.shift(dx, dz); }
-export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); dust.move(d, facing); smokes.move(d, facing); }
+export function shiftPuffs(dx: number, dz: number): void { sparks.shift(dx, dz); chips.shift(dx, dz); dust.shift(dx, dz); smokes.shift(dx, dz); }
+export function movePuffs(d: number, facing: T.Quaternion): void { sparks.move(d, facing); chips.move(d, facing); dust.move(d, facing); smokes.move(d, facing); }
 
 /* ---------- Pools of light on the ground ---------- */
 /** angle and long: turned that way, and stretched to this many times its width. */

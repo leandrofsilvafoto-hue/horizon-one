@@ -31,7 +31,7 @@ export type Doing = {
   walls: { x: number; z: number; r: number }[]; wallTimer: number;
 };
 /** at: where to stand. face: what to look at. inside: behind the door of this building. aboard: in the ship. seconds: how long until done() is called, or none for things that just go on. */
-type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; aboard?: true; tool?: boolean; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
+type Task = { key: string; at: Point; face: Point; text: string; inside?: Building; aboard?: true; tool?: boolean; digs?: true; bad?: boolean; seconds?: number; done?: () => void; still?: (d: number) => void };
 
 export const crewOf = (g: Game): Person[] => g.s.people ?? [];
 export const nameOf = (p: { who: number }): string => PEOPLE[p.who % PEOPLE.length].name;
@@ -196,7 +196,7 @@ function decide(g: Game, p: Person, i: number, m: Doing): Task {
     const d = m.dig;
     if (!d) return load ? put(o.to) : wait('none', o.to, `No ${low(RES[o.item].name)} on the map within ${CREW.reach} m. Scan further out`);
     const at = near(d, home), a = atan2(at.x - d.x, at.z - d.z) + (i - 1.5) * 0.7;
-    return { key: 'dig' + d.id, at: { x: d.x + sin(a) * 2.1, z: d.z + cos(a) * 2.1 }, face: d, tool: true, text: `Digging ${low(RES[o.item].name)}, ${load} of ${CREW.pack}`, seconds: CREW.dig[g.s.upgrades.drill ? 1 : 0] / skill(p, 'dig'), done: () => { if (!hasOre(d)) return; d.amount--; p.load[o.item] = (p.load[o.item] ?? 0) + 1; } };
+    return { key: 'dig' + d.id, at: { x: d.x + sin(a) * 2.1, z: d.z + cos(a) * 2.1 }, face: d, tool: true, digs: true, text: `Digging ${low(RES[o.item].name)}, ${load} of ${CREW.pack}`, seconds: CREW.dig[g.s.upgrades.drill ? 1 : 0] / skill(p, 'dig'), done: () => { if (!hasOre(d)) return; d.amount--; p.load[o.item] = (p.load[o.item] ?? 0) + 1; } };
   }
   if (load) return put(o.to);
   const picks = toFetch(g, o), many = picks.reduce((n, [, c]) => n + c, 0), source = the(g, o.from);

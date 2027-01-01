@@ -36,8 +36,8 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 /* Held in the hands: as little as possible, and the middle of the screen free.
    Along the top the commander and the menu, then minerals, objective and messages, then the map. Thin bars in the lower left corner, buttons in the lower right.
    The stick is not in here: it comes up under the thumb, wherever that is. */
-[data-fit=tablet] #hud { --edge: 10px; --map: 124px; --big: 96px; --small: 56px; --ring: 102px; --mid: 440px; --side: 150px; }
-[data-fit=phone] #hud { --edge: 2px; --map: 88px; --big: 76px; --small: 46px; --ring: 82px; --mid: 320px; --side: 114px; }
+[data-fit=tablet] #hud { --edge: 10px; --map: 124px; --big: 96px; --small: 56px; --rest: 68px; --ring: 102px; --mid: 480px; --side: 150px; }
+[data-fit=phone] #hud { --edge: 2px; --map: 88px; --big: 76px; --small: 46px; --rest: 50px; --ring: 82px; --mid: 320px; --side: 114px; }
 :is([data-fit=tablet], [data-fit=phone]) {
   #frame, .hand { display: none; }
   #hud::before { background: linear-gradient(color-mix(in srgb, var(--shade) 62%, transparent), transparent 170px), radial-gradient(300px 190px at 0 100%, color-mix(in srgb, var(--shade) 72%, transparent), transparent), radial-gradient(260px 200px at 100% 100%, color-mix(in srgb, var(--shade) 50%, transparent), transparent); }
@@ -55,7 +55,7 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
 
   /* The objective: its name and what it needs. A tap opens the words */
   #goal { pointer-events: auto; padding: 2px 26px 5px; border: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--shade) 62%, transparent) 30%, transparent); text-align: center; max-width: 100%; } #goal::before { display: none; }
-  #goal > small::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  #goal > small::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 -14px 3px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   #goal > b { font-size: 14px; margin-top: 1px; } #goal > span { font-size: 13px; margin-top: 2px; }
   #goal.brief .words { display: none; }
   .needs { grid-template-columns: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 14px; margin-top: 4px; } .needs .symbol { width: 16px; height: 16px; margin-right: 5px; } .needs div, .needs b { font-size: 12px; } .needs i { display: none; } .needs span { margin-right: 6px; }
@@ -75,7 +75,7 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
   /* Thin bars, and a symbol and a number for the rest */
   #suit { display: none; } #bars { display: grid; gap: 7px; width: 100%; }
   #vitals { display: grid; gap: 9px; width: 168px; }
-  #bars div { display: grid; grid-template-columns: 17px 1fr 40px; align-items: center; gap: 7px; font: 500 12px/1 var(--mono); } #bars b { font-weight: 500; text-align: right; } #bars span { font-size: 0; } #bars span::before { width: 16px; height: 16px; margin: 0; }
+  #bars div { display: grid; grid-template-columns: 17px 1fr 40px; align-items: center; gap: 7px; font: 500 12px/1 var(--mono); } #bars b { font-weight: 500; text-align: right; } #bars em { display: none; } #bars span { font-size: 0; } #bars span::before { width: 16px; height: 16px; margin: 0; }
   #bars i { height: 4px; background: linear-gradient(90deg, var(--ink, var(--text)) calc(var(--share) * 100%), var(--hair) 0); } #bars .low { color: var(--warn-text); --ink: var(--action); }
   #lines { width: auto; display: flex; flex-wrap: wrap; gap: 6px 14px; } .line { display: flex; gap: 5px; } .line i { display: none; } .line span { font-size: 0; } .line span::before { width: 15px; height: 15px; margin: 0; } .line b { font-size: 12px; }
   #bodyNote { font-size: 13px; padding: 4px 16px 4px 9px; }
@@ -85,9 +85,19 @@ html #hud.laying #middle { bottom: calc(var(--bottom) + 28px + var(--tools, 94px
   #actions #arms { font: 500 10px/1 var(--mono); } #actions #arms::before { width: 30px; height: 22px; }
   #actions #action { font-size: 11px; } #actions #action::before { width: 26px; height: 26px; margin-bottom: 2px; } #actions #action::after { display: block; }
 
+  /* With nothing to do here the large button is gone, and its corner goes to the others, side by side */
+  #hud:not(.laying) #actions:has(#action.hide) { display: flex; justify-content: flex-end; gap: 12px; width: auto; aspect-ratio: auto; }
+  #actions:has(#action.hide) button { position: relative; right: auto; bottom: auto; flex: none; width: var(--rest); height: var(--rest); order: calc(-1 * var(--slot)); }
+  #actions:has(#action.hide) button:not(#arms)::before { width: 27px; height: 27px; }
+
   #radio, #toast { font-size: 14px; } #toast { margin-top: 0; padding: 5px 16px; }
 }
-[data-fit=tablet] #hud #stores { --count: 16px; } [data-fit=tablet] #goal > b { font-size: 16px; } [data-fit=tablet] #goal > span { font-size: 14px; } [data-fit=tablet] #vitals { width: 210px; }
+[data-fit=tablet] #hud #stores { --count: 16px; } [data-fit=tablet] #goal > b { font-size: 16px; } [data-fit=tablet] #goal > span { font-size: 14px; } [data-fit=tablet] #vitals { width: 250px; }
+/* There is room for words on a tablet, and for the middle column in the true middle of the screen. The five minerals leave as much free on the left as their arrow takes on the right */
+[data-fit=tablet] #bars div { grid-template-columns: 30px 18px 1fr 42px; font-size: 13px; } [data-fit=tablet] #bars em { display: block; font-style: normal; letter-spacing: .04em; } [data-fit=tablet] #bars span::before { width: 18px; height: 18px; }
+[data-fit=tablet] #middle { left: 50%; width: min(var(--mid), 100vw - 2 * (max(var(--left), var(--right)) + var(--side) + 10px)); }
+[data-fit=tablet] #stores:not(.tucked) { padding-left: 34px; scroll-padding-left: 34px; }
+@media (min-width: 801px) { [data-fit=phone] #middle { left: 50%; } [data-fit=phone] #stores:not(.tucked) { padding-left: 28px; scroll-padding-left: 28px; } }
 [data-fit=phone] #hud #stores { --count: 12px; } [data-fit=phone] #stores div { flex-basis: calc((100% - 28px) / 5); grid-template-columns: auto; justify-items: center; row-gap: 2px; padding: 1px 0; } [data-fit=phone] #stores #tuck { width: 28px; } [data-fit=phone] #stores:not(.tucked) #tuck { height: auto; }
 [data-fit=phone] #hud:not(.named) #bearing { display: none; } [data-fit=phone] #bearing { max-width: var(--side); text-align: center; } [data-fit=phone] #bearing > :nth-child(2) { display: none; } [data-fit=phone] #bodyNote { white-space: nowrap; }
 [data-fit=phone] .tools button { padding: 0 9px; font-size: 12px; } [data-fit=phone] .tools button::before { display: block; margin: 0 auto 4px; }
