@@ -160,30 +160,43 @@ export function showCaches(g: Game | null, eye: Point, d: number): void {
 function clear(m: Made): void { m.group.removeFromParent(); m.group.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); }); for (const o of [m.lamp, m.beam, m.halo]) o.material.dispose(); }
 
 /* A package on its way down: a streak of fire high up, then the pod on its engines. */
+/** A thin cone of light from its wide end at 0 up to 1, that fades out on the way. */
+function streak(wide: number, tip: number, colour: T.Color): T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
+  const g = new T.CylinderGeometry(tip, wide, 1, 14, 6, true).translate(0, 0.5, 0), y = g.attributes.position, shade = new Float32Array(y.count * 3);
+  for (let i = 0; i < y.count; i++) shade.fill((1 - y.getY(i)) ** 2, i * 3, i * 3 + 3);
+  g.setAttribute('color', new T.BufferAttribute(shade, 3));
+  return new T.Mesh(g, new T.MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide }));
+}
+let jets: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>[] = [];
 let pod: T.Group | null = null, trail: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> | null = null, flare: T.Sprite | null = null, podDust = 0;
 /** How high it is so many seconds before it is down. */
 export const heightAt = (left: number): number => left < 4 ? left * left * 2.2 + left * 0.6 : 37.6 + (left - 4) * 42 + (left - 4) ** 2 * 1.5;
 function falling(g: Game | null, eye: Point, d: number): void {
   const e = g && eventNow(g), to = g?.s.loot?.drop, on = e?.kind === 'drop' && e.stage === 'warn' && e.left! < DROP.falls && !!to && !to.down;
-  if (!on) { for (const o of [pod, trail, flare]) if (o) o.visible = false; return; }
+  if (!on) { for (const o of [pod, trail, flare, ...jets]) if (o) o.visible = false; return; }
   if (!pod) {
     pod = new T.Group();
     const s = podShape(() => -0.34);
     pod.add(meshes(model(s.parts.slice(0, -3))), meshes(model(s.lid.parts)));
     pod.children[1].position.set(...s.lid.hinge);
-    trail = new T.Mesh(new T.CylinderGeometry(0.1, 1.1, 1, 12, 1, true).translate(0, 0.5, 0), new T.MeshBasicMaterial({ color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(2), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide }));
+    trail = streak(1.2, 0.05, new T.Color(LOOK.caches.fall).multiplyScalar(3));
     flare = new T.Sprite(new T.SpriteMaterial({ map: softSpot, color: new T.Color(LOOK.ship.flame[1]).multiplyScalar(3), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
-    scene.add(pod, trail, flare);
+    // Four engines brake it over the last stretch.
+    jets = [0, 1, 2, 3].map(() => streak(0.16, 0.02, new T.Color(LOOK.ship.flame[1]).multiplyScalar(5)));
+    scene.add(pod, trail, flare, ...jets);
   }
   const left = e.left!, high = heightAt(left), at = thisSide(eye, to), ground = groundAt(to.x, to.z), y = ground + high, side = max(0, left - 4) * 9, fire = smooth(3, 7, left);
   pod.visible = trail!.visible = flare!.visible = true;
   pod.position.set(at.x + side, y, at.z);
   trail!.position.set(at.x + side, y + 0.6, at.z);
   trail!.rotation.z = -0.21;
-  trail!.scale.set(1, 4 + fire * 46, 1);
-  trail!.material.opacity = 0.08 + fire * 0.4;
+  trail!.scale.set(1, 4 + fire * 60, 1);
+  trail!.material.opacity = fire * 0.7;
+  const brake = smooth(5.5, 4.5, left);
+  jets.forEach((j, i) => { const a = i * PI / 2 + PI / 4; j.visible = brake > 0; j.position.set(at.x + side + sin(a) * 0.55, y - 0.1, at.z + cos(a) * 0.55); j.rotation.x = PI; j.scale.set(1, 2.4 + sin(time * 70 + i) * 0.3, 1); j.material.opacity = brake; });
   flare!.position.set(at.x + side, y - 0.5, at.z);
-  flare!.scale.setScalar(3 + fire * 13 + sin(time * 60) * 0.5);
+  flare!.scale.setScalar(2 + fire * 14 + sin(time * 60) * 0.3);
+  flare!.material.color.set(fire > 0.05 ? LOOK.caches.fall : LOOK.ship.flame[1]).multiplyScalar(1 + fire * 2);
   if (left < 2.5 && d && (podDust += d) > 0.05) { podDust = 0; for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28; kickDust(at.x + sin(a) * 2, ground + 0.4, at.z + cos(a) * 2, 1, 9, 2.6, 0.2); } if (left < 0.6) smoke(at.x, ground + 1, at.z, 1.4); }
 }
 
