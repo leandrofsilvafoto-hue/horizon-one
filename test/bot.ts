@@ -51,7 +51,8 @@ export class Bot {
     while (eventNow(g)) this.step();
     goOutside(g);
     this.step();
-    if (drove) this.board();
+    // Out into the open again with a full suit: whatever comes next can be a long walk.
+    if (drove) this.board(); else this.breathe();
     this.hides++;
     g.input.mine = mine;
     this.hiding = false;
@@ -343,7 +344,7 @@ export class Bot {
 
   visitZero(): void {
     const g = this.g;
-    for (let i = 0; i < 6 && distanceTo(g.s.rover!, ZERO) > 25; i++) this.goTo(ZERO, () => distanceTo(g.s.rover!, ZERO) < 14);
+    for (let i = 0; i < 6 && distanceTo(g.s.rover!, ZERO) > 25; i++) { if (!g.s.inRover) this.board(); this.goTo(ZERO, () => distanceTo(g.s.rover!, ZERO) < 14); }
     pressSecond(g); this.step();
     if (!this.goTo(ZERO, () => g.use?.kind === 'zero')) throw new Error('Could not reach the wreck: ' + JSON.stringify([g.s.x, g.s.z, g.s.oxygen, g.s.rover, g.cutscene, g.s.step, g.use, g.s.inRover]));
     pressAction(g);
