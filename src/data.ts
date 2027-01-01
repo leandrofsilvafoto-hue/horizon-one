@@ -205,18 +205,18 @@ export const SLOTS: Record<SlotId, Slot> = {
 
 /**
  * What it takes to dig each mineral. tier: 1 easy to 4 hardest. hand and rover: the equipment that breaks it, on foot and at the wheel.
- * skill: the mining skill you need, which grows with every unit you dig. suit: what you must wear, at the wheel too.
+ * skill: what the commander has to have learned, see skills.ts. suit: what you must wear, at the wheel too.
  */
-export type Dig = { tier: 1 | 2 | 3 | 4; hand?: UpgradeId; rover: UpgradeId; skill?: number; suit?: UpgradeId };
+export type Dig = { tier: 1 | 2 | 3 | 4; hand?: UpgradeId; rover: UpgradeId; skill?: 'hotRock' | 'hardMetal'; suit?: UpgradeId };
 export const DIG: Record<DepositKind, Dig> = {
   iron: { tier: 1, rover: 'arm' }, silica: { tier: 1, rover: 'arm' }, ice: { tier: 1, rover: 'arm' }, copper: { tier: 1, rover: 'arm' },
   lithium: { tier: 2, hand: 'drill', rover: 'arm' },
   titan: { tier: 3, hand: 'core', rover: 'arm' },
-  uranium: { tier: 4, hand: 'core', rover: 'core', skill: 3, suit: 'shield' },
-  iridium: { tier: 4, hand: 'core', rover: 'core', skill: 4 },
+  uranium: { tier: 4, hand: 'core', rover: 'core', skill: 'hotRock', suit: 'shield' },
+  iridium: { tier: 4, hand: 'core', rover: 'core', skill: 'hardMetal' },
   stone: { tier: 1, hand: 'digger', rover: 'digger' }, sand: { tier: 1, hand: 'digger', rover: 'digger' },
 };
-/** Units dug in all to reach mining skill 1, 2, 3 and so on. Each one also digs a tenth faster. */
+/** Only for older saves: units dug in all that used to teach mining skill 1, 2, 3 and so on. Now it is a tree, see skills.ts. */
 export const SKILL = [0, 80, 240, 500, 900];
 
 /** Seconds in one Veyra hour. One minute of play, so 1 kW for one minute is 1 kWh. */
@@ -229,6 +229,7 @@ export const POWER_ORDER: BuildingKind[] = ['oxygen', 'medical', 'turret', 'habi
 export const TUNE = {
   walkSpeed: 7,
   roverFlatBattery: 4,
+  run: { pace: 1.45, lasts: 14, back: 16, winded: 0.3 }, // on foot: how much faster, seconds until out of breath and back to full, and how much breath it takes to run again after running out
   packSize: [20, 40], // without, with the freight pack
   roverAir: 20, // seconds the heavy rover takes to fill an empty suit
   roverAirFills: 120, // seconds its own tank takes to fill where it charges

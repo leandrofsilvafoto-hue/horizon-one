@@ -1,5 +1,5 @@
 // The rules. Called with a fixed time step, never touches the screen, so tests can play the whole story.
-import { BLD, CORPS, DIG, GAIN, HOUR, ITEMS, MINERALS, RES, TUNE, WEAPON_IDS, ZERO, isPost, type BuildingKind } from './data.ts';
+import { BLD, CORPS, GAIN, HOUR, ITEMS, RES, TUNE, WEAPON_IDS, ZERO, isPost, type BuildingKind } from './data.ts';
 import { atHand, carriers, fullText, useUp } from './hands.ts';
 import { activeJob, isUpgrade, makesAt, making, readyJobs, runJobs } from './jobs.ts';
 import { lookOut } from './finding.ts';
@@ -20,18 +20,20 @@ import { inBin, isFree, isMachine, spotsFor, type Machine, nearestSeam, rigBusy,
 import { buildingById, cableBetween, cableLength, cablePieces, cablesOf, gridOf, hasSwitch, isPowered, placeOf, runPower } from './power.ts';
 import { SHIP, isSite, levelOf, newBuilding, siteNeeds, stock, type Building, type MakeId, type RoverState, type State, type Wall } from './state.ts';
 import {
-  LANDER, airHere, isAboard, atShip, bag, bagFull, canMine, chargerFor, digProblem, skillOf, findBuilding, hasOre, landingSite,
-  airRover, drills, me, others, pace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
+  LANDER, airHere, isAboard, atShip, bag, bagFull, bagSize, canMine, chargerFor, digProblem, findBuilding, hasOre, landingSite,
+  airRover, drills, me, others, buildPace, radiusOf, roverRange, rovers, sheltered, suitAir, sunShare, total, unitTime, type Game, type SoundName,
 } from './game.ts';
 import { runWild } from './aliens.ts';
 import { runResupply } from './resupply.ts';
 import { postWorks, runPosts } from './defenses.ts';
 import { keepOffWalls, layWall, makeGate, moveGates, nearestWall, planWall, runWalls, snapWall, takeWall, underWay, wallsOf } from './walls.ts';
-import { BODY, bodyOf, inTreatment, leaveBed, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
+import { BODY, bodyOf, inTreatment, leaveBed, isSick, vigour, recover, runBody, runTreatment, sickbed } from './body.ts';
 import { CREW_FILM, FILM, SHIP_REACH } from './flight.ts';
 import { afterAway, alarmOn, eventNow, runCalendar } from './calendar.ts';
 import { covered, flareAt, runStorms, windPace } from './storms.ts';
-import { more } from './bonus.ts';
+import { less, more } from './bonus.ts';
+import { runSkills, startSkills } from './deeds.ts';
+import { has } from './skills.ts';
 import { dig, digAhead, inPit } from './digging.ts';
 import { TO_PIT } from './pillars.ts';
 import { airOf, kindOf, vehicleOf } from './vehicles.ts';
@@ -41,7 +43,7 @@ import { aimNow, isAt, runMissions } from './missions.ts';
 import { RADIO, STEPS, currentStep, stepNumber } from './story.ts';
 
 export const TICK = 1 / 60; // seconds
-const { sin, cos, min, max, hypot, atan2 } = Math;
+const { sin, cos, min, max, hypot, atan2, random } = Math;
 
 const toast = (g: Game, text: string, time?: number) => g.events.push({ type: 'toast', text, time });
 const radio = (g: Game, text: string) => g.events.push({ type: 'radio', text });
@@ -50,6 +52,7 @@ const save = (g: Game) => g.events.push({ type: 'save' });
 
 /** Call once after makeGame: plays the landing, or picks up where the save left off. */
 export function begin(g: Game): void {
+  startSkills(g);
   if (!g.s.savedAt) g.cutscene = { kind: 'landing', t: 0, length: FILM.end };
   else if (g.s.step === 'crew' && !g.s.crew) crewDown(g);
   else radio(g, RADIO.back(aimNow(g).title));
@@ -84,6 +87,7 @@ export function tick(g: Game): void {
   if (g.cabling) moveCable(g);
   story(g);
   runMissions(g);
+  runSkills(g, TICK);
   if ((g.saveTimer += TICK) > TUNE.autosaveEvery) { g.saveTimer = 0; save(g); }
 }
 
@@ -149,6 +153,7 @@ function goRound(g: Game): void {
 }
 
 function drive(g: Game, d: number): void {
+  breathe(g, d, false);
   const r = g.s.rover!, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z);
   const v = vehicleOf(r), top = (r.charge > 0 && !broken(r) ? v.speed * fitness(r) : TUNE.roverFlatBattery) * CORPS[g.s.corp].speed;
   if (push > 0.08) {
@@ -202,8 +207,9 @@ function walk(g: Game, d: number): void {
   const s = g.s, { x, z } = g.input, push = min(1, hypot(x, z)), heading = atan2(x, z), aims = g.arms.facing !== null;
   if (aims) s.heading = turn(s.heading, g.arms.facing!, min(1, d * 14));
   g.stride = push > 0.08 ? push : 0;
+  breathe(g, d, push > 0.9 && !aims);
   if (g.stride) {
-    const cabin = isAboard(g), v = TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * windPace(g) * more(s, 'pace') * (aims ? 0.55 : 1);
+    const cabin = isAboard(g), run = g.running ? TUNE.run.pace * (has(s, 'sprint') ? 1.15 : 1) : 1, v = run * TUNE.walkSpeed * push * CORPS[s.corp].speed * (cabin ? 0.5 : 1) * vigour(g) * windPace(g) * more(s, 'pace') * (aims ? 0.55 : 1);
     const slope = cabin ? 0 : groundAt(s.x + sin(heading), s.z + cos(heading)) - groundAt(s.x, s.z), k = clamp(1 - slope * 0.5, 0.3, 1.1);
     s.x += sin(heading) * v * k * d;
     s.z += cos(heading) * v * k * d;
@@ -226,6 +232,15 @@ function walk(g: Game, d: number): void {
     if (g.refilling) { g.refilling = false; toast(g, 'The air hose came off'); }
     if (!sheltered(g)) s.oxygen = max(0, s.oxygen - d / suitAir(g));
   }
+}
+
+/** Running uses up breath, and everything else gives it back. able: going somewhere at full pace. */
+function breathe(g: Game, d: number, able: boolean): void {
+  const { lasts, back, winded } = TUNE.run;
+  g.running = able && !!g.input.run && !g.winded && !g.refilling && !isSick(g) && !isAboard(g);
+  if (g.running) g.breath -= d / lasts * less(g.s, 'stamina');
+  else g.breath = min(1, g.breath + d / back * (has(g.s, 'wind') ? 2 : 1));
+  if (g.breath <= 0) { g.breath = 0; g.winded = true; g.running = false; } else if (g.breath >= winded) g.winded = false;
 }
 
 /** Health and radiation, and what they do to the commander. */
@@ -427,14 +442,9 @@ function mine(g: Game, d: number): void {
   g.mineTimer = 0;
   const got = g.target ? g.target.kind : dig(g, g.dig!);
   if (g.target) g.target.amount--;
-  bag(g)[got]++;
-  const skill = skillOf(s);
+  const many = got !== 'stone' && got !== 'sand' && has(s, 'rich') && random() < 1 / 8 && total(bag(g)) + 2 <= bagSize(g) ? 2 : 1;
+  bag(g)[got] += many;
   s.mined[got]++;
-  if (skillOf(s) > skill) {
-    const now = skillOf(s), opens = MINERALS.filter(k => DIG[k].skill === now).map(k => RES[k].name.toLowerCase());
-    toast(g, `Mining skill ${now}. You dig faster${opens.length ? `, and know how to work ${opens.join(' and ')}` : ''}.`, 6);
-    sound(g, 'online');
-  }
   g.events.push({ type: 'mined', deposit: { x: t.x, z: t.z, kind: got } });
   sound(g, s.inRover ? 'mineRover' : 'mineHand');
   if (bagFull(g)) toast(g, fullText);
@@ -468,7 +478,7 @@ function runBase(g: Game, d: number, away = false): void {
       sound(g, 'place');
       save(g);
     }
-    b.built = min(1, b.built + d * pace(g, b) / BLD[b.kind].time);
+    b.built = min(1, b.built + d * buildPace(g, b) / BLD[b.kind].time);
     if (b.built < 1) continue;
     sound(g, 'online');
     toast(g, `${BLD[b.kind].name} finished${(BLD[b.kind].power || hasSwitch(b.kind)) && !cablesOf(s, b.id).length ? '. It needs a cable' : ''}`, 4);
@@ -855,8 +865,8 @@ function blackout(g: Game): void {
   body.dose = min(body.dose, BODY.high * 0.7);
   if (inTreatment(g)) leaveBed(g);
   g.choking = false;
-  const lost = total(g.s.pack) > 0;
-  g.s.pack = stock();
+  const keeps = has(g.s, 'grip'), lost = !keeps && total(g.s.pack) > 0;
+  if (!keeps) g.s.pack = stock();
   g.placing = g.cabling = g.paving = g.walling = null;
   putAway(g);
   if (g.arms.bout) endPractice(g, '');

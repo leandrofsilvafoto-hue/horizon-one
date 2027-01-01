@@ -2,11 +2,12 @@
 // Every number is a guess, made to be changed after playing. Times are in seconds.
 import { GAIN, type UpgradeId } from './data.ts';
 import { atShip, bag, hasOre, inside, me, sealed, sheltered, sunShare, type Game } from './game.ts';
+import { has } from './skills.ts';
 import { less, more } from './bonus.ts';
 import { clamp, distance } from './maths.ts';
 import { isBelow } from './mines.ts';
 import { canWork } from './power.ts';
-import { levelOf, newBody, type Body, type Building } from './state.ts';
+import { levelOf, newBody, type Body, type Building, type State } from './state.ts';
 import { stormDose } from './storms.ts';
 import { fieldAt, toLava } from './vents.ts';
 
@@ -34,6 +35,8 @@ export type Harm = 'air' | 'radiation' | 'sick' | 'heat' | 'wound';
 const SUIT: UpgradeId = 'shield';
 
 export const bodyOf = (g: Game): Body => g.s.body ??= newBody();
+/** Seconds of harmful radiation until the commander falls sick. */
+export const sickAfter = (s: State): number => BODY.sickAfter * (has(s, 'cells') ? 2 : 1);
 export const isSick = (g: Game): boolean => !!g.s.body?.sick;
 /** 1 when well, less when sick. For walking and digging. */
 export const vigour = (g: Game): number => isSick(g) ? BODY.sickPace : 1;
@@ -67,7 +70,7 @@ export function runBody(g: Game, d: number, says: (what: 'high' | 'sick' | 'air'
   if (b.health > 0) g.harm = null;
   if (b.dose >= BODY.high) {
     hurt(g, BODY.burn * d, 'radiation');
-    if (!b.sick && (b.over += d * (b.dose >= 0.999 ? 2 : 1)) >= BODY.sickAfter) { b.sick = true; b.over = 0; says('sick'); }
+    if (!b.sick && (b.over += d * (b.dose >= 0.999 ? 2 : 1)) >= sickAfter(g.s)) { b.sick = true; b.over = 0; says('sick'); }
   } else b.over = Math.max(0, b.over - d / 2);
   if (!g.s.inRover && !isBelow(g.s) && fieldAt(g.s) && toLava(g.s) < BODY.heatReach) { if (!g.hot) says('heat'); g.hot = true; hurt(g, BODY.heat * d, 'heat'); } else g.hot = false;
   if (g.s.oxygen <= 0) { if (!g.choking) says('air'); g.choking = true; hurt(g, BODY.choke * d, 'air'); } else g.choking = false;
