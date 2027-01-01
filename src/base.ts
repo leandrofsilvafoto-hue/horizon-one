@@ -186,7 +186,7 @@ export function openBuilding(g: Game, id: number, seen?: Seen, again = false): v
   if (!again) {
     if (isLevel(now)) setStage(b.kind, { level: +now.slice(6) as 1 | 2 | 3 }); // how it will look
     else if (now === 'light' || now === 'digger' || (thing && isWeapon(thing))) setStage(now as 'light' | 'digger' | WeaponId);
-    else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack' });
+    else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack', cannon: up.siege || now === 'siege' ? 2 : up.cannon || now === 'cannon' ? 1 : 0 });
     else if (b.kind === 'workshop' && part?.whole) { setStage('commander'); showGear(firstOf(now)?.slot ?? GEAR[now as keyof typeof GEAR] ?? null); }
     else setStage(b.kind, { level: levelOf(b), worn: b });
   }
