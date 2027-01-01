@@ -1,14 +1,15 @@
 // The commander menu: who you are, what you carry, and the gear on the suit, with a line from each piece to where it sits.
-import { CORPS, ITEMS, MINERALS, RES, SKILL, SLOTS, TUNE, UPG, WEAPONS, WEAPON_IDS, type SlotId, type WeaponId } from './data.ts';
+import { CORPS, ITEMS, MINERALS, RES, SLOTS, TUNE, UPG, WEAPONS, WEAPON_IDS, type SlotId, type WeaponId } from './data.ts';
 import { bodyOf, isSick, vigour } from './body.ts';
 import { more } from './bonus.ts';
-import { bag, bagSize, packSize, digProblem, skillOf, suitAir, total, type Game } from './game.ts';
+import { bag, bagSize, packSize, digProblem, suitAir, total, type Game } from './game.ts';
 import { atBase } from './hands.ts';
 import { clock, sol } from './hud.ts';
 import { LOOK } from './look.ts';
 import { el } from './page.ts';
 import { costList, facts, item, openSheet, photo } from './sheets.ts';
 import { gearOnScreen, setStage, showGear } from './stage.ts';
+import { openSkills, rankPanel } from './skillpage.ts';
 import { symbol } from './symbols.ts';
 import { thumbs } from './thumbs.ts';
 import { carry, loadedIn, primaryOf, sidearmOf } from './weapons.ts';
@@ -22,7 +23,6 @@ const PLANS: Partial<Record<SlotId, string>> = {
 
 export function openCommander(g: Game, seen: SlotId | null = null): void {
   const s = g.s, corp = CORPS[s.corp], up = s.upgrades, load = bag(g), size = bagSize(g);
-  const skill = skillOf(s), next = SKILL[skill];
   const guns: Partial<Record<SlotId, WeaponId | null>> = { primary: primaryOf(g), sidearm: sidearmOf(g) };
   /** What sits in a slot right now. */
   const worn = (id: SlotId) => { const slot = SLOTS[id], u = slot.upgrade && up[slot.upgrade] ? UPG[slot.upgrade] : null; return u ?? (guns[id] ? UPG[guns[id]!] : slot); };
@@ -32,8 +32,8 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   const cells = ITEMS.flatMap(k => Array.from({ length: load[k] }, () => `<i style="--mineral:${LOOK.mineral[k]}"></i>`)), carried = ITEMS.filter(k => load[k]);
   const many = Math.min(size, 60), each = size / many; // the rover carries too much for one square each
   const hold = Array.from({ length: many }, (_, i) => cells[Math.floor(i * each)] ?? '<i></i>').join('');
-  const identity = `<small class="cap">Veyra, sol ${sol(s)}</small><h3>${corp.name} expedition</h3>`
-    + facts(['Health', `${Math.round(bodyOf(g).health * 100)}%${isSick(g) ? ', radiation sickness' : ''}`], ['Radiation', `${Math.round(bodyOf(g).dose * 100)}%`], ['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed * vigour(g) * more(s, 'pace')).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Mining skill', `${skill}${next ? `, next in ${next - total(s.mined)} units` : ', the highest'}`], ['Crew on Veyra', String(s.crew)])
+  const identity = rankPanel(s, 'gear') + `<small class="cap">Veyra, sol ${sol(s)}</small><h3>${corp.name} expedition</h3>`
+    + facts(['Health', `${Math.round(bodyOf(g).health * 100)}%${isSick(g) ? ', radiation sickness' : ''}`], ['Radiation', `${Math.round(bodyOf(g).dose * 100)}%`], ['Suit oxygen', Math.round(s.oxygen * 100) + '%'], ['Running speed', `${(TUNE.walkSpeed * corp.speed * vigour(g) * more(s, 'pace')).toFixed(1)} m/s`], ['Time played', `${Math.floor(s.played / 3600)} h ${Math.floor(s.played / 60) % 60} min`], ['Crew on Veyra', String(s.crew)])
     + `<div class="hold"><header><b>${s.inRover ? 'Rover cargo' : 'Carrying'}</b><span>${total(load)}/${size}</span></header><div>${hold}</div><p>${carried.length ? carried.map(k => `<span>${symbol(k)}${RES[k].name} ${load[k]}</span>`).join('') : 'Empty. What you mine goes here until you put it away.'}</p></div>`;
 
   let detail = '<p class="hint">Tap a piece of gear to see it on the suit. Drag to turn around.</p>';
@@ -46,7 +46,7 @@ export function openCommander(g: Game, seen: SlotId | null = null): void {
   setStage('commander', guns);
   showGear(seen);
   openSheet('Commander', `<div class="deck gear"><div class="side">${identity}</div><div class="window"></div><div class="side"><h4>Equipment</h4>${IDS.filter(i => !SLOTS[i].weapon).map(slot).join('')}<h4>Weapons</h4>${IDS.filter(i => SLOTS[i].weapon).map(slot).join('')}${detail}</div></div>`,
-    id => { if (id.startsWith('see:')) { carry(g, id.slice(4) as WeaponId); return openCommander(g, 'primary'); } openCommander(g, id === seen ? null : id as SlotId); }, undefined, 'commander');
+    id => { if (id === 'page:skills') return openSkills(g); if (id === 'page:gear') return; if (id.startsWith('see:')) { carry(g, id.slice(4) as WeaponId); return openCommander(g, 'primary'); } openCommander(g, id === seen ? null : id as SlotId); }, undefined, 'commander');
 }
 
 /** How a weapon shoots, in numbers. */
