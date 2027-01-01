@@ -20,24 +20,29 @@ export type Controls = {
 const { hypot, sin, cos, min } = Math;
 const view = el<HTMLCanvasElement>('view'), stick = el('stick'), knob = stick.firstElementChild as HTMLElement, button = el('action');
 const keys = new Set<string>();
-const thumb = { id: -1, x: 0, y: 0, moveX: 0, moveY: 0 };
+const thumb = { id: -1, x: 0, y: 0, moveX: 0, moveY: 0, far: false };
+/** Pixels from where the thumb came down: full pace, and running. */
+const FULL = 50, RUN = 82;
 const fingers = new Map<number, [number, number]>();
 let pinch = 0;
 let pen = -1; // the finger that is drawing
 let held = false; // the large button, by touch or key
 let padHeld = false;
-const pad = { moveX: 0, moveY: 0, before: [] as boolean[] };
+const pad = { moveX: 0, moveY: 0, run: false, before: [] as boolean[] };
 
 /** Let go of everything, for example when a sheet opens or the app goes to the background. */
 export function letGo(): void {
   keys.clear();
-  held = padHeld = false;
+  held = padHeld = pad.run = thumb.far = false;
   thumb.id = pen = -1;
   thumb.moveX = thumb.moveY = pinch = 0;
   fingers.clear();
   show(stick, false);
 }
 export const holdingAction = () => held || padHeld;
+
+/** Run: the thumb pushed well past the ring, Shift, or the left stick of a controller pressed in. */
+export const hurrying = (): boolean => thumb.far || pad.run || keys.has('ShiftLeft') || keys.has('ShiftRight');
 
 /** Which way the thumb, keys or stick point on the screen. y: down. */
 export function pointing(): { x: number; y: number } {
@@ -72,10 +77,12 @@ export function listen(c: Controls): void {
   });
   view.addEventListener('pointermove', e => {
     if (e.pointerId === thumb.id) {
-      const x = e.clientX - thumb.x, y = e.clientY - thumb.y, l = hypot(x, y) || 1, k = min(1, l / 50);
+      const x = e.clientX - thumb.x, y = e.clientY - thumb.y, l = hypot(x, y) || 1, k = min(1, l / FULL);
+      thumb.far = l > (thumb.far ? RUN - 14 : RUN);
+      stick.classList.toggle('hurry', thumb.far);
       thumb.moveX = x / l * k;
       thumb.moveY = y / l * k;
-      knob.style.transform = `translate(${thumb.moveX * 42}px, ${thumb.moveY * 42}px)`;
+      knob.style.transform = `translate(${thumb.moveX * (thumb.far ? 64 : 42)}px, ${thumb.moveY * (thumb.far ? 64 : 42)}px)`;
       return;
     }
     const was = fingers.get(e.pointerId);
@@ -92,7 +99,7 @@ export function listen(c: Controls): void {
     }
   });
   const lift = (e: PointerEvent) => {
-    if (e.pointerId === thumb.id) { thumb.id = -1; thumb.moveX = thumb.moveY = 0; show(stick, false); }
+    if (e.pointerId === thumb.id) { thumb.id = -1; thumb.moveX = thumb.moveY = 0; thumb.far = false; stick.classList.remove('hurry'); show(stick, false); }
     if (e.pointerId === pen) { pen = -1; c.draw(e.type === 'pointerup' ? 'end' : 'cancel', e.clientX, e.clientY); }
     fingers.delete(e.pointerId);
     pinch = 0;
@@ -144,6 +151,9 @@ export function readController(c: Controls, d: number): void {
   if (c.playing()) {
     pad.moveX = dead(p.axes[0]);
     pad.moveY = dead(p.axes[1]);
+    // Pressed once, it lasts until the stick is let go.
+    if (pressed(10)) pad.run = true;
+    if (hypot(pad.moveX, pad.moveY) < 0.5) pad.run = false;
     const x = dead(p.axes[2]), y = dead(p.axes[3]);
     if (x || y) turnCamera(x * d * 2.6, y * d * 1.6);
     const zoom = (p.buttons[6]?.value ?? 0) - (p.buttons[7]?.value ?? 0);

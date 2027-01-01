@@ -122,9 +122,10 @@ export function openBuild(g: Game, choose: (kind: BuildingKind) => void, seen: B
 }
 
 const HOW_TO: [string, string][] = [
-  ['Touch', 'Left thumb moves. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
-  ['Keyboard', 'WASD moves, E acts, F drives, B builds, Q scans, R rotates, C opens your gear, M your missions. X takes out your weapon, R reloads, Q puts it away.'],
-  ['Controller', 'Left stick moves, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear. The right bumper takes out your weapon.'],
+  ['Touch', 'Left thumb moves, and runs when you push it far. Drag on the right to look, pinch to zoom. Tap the map to change its range, and your badge for your gear.'],
+  ['Keyboard', 'WASD moves, Shift runs, E acts, F drives, B builds, Q scans, R rotates, C opens your gear, M your missions. X takes out your weapon, R reloads, Q puts it away.'],
+  ['Controller', 'Left stick moves, and runs when pressed in, right stick looks. A acts, B drives, Y builds, up on the pad scans, View opens your gear. The right bumper takes out your weapon.'],
+  ['Skills', 'Mining, building, exploring, missions and fighting all give XP. Every level gives a skill point. Spend them under Skills, in the commander menu. Running uses stamina, the line at your feet, and it comes back when you slow down.'],
   ['Carrying', 'Nothing moves by itself. Open the ship, a building or a machine, tap what you want, and move it. Work goes on while the game is closed.'],
   ['Missions', 'Your objectives belong to Foundation, the main mission. Others open as you go. Missions in the menu, or M, shows them all, and there you choose which one the screen follows. A circle on the map means: somewhere in here. Scan tells you which way.'],
   ['Crew', 'Tell each of them what to do under Crew, or walk up and tap Talk. They dig, carry and work, also while the game is closed. They need meals and water in the living quarters, an oxygen plant with power, and beds.'],

@@ -12,6 +12,8 @@ import { stepNumber } from './story.ts';
 import { TRUNK, SKILLS, gain, learned, newLearned, pointsLeft, rankOf } from './skills.ts';
 
 const sum = (s: State, ...all: DepositKind[]) => all.reduce((n, k) => n + s.mined[k], 0);
+// Until the creatures join, a game has none to count.
+const wildOf = (g: Game) => (g.s as { wild?: { killed: number; raids: number; cleared: Record<number, number> } }).wild;
 /** name: as the skill page shows it, and as saves keep it. xp: for each one. */
 export type Deed = { id: string; name: string; xp: number; count: (g: Game) => number };
 /** Every number is a guess, made to be changed after playing. Names may be shared. Never rename an id. */
@@ -29,9 +31,9 @@ export const DEEDS: Deed[] = [
   { id: 'find', name: 'Exploring', xp: 3, count: g => g.found.size },
   { id: 'study', name: 'Exploring', xp: 80, count: g => g.s.missions?.studied?.length ?? 0 },
   { id: 'storm', name: 'Storms survived', xp: 50, count: g => (g.s.big?.seen?.solar ?? 0) + (g.s.big?.seen?.dust ?? 0) },
-  { id: 'kill', name: 'Fighting', xp: 12, count: g => g.s.wild?.killed ?? 0 },
-  { id: 'raid', name: 'Fighting', xp: 150, count: g => g.s.wild?.raids ?? 0 },
-  { id: 'burrow', name: 'Fighting', xp: 200, count: g => Object.keys(g.s.wild?.cleared ?? {}).length },
+  { id: 'kill', name: 'Fighting', xp: 12, count: g => wildOf(g)?.killed ?? 0 },
+  { id: 'raid', name: 'Fighting', xp: 150, count: g => wildOf(g)?.raids ?? 0 },
+  { id: 'burrow', name: 'Fighting', xp: 200, count: g => Object.keys(wildOf(g)?.cleared ?? {}).length },
 ];
 
 /** Metres across a square of ground that counts as explored once the commander has been in it. */

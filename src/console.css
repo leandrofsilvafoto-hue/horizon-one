@@ -187,3 +187,8 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 #sheet .node[aria-pressed=true] { border-color: var(--text); background: color-mix(in srgb, var(--text) 26%, var(--panel)); } .node[aria-pressed=true] b, .node[aria-pressed=true] small { color: var(--text); opacity: 1; }
 .node em { display: flex; gap: 5px; margin: 5px 0 1px 1px; } .node em i { width: 6px; height: 6px; border: 1px solid var(--muted); transform: rotate(45deg); } .node em .on { background: var(--text); border-color: var(--text); }
 @container (max-width: 430px) { .node > i { display: none; } #sheet .node { padding-inline: 9px 6px; } .node b { font-size: 13px; } }
+
+/* The commander's skills: level and branches on the left, the tree under the suit. */
+.count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 5px; font: 600 12px/1 var(--mono); background: var(--action); color: var(--action-text); }
+.skills .mid > .hint { flex: none; margin: 0; padding: 0; } .skills .list { margin-top: 16px; }
+@media (max-width: 600px) { .skills .mid { order: 1; display: block; } .skills .mid .window { height: 24vh; } .skills .mid .tree { max-height: none; margin-top: 10px; } .skills > .side:first-child { order: 0; } .skills > .detail { order: 2; } }

@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DIG, ITEMS, LEVELS, MINERALS, SKILL, UPG, type BuildingKind, type DepositKind, type UpgradeId } from '../src/data.ts';
-import { digProblem, makeGame, skillOf, unitTime } from '../src/game.ts';
+import { DIG, ITEMS, LEVELS, MINERALS, UPG, type BuildingKind, type DepositKind, type UpgradeId } from '../src/data.ts';
+import { digProblem, makeGame, unitTime } from '../src/game.ts';
 import { pressAction, tick } from '../src/simulation.ts';
+import { newLearned } from '../src/skills.ts';
 import { newState, readSave, stock } from '../src/state.ts';
 
 /** On foot beside a deposit of this kind, with this equipment. */
-const at = (kind: DepositKind, tools: UpgradeId[] = [], dug = 0) => {
+const at = (kind: DepositKind, tools: UpgradeId[] = []) => {
   const g = makeGame({ ...newState('helix'), savedAt: 1 }), d = g.deposits.find(d => d.kind === kind)!;
   Object.assign(g.s, { x: d.x - 2.2, z: d.z, upgrades: Object.fromEntries(tools.map(t => [t, true])) });
-  g.s.mined.iron = dug;
+  g.s.skills = newLearned();
   tick(g);
   return g;
 };
@@ -28,15 +29,12 @@ test('each mineral gives way to its own tool, and only to that', () => {
   assert.ok(g.events.some(e => e.type === 'toast' && /core drill/.test(e.text)), JSON.stringify(g.events));
 });
 
-test('the rarest also need skill, which grows by digging and makes you faster', () => {
-  assert.equal(digProblem(at('iridium', ['core']), 'iridium'), 'Needs mining skill 4');
-  assert.ok(digs(at('iridium', ['core'], SKILL[3]), 'iridium'));
-  const g = at('iron', [], SKILL[1] - 1), slow = unitTime(g);
-  assert.equal(skillOf(g.s), 1);
-  assert.ok(digs(g, 'iron'));
-  assert.equal(skillOf(g.s), 2);
-  assert.ok(unitTime(g) < slow);
-  assert.ok(g.events.some(e => e.type === 'toast' && /Mining skill 2/.test(e.text)));
+test('the rarest also need a skill, and each step of mining makes you faster', () => {
+  const learn = (g: ReturnType<typeof at>, ...has: string[]) => { g.s.skills!.has = has; return g; };
+  assert.equal(digProblem(at('iridium', ['core']), 'iridium'), 'Needs the skill Hard metal');
+  assert.ok(digs(learn(at('iridium', ['core']), 'steady', 'hotRock', 'hardMetal'), 'iridium'));
+  const g = at('iron'), slow = unitTime(g);
+  assert.ok(Math.abs(slow / unitTime(learn(g, 'steady')) - 1.1) < 1e-9);
 });
 
 test('better minerals open better buildings, and a tool never needs what only it can dig', () => {
