@@ -561,6 +561,44 @@ async function defenses() {
   files.close();
 }
 
-const parts = { aboard, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
+/** Find something, study it, read about it, and follow another mission. */
+async function missions() {
+  const { files, open, errors, outside } = await device();
+  const { context, page } = await open();
+  await page.tap('[data-id=new]');
+  await page.waitForTimeout(1000);
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.waitForSelector('#tour:not(.hide)');
+  await page.tap('#tourSkip');
+  await page.evaluate(() => { const s = window.horizon.game.s; s.foundZero = true; s.x = -413; s.z = -19; });
+  await page.waitForFunction(() => window.horizon.game.use?.place === 'camp', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#action').textContent === 'Listen', null, { timeout: 30000 });
+  await shot(page, 'm1-camp');
+  await page.tap('#action');
+  await page.evaluate(() => { window.horizon.game.study.left = 0.2; });
+  await page.waitForSelector('#sheet:not(.hide)', { timeout: 60000 });
+  assert.match(await page.textContent('#sheetBody'), /Day 212/);
+  await page.tap('[data-id=go]');
+  await page.waitForFunction(() => window.horizon.game.s.missions.at.zero === 'lostRover', null, { timeout: 30000 });
+  await page.tap('#menu');
+  await page.tap('[data-tab=missions]');
+  await page.tap('[data-id="see:zero"]');
+  await page.tap('[data-id=follow]');
+  assert.equal((await state(page)).missions.follow, 'zero');
+  await page.tap('[data-id="see:at-camp"]');
+  assert.match(await page.textContent('#sheetBody'), /Day 212/);
+  await page.waitForTimeout(1500);
+  await shot(page, 'm2-found');
+  await page.tap('#shut');
+  await page.waitForFunction(() => /one before you 2\/3/i.test(document.querySelector('#goal').textContent), null, { timeout: 30000 });
+  await shot(page, 'm3-following');
+  await context.close();
+  files.close();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(outside, []);
+}
+
+const parts = { aboard, missions, newGame, savesAndOffline, otherScreens, updating, slowStart, roadsAndLevels, defenses };
 await Promise.all((process.argv[3]?.split(',') ?? Object.keys(parts)).map(name => parts[name]()));
 console.log('Browser test passed. Screenshots in', shots);

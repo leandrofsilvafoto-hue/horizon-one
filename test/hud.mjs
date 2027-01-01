@@ -55,6 +55,7 @@ const MOMENTS = {
   'laying-a-cable': () => { window.horizon.game.cabling = { from: null, to: null, pieces: 0, joined: false, problem: '' }; },
   'armed': () => { const g = window.horizon.game, out = g.arms && 'pistol'; if (out) { g.arms.out = out; g.s.rover = { x: g.s.x + 3, z: g.s.z, heading: 0, charge: 0.8, cargo: structuredClone(g.s.pack) }; } },
   'laying-walls': () => { const g = window.horizon.game; if ('walling' in g) g.walling = { from: null, pieces: [], problem: '', laid: [] }; },
+  'at-a-place': () => { const s = window.horizon.game.s; s.missions = { at: { life: 'garden', zero: 'camp' }, follow: 'life', studied: ['mat'] }; s.x = -221; s.z = 243; },
   'aboard': () => { window.horizon.game.s.aboard = true; },
 };
 /** Everything on the screen that says or does something, and which pairs touch. */
