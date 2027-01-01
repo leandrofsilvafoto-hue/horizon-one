@@ -10,12 +10,12 @@ export type NodeState = 'have' | 'now' | 'ready' | 'open' | 'shut';
 export type TreeNode = { id: string; name: string; note: string; state: NodeState; needs?: string; col?: number; icon?: string; share?: number; rank?: [number, number] };
 export type Spot = { node: TreeNode; col: number; row: number; from: Spot | null };
 
-/** Where everything stands. The first branch stays on the line of its parent, each further one gets a line of its own below. */
+/** Where everything stands. The first branch stays on the line of its parent, each further one gets a line of its own below. Something that grows out of nothing but has a column goes on the last line, if there is room. */
 export function layOut(nodes: TreeNode[]): { spots: Spot[]; cols: number; rows: number } {
   const ids = new Set(nodes.map(n => n.id)), spots: Spot[] = [], full = new Map<number, number>(); // full: the last column taken on each line
   let rows = 0;
   const place = (node: TreeNode, from: Spot | null, first: boolean) => {
-    const col = Math.max(node.col ?? 0, from ? from.col + 1 : 0), row = first && from && (full.get(from.row) ?? -1) < col ? from.row : rows;
+    const col = Math.max(node.col ?? 0, from ? from.col + 1 : 0), line = first && from ? from.row : !from && node.col && rows ? rows - 1 : rows, row = (full.get(line) ?? -1) < col ? line : rows;
     if (row === rows) rows++;
     full.set(row, col);
     const spot = { node, col, row, from };

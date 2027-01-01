@@ -9,13 +9,14 @@ import { openStorage } from './storage.ts';
 import { clock, span } from './hud.ts';
 import { BODY, bodyOf, startTreatment, treatProblem, treatmentTime } from './body.ts';
 import { bays, cancelJob, housed, isUpgrade, making, makesAt, recipeFor, repeatJob, startJob, whyNot, workOf } from './jobs.ts';
-import { openCenter } from './center.ts';
-import { topLevel } from './levels.ts';
+import { ICONS, branchesOf, familiesOf, family, firstOf, partWith, partsOf, standing, type Part } from './branches.ts';
+import { isLevel, levelPage, levelTap, levelTree, nextLevel, openCenter, type LevelId } from './center.ts';
+import { topLevel, upgradeOf } from './levels.ts';
 import { distance } from './maths.ts';
 import { crags } from './crags.ts';
 import { PILLARS, pillarLeft } from './pillars.ts';
 import { bankSize, buildingById, cablesOf, flip, forecast, gridOf, hasSwitch, isPowered, makes, powerList, uses, usesNow, whyOff, type Grid } from './power.ts';
-import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, portrait, toggle, tool, wire } from './sheets.ts';
+import { act, closeSheet, costList, deck, facts, gem, item, meter, openSheet, photo, sections, toggle, tool, wire, type Section } from './sheets.ts';
 import { airFor, beds, canHelp, crewOf, kept, nameOf } from './people.ts';
 import { openCrew } from './crewpage.ts';
 import { FLIGHT, callShip, portShip } from './port.ts';
@@ -24,10 +25,11 @@ import { weaponFacts } from './commander.ts';
 import { carry, primaryOf, startPractice } from './weapons.ts';
 import { setStage, showGear } from './stage.ts';
 import { binShare, binSize, inBin, isMachine, leftIn, rigProblem, rigTime, seamOf } from './underground.ts';
-import { SHIP, isSite, levelOf, type Building, type MakeId } from './state.ts';
+import { SHIP, isSite, levelOf, type Building, type MakeId, type RoverState } from './state.ts';
 import { thumbs } from './thumbs.ts';
+import { tree } from './tree.ts';
 import { upkeep, upkeepNote, upkeepPage, upkeepTap, urgent } from './upkeep.ts';
-import { airOf, rangeOf, vehicleOf } from './vehicles.ts';
+import { VEHICLES, airOf, cargoSize, kindOf, rangeOf, vehicleOf, type VehicleKind } from './vehicles.ts';
 
 const { round, abs, ceil, max } = Math;
 /** A number with one digit after the point, only when it needs one. */
@@ -38,7 +40,12 @@ const hourIn = (g: Game, hours: number) => { const h = (6 + g.s.time / HOUR + ho
 const pair = (...two: [string, string][]) => `<div class="sum">${two.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`;
 /** Seconds until the batteries on a line are full or empty at the present rate. */
 const batteryTime = (l: Grid) => { const room = l.net > 0 ? l.size - l.stored : l.stored; return abs(l.net) < 0.01 || room < 0.5 ? null : room / abs(l.net) * HOUR; };
-const fitted = (g: Game, at: 'workshop' | 'depot' | 'armory') => facts(...(Object.keys(UPG) as UpgradeId[]).filter(k => UPG[k].at === at).map((k): [string, string] => [UPG[k].name, g.s.upgrades[k] ? 'Made' : 'Not made yet']));
+/** How much there is of each part a building makes only once: your equipment, or the add-ons of each vehicle. */
+const fitted = (g: Game, at: 'workshop' | 'depot' | 'armory') => facts(...partsOf(at).flatMap((p): [string, string][] => {
+  const all = (ids: MakeId[]) => ids.filter(isUpgrade), count = (ids: UpgradeId[]) => `${ids.filter(k => g.s.upgrades[k]).length} of ${ids.length}`;
+  if (p.whole) return [[p.name, count(all(p.things.flatMap(family)))]];
+  return all(p.things).flatMap((t): [string, string][] => { const more = all(family(t).slice(1)); return [[UPG[t].name, g.s.upgrades[t] ? 'Made' : 'Not made yet'], ...(more.length ? [[`${UPG[t].name}, add-ons`, count(more)]] as [string, string][] : [])]; });
+}));
 const stored = (g: Game, ...items: ItemKind[]) => { const all = atBase(g); return facts(...items.map((k): [string, string] => [RES[k].name + ' at the base', String(all[k])])); };
 
 /** How much sun there is through one day, with a line at this moment. */
@@ -124,22 +131,23 @@ function workLine(g: Game, b: Building, name: string): string {
 type Page = BuildingKind | 'stores' | 'power' | 'upkeep';
 /** The Base tab. seen: a kind of building, the stores, or the power lines. */
 export function openBase(g: Game, seen?: Page, again = false): void {
-  const all = BUILDINGS.filter(k => g.s.buildings.some(b => b.kind === k)), now = seen ?? all[0] ?? 'stores', ship = gridOf(g, SHIP);
+  const all = BUILDINGS.filter(k => g.s.buildings.some(b => b.kind === k)), families = familiesOf(all), now = seen ?? families[0]?.kinds[0] ?? 'stores', ship = gridOf(g, SHIP);
+  const line = (k: BuildingKind) => {
+    const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), off = mine.filter(b => b.off).length, stopped = mine.filter(b => b.built >= 1 && !b.off && whyOff(g, b)).length;
+    return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', off ? `${off} switched off` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
+  };
   const list = pair(['Stored', `${round(ship.stored)}/${ship.size} kWh`], ['Balance', signed(ship.net)])
     + item('stores', gem('ironBar'), 'Stores', `${ITEMS.reduce((n, k) => n + atBase(g)[k], 0)} units`, now === 'stores', false)
     + item('power', '<i class="gem" data-is="Power"></i>', 'Power', ship.level ? 'Too little power' : ship.net < 0 ? 'Running on batteries' : 'Enough for everything', now === 'power', false)
     + item('upkeep', '<i class="gem" data-is="Upkeep"></i>', 'Upkeep', upkeepNote(g), now === 'upkeep', false)
-    + all.map(k => {
-      const mine = g.s.buildings.filter(b => b.kind === k), on = countOnline(g, k), off = mine.filter(b => b.off).length, stopped = mine.filter(b => b.built >= 1 && !b.off && whyOff(g, b)).length;
-      return item(k, photo(thumbs[k]), BLD[k].name, [on ? `${on} online` : '', mine.length > on ? `${mine.length - on} being built` : '', off ? `${off} switched off` : '', stopped ? `${stopped} without power` : ''].filter(Boolean).join(', '), k === now, false);
-    }).join('');
+    + sections(families.map(f => { const mine = g.s.buildings.filter(b => f.kinds.includes(b.kind)), stopped = mine.filter(b => b.built >= 1 && !b.off && whyOff(g, b)).length; return { id: f.id, icon: f.icon, name: f.name, note: `${mine.length} ${mine.length > 1 ? 'buildings' : 'building'}${stopped ? `, ${stopped} without power` : ''}`, inside: f.kinds.map(line).join('') }; }), families.find(f => f.kinds.includes(now as BuildingKind))?.id ?? '');
   const flat = now === 'stores' ? stores(g) : now === 'power' ? power(g) : now === 'upkeep' ? upkeepPage(g) : '';
   if (!again && !flat) setStage(now as BuildingKind);
   openSheet('Base', now === 'stores' || now === 'power' || now === 'upkeep' ? `<div class="deck flat"><div class="side list">${list}</div><div class="side">${flat}</div></div>` : deck(list, kindPage(g, now)),
     id => {
       const [what, which] = id.split(':');
       if (what === 'keep') { g.s.reserve = TUNE.reserves[+which]; g.events.push({ type: 'save' }); return openBase(g, now, true); }
-      openBase(g, which as Page);
+      openBase(g, what === 'part' ? families.find(f => f.id === which)!.kinds[0] : which as Page);
     }, undefined, 'base', () => openBase(g, now, true));
 }
 
@@ -160,56 +168,75 @@ function stores(g: Game): string {
 
 const isWeapon = (id: string | undefined): id is WeaponId => !!id && Object.hasOwn(WEAPONS, id);
 const GEAR = { drill: 'tool', pack: 'pack', tank: 'air', shield: 'suit' } as const;
-/** The menu of one building: what it can make, what it is making, and what it is connected to. */
-export function openBuilding(g: Game, id: number, seen?: MakeId, again = false): void {
+/** What a building's menu can show: something it makes, one of its levels, the building itself, or a piece of equipment you start with. */
+type Seen = MakeId | LevelId | 'building' | `own-${string}`;
+const isMake = (id: Seen): id is MakeId => id !== 'building' && !isLevel(id) && !id.startsWith('own-');
+/** The menu of one building, in parts: what it makes, its levels, and the building itself with its power, crew and condition. */
+export function openBuilding(g: Game, id: number, seen?: Seen, again = false): void {
   const b = buildingById(g.s, id);
   if (!b) return closeSheet();
   if (b.kind === 'command' && b.built >= 1) return openCenter(g, b);
   if (isSite(b)) return openStorage(g, { at: 'building', id });
-  const info = BLD[b.kind], makes = makesAt(b.kind), work = workOf(g, b), line = gridOf(g, id), up = g.s.upgrades;
-  const now = seen ?? work.job?.make ?? makes.find(m => !whyNot(g, b, m)) ?? makes[0] as MakeId | undefined, gear = !!now && isUpgrade(now);
-  const show = (next?: MakeId, live = false) => openBuilding(g, id, next, live);
+  const info = BLD[b.kind], parts = partsOf(b.kind), work = workOf(g, b), line = gridOf(g, id), up = g.s.upgrades, alone = !cablesOf(g.s, id).length;
+  const first = (p: Part): MakeId => p.things.flatMap(t => p.whole ? family(t) : [t]).find(m => !whyNot(g, b, m)) ?? p.things.find(t => standing(g, b, t).state !== 'have') ?? p.things[0];
+  const now: Seen = seen ?? work.job?.make ?? (parts.length ? parts.flatMap(p => p.things.flatMap(family)).find(m => !whyNot(g, b, m)) ?? first(parts[0]) : 'building');
+  const part = isMake(now) ? partWith(b.kind, now) : now.startsWith('own-') ? parts.find(p => p.whole) : undefined, thing = isMake(now) ? now : undefined;
+  const show = (next?: Seen, live = false) => openBuilding(g, id, next, live);
   if (!again) {
-    if (now === 'light' || now === 'digger') setStage(now);
-    else if (isWeapon(now)) setStage(now);
-    else if (b.kind === 'depot') setStage('heavy', { arm: !!up.arm || now === 'arm', rack: !!up.rack || now === 'rack' });
-    else if (b.kind === 'workshop' && gear) { setStage('commander'); showGear(GEAR[now as keyof typeof GEAR]); }
+    if (isLevel(now)) setStage(b.kind, { level: +now.slice(6) as 1 | 2 | 3 }); // how it will look
+    else if (now === 'light' || now === 'digger' || (thing && isWeapon(thing))) setStage(now as 'light' | 'digger' | WeaponId);
+    else if (thing && family('rover').includes(thing)) setStage('heavy', { arm: !!up.arm || now === 'arm' || now === 'core', rack: !!up.rack || now === 'rack' });
+    else if (b.kind === 'workshop' && part?.whole) { setStage('commander'); showGear(firstOf(now)?.slot ?? GEAR[now as keyof typeof GEAR] ?? null); }
     else setStage(b.kind, { level: levelOf(b), worn: b });
   }
-  const note = (m: MakeId) => {
-    const at = b.jobs.findIndex(j => j.make === m);
-    if (work.job?.make === m && !work.problem) return `Working, ${clock(ceil(work.left))} left`;
-    return at >= 0 ? 'On the list' : whyNot(g, b, m) || 'Ready to make';
+  const held = (m: WeaponId) => m === primaryOf(g) ? 'On your back' : WEAPONS[m].slot === 'sidearm' ? 'On your thigh' : 'In the rack';
+  const row = (m: MakeId) => {
+    const own = family(m).slice(1).filter(isUpgrade), made = own.filter(k => up[k]).length, on = family(m).includes(now as MakeId), stands = standing(g, b, m), gives = Object.keys(making(m).gives)[0] as ItemKind | undefined;
+    return item(m, gives ? gem(gives) : ICONS[m] ? `<i class="gem" data-is="${ICONS[m]}"></i>` : '', making(m).name, own.length && stands.state === 'have' ? `${made} of ${own.length} add-ons` : stands.note, on, stands.state === 'ready');
   };
   const atWork = crewOf(g).filter(p => p.order?.job === 'work' && p.order.at === id);
-  const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name);
-  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`], ...(topLevel(b.kind) > 1 ? [['Level', `${levelOf(b)} of 3`]] as [string, string][] : []))
-    + (b.kind === 'turret' && b.built >= 1 ? act('trial', isPowered(g, b), 'Try it on a target') : '')
-    + (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
-    + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (b.kind === 'workshop' || b.kind === 'depot' ? portrait(thumbs[b.kind], info.text) : '')
-    + makes.map(m => item(m, isWeapon(m) ? photo(thumbs[m]) : isUpgrade(m) || m === 'signal' || m === 'spare' ? '' : gem(Object.keys(making(m, levelOf(b)).gives)[0] as ItemKind), making(m).name, isWeapon(m) && up[m] ? m === primaryOf(g) ? 'On your back' : WEAPONS[m].slot === 'sidearm' ? 'On your thigh' : 'In the rack' : note(m), m === now, !whyNot(g, b, m))).join('')
-    + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
-    + (b.kind === 'armory' && b.built >= 1 ? tool('drones', 'Practice', 'Target practice', g.s.arms?.best ? `Your best is ${g.s.arms.best} seconds` : 'Six drones to shoot at') : '')
+  const ends = cablesOf(g.s, id).map(c => c.a === id ? c.b : c.a).map(e => e === SHIP ? 'Ship' : BLD[buildingById(g.s, e)!.kind].name), join = wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
+  const itself = (b.built >= 1 && hasSwitch(b.kind) ? toggle('flip', 'Power', b.off ? 'Switched off' : `${short(uses(b, false))} kW, ${info.work ? `${short(uses(b, true))} kW while working` : 'all the time'}`, !b.off) : '')
     + (g.s.crew && canHelp(b) ? tool('crew', 'Crew', atWork.length ? `${atWork.map(nameOf).join(' and ')} ${atWork.length > 1 ? 'work' : 'works'} here` : 'Send somebody to help', pace(g, b) > 1 ? `Work goes ${round((pace(g, b) - 1) * 100)}% faster now` : atWork.length ? 'Not at work right now' : 'Work goes faster with crew at it') : '')
-    + wire(ends.length ? 'Joined to: ' + [...new Set(ends)].join(', ').toLowerCase() : 'Not connected to anything');
-  openSheet(info.name, deck(left, (urgent(b) ? upkeep(g, b) : '') + (now ? makePage(g, b, now) + jobs(g, b) + (b.kind === 'oxygen' && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '') : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '')) + (urgent(b) ? '' : upkeep(g, b))), tap => {
+    + (alone ? '' : join);
+  const all: Section[] = parts.map(p => {
+    const inPart = p.things.flatMap(family), once = inPart.filter(isUpgrade), can = inPart.filter(m => !whyNot(g, b, m)).length, busy = work.job && inPart.includes(work.job.make) && !work.problem;
+    return { id: p.id, icon: p.icon, name: p.name, note: busy ? `Working, ${clock(ceil(work.left))} left` : can ? `${can} ready to make` : once.length ? `${once.filter(m => up[m]).length} of ${once.length} made` : '', inside: p.whole ? '' : p.things.map(row).join('') };
+  });
+  if (topLevel(b.kind) > 1 && b.built >= 1) { const u = upgradeOf(g, b); all.push({ id: 'levels', icon: 'Level', name: 'Level up', note: u?.left != null ? `Improving, ${clock(ceil(u.left / pace(g, b)))} left` : `Level ${levelOf(b)} of ${topLevel(b.kind)}`, inside: '' }); }
+  all.push({ id: 'building', icon: 'Base', name: 'Building', note: b.off ? 'Switched off' : 'Power, crew and condition', inside: itself });
+  const open = part?.id ?? (isLevel(now) ? 'levels' : 'building');
+  const left = pair(['Status', work.problem ? 'Stopped' : work.job ? 'Working' : 'Online'], hasSwitch(b.kind) ? ['Uses now', `${short(usesNow(g, b))} kW`] : ['On this line', `${round(line.stored)}/${line.size} kWh`])
+    + (work.problem && !b.off ? `<p class="stop">${work.problem}</p>` : '') + (alone ? join : '')
+    + (b.built >= 1 && (hasTray(b.kind) || isMachine(b.kind)) ? tool('open', 'Load', isMachine(b.kind) ? 'Take things out' : 'Move things in and out', holds(g, b)) : '')
+    + (b.kind === 'turret' && b.built >= 1 ? act('trial', isPowered(g, b), 'Try it on a target') : '')
+    + (b.kind === 'armory' && b.built >= 1 ? tool('drones', 'Practice', 'Target practice', g.s.arms?.best ? `Your best is ${g.s.arms.best} seconds` : 'Six drones to shoot at') : '')
+    + sections(all, open);
+  const nodes = part ? branchesOf(g, b, part, thing).map(n => isWeapon(n.id) && up[n.id] ? { ...n, note: held(n.id) } : n) : [];
+  const grown = isLevel(now) ? levelTree(g, b, now) : nodes.length && (part!.whole || nodes.some(n => n.needs) || nodes.some(n => isUpgrade(n.id as MakeId))) ? tree(nodes, now, part!.levels ? { names: [1, 2, 3].map(n => `Level ${n}`), reached: levelOf(b) } : undefined) : '';
+  const own = firstOf(now);
+  const page = isLevel(now) ? levelPage(g, b, info.name, now) : own ? `<h3>${own.name}</h3><p>${own.text}</p>` : thing ? makePage(g, b, thing) + jobs(g, b) : `<h3>${info.name}</h3><p>${info.text}</p>` + PAGES[b.kind](g, [b], line) + (b.kind === 'spaceport' ? shipButton(g) : b.kind === 'medical' ? treatButton(g, b) : '');
+  const breathe = b.kind === 'oxygen' && !isLevel(now) && !g.s.inRover ? act('air', g.s.oxygen < 0.995 && airHere(g) > 0, g.s.oxygen >= 0.995 ? 'Your suit is full' : airHere(g) ? `Fill your suit, ${round(g.s.oxygen * 100)}% now` : 'No air without power') : '';
+  openSheet(info.name, deck(left, (urgent(b) ? upkeep(g, b) : '') + page + breathe + (now === 'building' && !urgent(b) ? upkeep(g, b) : ''), grown), tap => {
     if (upkeepTap(g, b, tap, () => show(now, true))) return;
     const [what, which] = tap.split(':');
+    if (isLevel(now) && levelTap(g, b, tap)) return show(now, true);
+    if (what === 'part') { const p = parts.find(p => p.id === which); return show(p ? work.job && p === partWith(b.kind, work.job.make) ? work.job.make : first(p) : which === 'levels' ? nextLevel(b) : 'building'); }
     if (what === 'cable') { closeSheet(); return startCable(g, id); }
     if (what === 'crew') return openCrew(g, atWork[0]?.who, { job: 'work', at: id });
     if (what === 'open') return openStorage(g, { at: 'building', id });
     if (what === 'drones') { const no = startPractice(g, b); closeSheet(); if (no) g.events.push({ type: 'toast', text: no + '.' }); return; }
     if (what === 'carry') { carry(g, now as WeaponId); return show(now, true); }
     if (what === 'air') { refill(g); return closeSheet(); }
-    if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(now!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
+    if (what === 'fill' || what === 'take') { const spot = spotOf(g, { at: 'building', id })!, m = making(thing!, levelOf(b)); if (what === 'fill') putIn(g, spot, lacks(b, m.takes, m.once ? 1 : TUNE.queue)); else for (const c of carriers(g)) moveThings(g, spot, c, readyIn(b)); return show(now, true); }
     if (what === 'flip') { flip(g, b); return show(now, true); }
     if (what === 'trial') { const no = startTrial(g, b); if (no) g.events.push({ type: 'toast', text: no + '.' }); return closeSheet(); }
     if (what === 'treat') { startTreatment(g, b); return closeSheet(); }
     if (what === 'ship') { closeSheet(); callShip(g); return; }
-    if (what === 'see') return show(which as MakeId);
+    if (what === 'see') return show(which as Seen);
     if (what === 'drop') cancelJob(g, id, +which);
     else if (what === 'loop') repeatJob(g, id, +which, !b.jobs[+which]?.again);
-    else startJob(g, id, now!, what === 'again');
+    else startJob(g, id, thing!, what === 'again');
     show(now, true);
   }, undefined, undefined, () => show(now, true));
 }
@@ -220,11 +247,19 @@ const shipButton = (g: Game) => act('ship', !!g.s.crew && !g.portFlight, g.portF
 function makePage(g: Game, b: Building, id: MakeId): string {
   const m = making(id, levelOf(b)), no = whyNot(g, b, id), gives = Object.entries(m.gives) as [ItemKind, number][], done = no === 'You have this' || no === 'Already done';
   if (isWeapon(id) && done) return `<h3>${m.name}</h3><p>${m.text}</p>` + weaponFacts(g, id) + (WEAPONS[id].slot === 'sidearm' ? '' : act('carry', id !== primaryOf(g), id === primaryOf(g) ? 'You carry this one' : 'Carry this one'));
+  const kind = (Object.keys(VEHICLES) as VehicleKind[]).find(k => VEHICLES[k].made === id), about = kind ? vehicleFacts(g, kind) : '';
+  if (m.at !== b.kind) return `<h3>${m.name}</h3><p>${m.text}</p>` + about + (isUpgrade(id) && g.s.upgrades[id] ? act('make', false, 'You have this') : '<h4>At the base now</h4>' + costList(g, m.takes, atBase(g)) + facts(['Takes', span(m.time)]) + act('make', false, `Made at the ${BLD[m.at].name.toLowerCase()}`));
   const bring = lacks(b, m.takes, m.once ? 1 : TUNE.queue), can = ITEMS.some(k => bring[k] && atHand(g, k)), out = readyIn(b), ready = ITEMS.reduce((n, k) => n + (out[k] ?? 0), 0);
   return `<h3>${m.name}</h3><p>${m.text}</p>` + (done ? '' : costList(g, m.takes, b.tray ?? {}, b.id) + (can ? `<button class="big again" data-id="fill">Put in what you carry for this</button>` : ''))
-    + (isWeapon(id) ? weaponFacts(g, id) : '') + facts(['Takes', span(m.time)], ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
+    + (isWeapon(id) ? weaponFacts(g, id) : '') + about + facts(...(done ? [] : [['Takes', span(m.time)]] as [string, string][]), ...gives.flatMap(([k, n]): [string, string][] => [['One batch gives', String(n)], ['Ready here', String(b.tray?.[k] ?? 0)]]))
     + act('make', !no, no || (id === 'signal' ? 'Start the call' : m.once ? 'Make it' : 'Make one batch')) + (m.once ? '' : `<button class="big again" data-id="again" ${no ? 'disabled' : ''}><i data-is="Repeat"></i>Keep making it</button>`)
     + (ready ? `<button class="big again" data-id="take">Take what is ready, ${ready}</button>` : '');
+}
+/** What a vehicle can do, with what is fitted to it, and how the ones you have are doing. */
+function vehicleFacts(g: Game, kind: VehicleKind): string {
+  const v = VEHICLES[kind], r = { kind: kind === 'heavy' ? undefined : kind } as RoverState, mine = rovers(g.s).filter(o => kindOf(o) === kind);
+  return facts(['Drives', `${rangeOf(g.s.upgrades, r)} m`], ['Carries', `${cargoSize(g.s.upgrades, r)} units`], ['Cabin', v.sealed ? 'Sealed, with air' : 'Open, you use your suit'])
+    + mine.map((o, i) => meter(mine.length > 1 ? `Battery of number ${i + 1}` : 'Battery', `${round(o.charge * 100)}%`, o.charge)).join('');
 }
 function treatButton(g: Game, b: Building): string {
   const time = treatmentTime(g, b), problem = treatProblem(g, b);
