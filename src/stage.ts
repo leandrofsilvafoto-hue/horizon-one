@@ -160,6 +160,7 @@ export function moveStage(d: number): T.Scene | null {
 
   // Fit it into the empty window the page leaves for it.
   const hole = el('sheetBody').querySelector('.window')?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+  thing.visible = floor.visible = dial.visible = hole.height > 70; // on a phone held sideways a large tree can take all of it
   const metres = now.size / max(60, Math.min(hole.height * 0.9, hole.width * (man ? 2.1 : 1.05))), far = metres * innerHeight / (2 * tan(FOV * PI / 360));
   camera.fov = FOV;
   camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - hole.x - hole.width / 2, innerHeight / 2 - hole.y - hole.height / 2, innerWidth, innerHeight);
