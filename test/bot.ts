@@ -73,6 +73,7 @@ export class Bot {
       if (arrive()) { this.stop(); return true; }
       const p = me(this.g);
       if (hides !== this.hides) { hides = this.hides; path = this.findWay(p, to); } // come out of the ship after a storm: the old way can lead back up the ramp
+      if (i % 60 === 0 && isAboard(this.g)) { goOutside(this.g); path = []; } // it strayed up the ramp, and no way is ever seen from in there
       if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); if (!path.length && distanceTo(last, p) < 0.1 && distanceTo(p, to) > 1) path = this.stepBack(p, to); last = { x: p.x, z: p.z }; }
       const near = this.g.s.inRover ? 1.6 : 0.35;
       while (path.length > 1 && distanceTo(p, path[0]) < near) path.shift();
