@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#05070a"/><circle cx="392" cy="150" r="150" fill="#2c4254"/><path d="M392 0 A150 150 0 0 1 392 300 A210 210 0 0 0 392 0" fill="#b4c3cd"/><path d="M0 420 L90 388 L190 410 L300 384 L410 408 L512 380 V512 H0 Z" fill="#32383f"/><path d="M256 92 L300 176 V292 H212 V176 Z" fill="#eef0e6"/><path d="M212 200 H300 V228 H212 Z" fill="#ff5630"/><path d="M212 240 L168 312 H196 L212 290 Z M300 240 L344 312 H316 L300 290 Z" fill="#ff5630"/><circle cx="110" cy="120" r="7" fill="#eef0e6"/><circle cx="84" cy="236" r="5" fill="#eef0e6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!-- The O of the title lettering in index.html, same proportions: ring, horizon slit, rising sun. -->
+<defs><radialGradient id="sky" cx=".5" cy=".58" r=".75"><stop offset="0" stop-color="#1c2c3d"/><stop offset=".55" stop-color="#0b131c"/><stop offset="1" stop-color="#05070a"/></radialGradient>
+<radialGradient id="dawn" gradientUnits="userSpaceOnUse" cx="256" cy="305" r="150"><stop offset="0" stop-color="#ff5630" stop-opacity=".5"/><stop offset="1" stop-color="#ff5630" stop-opacity="0"/></radialGradient>
+<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c3d0d9"/></linearGradient>
+<mask id="slit" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><path fill="#fff" d="M0 0H512V512H0z"/><path fill="#000" d="M0 305H512V322H0z"/></mask><clipPath id="above"><path d="M0 0H512V305H0z"/></clipPath></defs>
+<rect width="512" height="512" fill="url(#sky)"/>
+<g fill="#e8eef1"><circle cx="66" cy="92" r="3.5"/><circle cx="436" cy="62" r="2.5"/><circle cx="462" cy="398" r="3"/><circle cx="92" cy="446" r="2.5"/></g>
+<circle cx="256" cy="305" r="150" fill="url(#dawn)" clip-path="url(#above)"/>
+<circle cx="256" cy="256" r="163" fill="none" stroke="url(#hull)" stroke-width="49" mask="url(#slit)"/>
+<path fill="#ff5630" d="M162 305a94 94 0 0 1 188 0z"/></svg>
