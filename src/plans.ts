@@ -32,7 +32,7 @@ export const PLANS: Partial<Record<BuildingKind, Plan>> = {
   depot: {
     floor: 0.3, room: [-4.5, 4.5, -4, 4], high: 4.4, door: { x: 0, z: 4.14, wide: 6, high: 4.3 },
     solid: [[-4.5, -3.75, -3.6, -0.6], [3.7, 4.5, -3.8, -1.7], [3.85, 4.5, 0.4, 2.4]],
-    stations: [{ id: 'console', name: 'Vehicle console', x: 3.3, z: 1.4 }, { id: 'locker', name: 'Lockers', x: -3.2, z: -2.1 }],
+    stations: [{ id: 'console', name: 'Vehicle console', x: 3.3, z: 1.4, reach: 1.7 }, { id: 'locker', name: 'Lockers', x: -3.2, z: -2.1 }],
     bays: [{ x: 0, z: 0.1 }],
   },
   foundry: {
@@ -79,7 +79,7 @@ export const BED = { x: -2.35, z: -0.42, y: 0.98 };
 const garage = (n: number, half: number, wide: number): Plan => ({
   floor: 0.3, room: [-half, half, -4, 4], high: 4.4, door: { x: 0, z: 4.14, wide, high: 4.3 },
   solid: [[-half, -half + 0.75, -3.6, -0.6], [half - 0.8, half, -3.8, -1.7], [half - 0.65, half, 0.4, 2.4]],
-  stations: [{ id: 'console', name: 'Vehicle console', x: half - 1.2, z: 1.4 }, { id: 'locker', name: 'Lockers', x: -half + 1.3, z: -2.1 }],
+  stations: [{ id: 'console', name: 'Vehicle console', x: half - 1.2, z: 1.4, reach: 1.7 }, { id: 'locker', name: 'Lockers', x: -half + 1.3, z: -2.1 }],
   bays: Array.from({ length: n }, (_, i) => ({ x: (i - (n - 1) / 2) * 5, z: 0.1 })),
 });
 const LARGER: Partial<Record<BuildingKind, Record<2 | 3, Plan>>> = { depot: { 2: garage(2, 6.9, 10.8), 3: garage(3, 9.4, 15.8) } };

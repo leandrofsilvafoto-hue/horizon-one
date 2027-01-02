@@ -73,7 +73,7 @@ export class Bot {
       if (arrive()) { this.stop(); return true; }
       const p = me(this.g);
       if (hides !== this.hides) { hides = this.hides; path = this.findWay(p, to); } // come out of the ship after a storm: the old way can lead back up the ramp
-      if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); last = { x: p.x, z: p.z }; }
+      if (i % 60 === 0) { if (!path.length || distanceTo(last, p) < 0.8) path = this.findWay(p, to); if (!path.length && distanceTo(last, p) < 0.1 && distanceTo(p, to) > 1) path = this.stepBack(p, to); last = { x: p.x, z: p.z }; }
       const near = this.g.s.inRover ? 1.6 : 0.35;
       while (path.length > 1 && distanceTo(p, path[0]) < near) path.shift();
       const next = path[0] ?? to, a = Math.atan2(next.x - p.x, next.z - p.z), k = path.length < 6 ? 0.6 : 1;
@@ -83,6 +83,15 @@ export class Bot {
     }
     this.stop();
     return false;
+  }
+
+  /** Pressed into a corner with no way to be seen from there: a few steps back, and on from there. */
+  stepBack(p: Point, to: Point): Point[] {
+    for (const far of [1.5, 2.5]) for (let a = 0; a < 6.2; a += 0.785) {
+      const q = { x: p.x + Math.sin(a) * far, z: p.z + Math.cos(a) * far }, on = blocked(this.g, q, 0.5, !this.g.s.inRover) ? [] : this.findWay(q, to);
+      if (on.length) return [q, ...on];
+    }
+    return [];
   }
 
   /** The shortest free way there, or as close as one can stand, in steps of half a metre. */
@@ -124,6 +133,7 @@ export class Bot {
   breathe(): void {
     if (this.g.s.oxygen > 0.9 || this.g.s.inRover) return;
     this.goHome();
+    if (this.g.s.oxygen > 0.995) return; // it filled on the way
     const problem = refill(this.g);
     if (problem) throw new Error(`No air: ${problem}`);
     while (this.g.refilling) this.step();
