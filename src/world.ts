@@ -553,7 +553,7 @@ const giant = new T.Mesh(new T.SphereGeometry(GIANT, 72, 48), new T.ShaderMateri
       float bands = soft(vec3(lat * 13., 3., 1.)) * .65 + soft(vec3(lat * 34. + stir * 2., 9., 4.)) * .35;
       vec3 c = mix(deep, pale, smoothstep(.22, .75, bands));
       c = mix(c, storm, smoothstep(.62, .85, soft(vec3(lat * 21., 1., 8.)) + stir * .3) * .5);
-      float sun = dot(d, light), edge = 1. - max(dot(d, normalize(see)), 0.);
+      float sun = dot(d, light), edge = 1. - clamp(dot(d, normalize(see)), 0., 1.);
       // The rings lay a thin shadow across the clouds.
       float ringAt = length((d - light * (d.y / light.y)).xz);
       float shade = 1. - .55 * smoothstep(1.32, 1.38, ringAt) * (1. - smoothstep(1.8, 1.9, ringAt)) * step(d.y * light.y, 0.);

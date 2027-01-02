@@ -54,7 +54,7 @@ export function makeEarth(sunWay: { value: T.Vector3 }): T.Mesh {
         // Cities after dark.
         float dark = 1. - smoothstep(-.12, .1, high), town = texture2D(lights, at).r * known;
         c += lamp * (pow(town, 1.25) * 3.4 + pow(town, 3.) * 5.) * dark * (1. - cover * .75) + vec3(.004, .007, .014) * dark;
-        float edge = pow(1. - max(dot(up, see), 0.), 2.6);
+        float edge = pow(1. - clamp(dot(up, see), 0., 1.), 2.6);
         gl_FragColor = vec4(mix(c, air * (smoothstep(-.25, .45, high) * 1.15 + .012), edge * .75), 1.);
       }`,
   }));
@@ -79,7 +79,7 @@ export function makeGalaxy(): T.Mesh {
     void main() {
       vec2 q = p * 2. - 1.; float r = length(q);
       float mist = cloud(vec3(q * 5., 2.)) - .5, fine = cloud(vec3(q * 19., 7.)) - .5, turn = atan(q.y, q.x) - 3.1 * log(r + .05) + mist * 1.5;
-      float arm = pow(.5 + .5 * cos(turn * 2.), 2.2), spur = pow(.5 + .5 * cos(turn * 5. + 1.), 3.) * .3, lane = pow(.5 + .5 * cos(turn * 2. + 1.05), 7.);
+      float arm = pow(max(.5 + .5 * cos(turn * 2.), 0.), 2.2), spur = pow(max(.5 + .5 * cos(turn * 5. + 1.), 0.), 3.) * .3, lane = pow(max(.5 + .5 * cos(turn * 2. + 1.05), 0.), 7.);
       float fall = exp(-r * 3.3) * smoothstep(1., .55, r), body = (.1 + arm + spur) * fall * (1. + fine * 2.2) * (1. - .75 * lane * smoothstep(.06, .2, r));
       float heart = (exp(-r * r * 190.) * 1.5 + exp(-r * 13.) * .8) * smoothstep(1., .8, r), pink = smoothstep(.62, .76, cloud(vec3(q * 24., 40.))) * arm * fall * 2.2;
       gl_FragColor = vec4(mix(arms, core, exp(-r * 5.5)) * max(body, 0.) * 1.7 + core * heart + nursery * pink, smoothstep(.02, .2, fall * (.2 + arm)));
@@ -101,7 +101,7 @@ export function makeBurn(engines: [number, number, number, number][], long: numb
   const burn = new T.Group(), material = new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { hot: colour(LOOK.ship.flame[0]), cool: colour(LOOK.ship.flame[1]) },
     vertexShader: 'varying vec3 n, see; varying float back; void main() { back = uv.y; vec4 v = modelViewMatrix * vec4(position, 1.); see = -v.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * v; }',
-    fragmentShader: 'uniform vec3 hot, cool; varying vec3 n, see; varying float back; void main() { float f = abs(dot(normalize(n), normalize(see))), k = pow(1. - back, 2.4) * smoothstep(0., .16, back) * pow(f, 2.6); gl_FragColor = vec4(mix(cool, hot, k * k) * k * 1.7, 1.); }',
+    fragmentShader: 'uniform vec3 hot, cool; varying vec3 n, see; varying float back; void main() { float f = abs(dot(normalize(n), normalize(see))), k = pow(max(1. - back, 0.), 2.4) * smoothstep(0., .16, back) * pow(f, 2.6); gl_FragColor = vec4(mix(cool, hot, k * k) * k * 1.7, 1.); }',
   });
   for (const [r, x, y, z] of engines) {
     const flame = new T.Mesh(new T.CylinderGeometry(r * 0.25, r * 0.92, long * r, 28, 12, true).rotateX(-Math.PI / 2), material);

@@ -21,9 +21,10 @@ const target = (samples = 0) => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloa
 
 const full = target(4), near = [target(), target()], steps = [2, 3, 4, 5, 6, 7].map(() => target()); // 1/4, 1/8, 1/16 of the screen and so on, down to 1/128
 full.depthTexture = new T.DepthTexture(4, 4);
-const four = (k: string) => `vec3 c = (texture2D(map, at + px * vec2(-${k}, -${k})).rgb + texture2D(map, at + px * vec2(${k}, -${k})).rgb + texture2D(map, at + px * vec2(-${k}, ${k})).rgb + texture2D(map, at + px * vec2(${k}, ${k})).rgb) * .25;`;
 const map = { value: null as T.Texture | null }, px = { value: new T.Vector2() };
-const bright = pass(`uniform float from; void main() { ${four('1.')} c = min(c, vec3(12.)); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(from, from * 2.2, l), 1.); }`, { map, px, from: { value: P.glowFrom } });
+// A broken number in the scene must never reach the glow, which would spread it into a large white spot. max(0, x) makes it black.
+const bright = pass(`uniform float from; vec3 sound(vec2 p) { return min(max(vec3(0.), texture2D(map, p).rgb), vec3(12.)); }
+  void main() { vec3 c = (sound(at - px) + sound(at + px) + sound(at + px * vec2(1., -1.)) + sound(at + px * vec2(-1., 1.))) * .25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(from, from * 2.2, l), 1.); }`, { map, px, from: { value: P.glowFrom } });
 // Glow spreads through smaller and smaller copies, and back up again. Both ways take a soft round brush: a plain square one leaves square halos around flames.
 const at = (x: number, y: number) => `texture2D(map, at + px * vec2(${x.toFixed(1)}, ${y.toFixed(1)})).rgb`;
 const down = pass(`void main() { gl_FragColor = vec4((${at(-1, -1)} + ${at(1, -1)} + ${at(-1, 1)} + ${at(1, 1)} + ${at(0, 0)}) * .125
@@ -68,7 +69,7 @@ const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, li
   vec3 film(vec3 v) { v *= .6; return clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0., 1.); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
-    vec3 c = texture2D(map, at).rgb; float thick = 0.;
+    vec3 c = max(vec3(0.), texture2D(map, at).rgb); float thick = 0.;
     if (closeIn > 0.) { vec3 n = texture2D(nearMap, at).rgb; c *= mix(mix(1., n.r, closeIn), 1., smoothstep(.9, 2.6, max(c.r, max(c.g, c.b)))); 
       // Mist looks brighter towards the sun, and lamps light it up around them.
       float sunny = pow(max(dot(normalize(mat3(stand) * vec3((at * 2. - 1.) * lens.xy, -1.)), sunAt), 0.), 5.);

@@ -175,7 +175,7 @@ const steam = new T.Mesh(puffs, new T.ShaderMaterial({
       vec4 v = viewMatrix * vec4(p, 1.);
       float a = age * 50. + t * 1.6, wide = (.35 + t * 3.1) * s * (1. + max(low, 0.) * .5);
       v.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * wide;
-      strong = smoothstep(0., .07, t) * pow(1. - t, 1.5) * smoothstep(5., 14., -v.z);
+      strong = smoothstep(0., .07, t) * pow(max(1. - t, 0.), 1.5) * smoothstep(5., 14., -v.z);
       on = position.xy;
       gl_Position = projectionMatrix * bent(v);
     }`,

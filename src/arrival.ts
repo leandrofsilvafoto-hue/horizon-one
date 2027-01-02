@@ -32,7 +32,7 @@ function paintPlanet(): void {
           vec3 c = cell + vec3(x, y, z); float odds = hash(c + 3.7); if (odds > most) continue;
           vec3 at = c + .2 + .6 * vec3(hash(c), hash(c + 11.3), hash(c + 23.9)); float r = .16 + .34 * hash(c + 41.) * hash(c + 5.);
           float m = length(q - at) / r; if (m > 2.2) continue;
-          float bowl = m < 1. ? m * m * 1.15 - 1. : 0., rim = exp(-pow((m - 1.05) * 5., 2.)) * .42, peak = exp(-m * m * 60.) * .3;
+          float bowl = m < 1. ? m * m * 1.15 - 1. : 0., rim = exp(-(m - 1.05) * (m - 1.05) * 25.) * .42, peak = exp(-m * m * 60.) * .3;
           sum += vec2((bowl + rim + peak) * r / size, (m > .9 ? exp(-(m - .9) * 2.6) : .25) * (hash(c + 77.) > .72 ? .5 : .08));
         }
         return sum;
@@ -78,7 +78,7 @@ function makePlanet(ground: string, sky: string, lights = 0): T.Mesh {
           float street = max(smoothstep(.43, .5, grid.x), smoothstep(.43, .5, grid.y)) * smoothstep(.35, .75, soft(n * 90.)), lamp = step(.45, hash(floor(n * 1300.))) * smoothstep(.5, .12, length(fract(n * 1300.) - .5)) * smoothstep(.35, .6, soft(n * 160. + 9.));
           c += vec3(1., .5, .18) * lights * dark * (town * (street * .45 + lamp * 3.4) + lamp * .25 * smoothstep(.4, .6, cloud(n * 20.)));
         }
-        float edge = pow(1. - max(dot(out3, see), 0.), 3.);
+        float edge = pow(1. - clamp(dot(out3, see), 0., 1.), 3.);
         gl_FragColor = vec4(mix(c, air * (smoothstep(-.2, .5, high) * .8 + .01), edge * .6), 1.);
       }`,
   }));
@@ -106,7 +106,7 @@ function makeFire(): T.Mesh<T.BufferGeometry, T.ShaderMaterial> {
       void main() {
         const vec3 flow = vec3(0., -.5, .866);
         vec3 around = q - flow * dot(q, flow), way = around / max(length(around), .001);
-        float ahead = max(dot(q, flow), 0.), facing = abs(dot(normalize(n), normalize(see))), rim = pow(1. - facing, 1.4) * smoothstep(.02, .42, facing) * 2.;
+        float ahead = max(dot(q, flow), 0.), facing = min(abs(dot(normalize(n), normalize(see))), 1.), rim = pow(1. - facing, 1.4) * smoothstep(.02, .42, facing) * 2.;
         float licks = cloud(way * 5. + vec3(0., 0., back * 3. - time * 5.)) * 1.5 + soft(way * 17. + vec3(0., back * 5. - time * 14., 0.)) * .5 - .55; licks = mix(licks, .45, smoothstep(.55, .95, ahead));
         float front = pow(ahead, 2.4) * (.1 + .75 * rim) * (.7 + .5 * licks), tail = pow(max(licks, 0.), 1.4) * (1. - smoothstep(.1, .8, back)) * (.2 + rim) * smoothstep(0., .3, facing);
         float power = (front + tail * 1.1) * heat * (gl_FrontFacing ? .4 : 1.1); // most of it burns behind the ship, so the hull stays clear
