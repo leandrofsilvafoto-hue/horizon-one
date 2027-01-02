@@ -137,6 +137,19 @@ function pose(m: Made, shine: number, open: number): void {
 const SHOWN = 260, made = new Map<CacheId, Made>();
 let time = 0, dropAt = '';
 /** Show what is near. eye: the commander or the vehicle. */
+/** Make one of them where it lies. */
+function settle(c: { id: CacheId; x: number; z: number }): Made {
+  const y = groundAt(c.x, c.z), m = make(c.id, (x, z) => groundAt(c.x + x, c.z + z) - y);
+  made.set(c.id, m);
+  scene.add(m.group);
+  return m;
+}
+/** Make one before somebody comes near. Returns it, or null when all are there. */
+export function readyCache(): T.Object3D | null {
+  const c = SITES.find(c => !made.has(c.id)), m = c && settle(c);
+  if (m) { pose(m, 0, 0); m.group.visible = false; }
+  return m?.group ?? null;
+}
 export function showCaches(g: Game | null, eye: Point, d: number): void {
   time += d;
   if (!g) { for (const m of made.values()) m.group.visible = false; falling(null, eye, 0); return; }
@@ -148,7 +161,7 @@ export function showCaches(g: Game | null, eye: Point, d: number): void {
     if (m) m.group.visible = on;
     if (!on) continue;
     const want = isOpened(g, c.id) ? 1 : 0;
-    if (!m) { const y = groundAt(c.x, c.z); made.set(c.id, m = make(c.id, (x, z) => groundAt(c.x + x, c.z + z) - y)); scene.add(m.group); pose(m, 0, want); }
+    if (!m) { m = settle(c); pose(m, 0, want); }
     const at = thisSide(eye, c);
     m.group.position.set(at.x, groundAt(c.x, c.z), at.z);
     // Two quick flashes, then a pause. The old ones are slower, and dark once they are open.

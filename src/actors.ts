@@ -63,6 +63,19 @@ export function resetActors(): void {
 /** The commander has fired: the weapon jumps, and shots leave from its muzzle. */
 export function fired(kick: number): T.Vector3 { man.group.updateMatrixWorld(true); man.kick(kick); return man.muzzle() ?? man.group.position.clone().setY(man.group.position.y + SHOULDER); }
 export const landerShip = (): Ship => ship;
+/** Make what comes later: the ship with its roof off, and the second ship once it has somewhere to land. Returns what it made, or null. */
+let cutOpen: Ship | null = null;
+export function readyShips(g: Game): T.Object3D | null {
+  if (cutOpen !== ship) { cutOpen = ship; ship.open(1); ship.open(0); return ship.group; }
+  return !crewShip && landingSite(g) ? makeCrewShip().group : null;
+}
+function makeCrewShip(): Ship {
+  crewShip = makeShip(accent, '02');
+  crewShip.group.rotation.order = 'YXZ';
+  crewShip.group.visible = false;
+  scene.add(crewShip.group);
+  return crewShip;
+}
 let parked = 0;
 /** Stand the ship on its legs where it belongs. */
 export function settleShip(heading = parked): void {
@@ -110,7 +123,7 @@ export function showActors(g: Game, before: Before, t: number, d: number): void 
   const pad = landingSite(g);
   const spot = pad && berth(pad), deck = spot ? groundAt(pad.x, pad.z) + spot.floor : 0, at = scenePlaying?.kind === 'crew' ? { t: filmTime - CREW_FILM.touchdown } : portShip(g);
   if (at && spot) {
-    if (!crewShip) { scene.add((crewShip = makeShip(accent, '02')).group); crewShip.group.rotation.order = 'YXZ'; }
+    crewShip ??= makeCrewShip();
     crewShip.group.scale.setScalar(spot.size);
     crewShip.group.position.set(spot.x, deck, spot.z);
     crewShip.group.rotation.set(0, pad.angle, 0);

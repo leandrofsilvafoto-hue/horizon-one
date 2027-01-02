@@ -159,6 +159,13 @@ export function showGear(slot: SlotId | ArmourSlot | null): void { gear = slot; 
 /** Work out the commander's fine body while the game starts, so the menu opens at once. */
 export const readyStage = () => makeMan(LOOK.accent, 1, true).discard();
 
+/** Draw the room once with the commander in it, so that the first menu opens without a stop. Before the camera is set for the planet. */
+export function drawStageOnce(drawIt: (room: T.Scene) => void): void {
+  setStage('commander');
+  drawIt(moveStage(0)!);
+  setStage(null);
+}
+
 /** Move everything on and return the scene to draw, or null when no menu needs it. */
 export function moveStage(d: number): T.Scene | null {
   if (!thing) return null;

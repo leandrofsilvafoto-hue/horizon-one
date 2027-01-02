@@ -11,15 +11,16 @@ import { groundAt } from './planet.ts';
 import { lampHere, showTunnels } from './tunnels.ts';
 import type { Building } from './state.ts';
 import { focus, showDetail } from './actors.ts';
-import { drawPicture } from './picture.ts';
-import { reflections, seeThrough } from './surfaces.ts';
+import { drawPicture, prepare } from './picture.ts';
+import { cutMaterial, kitMaterial, reflections, seeThrough } from './surfaces.ts';
 import { levelFor, showLevel } from './far.ts';
+import { drawOnce } from './ready.ts';
 import { showRubble } from './rubble.ts';
 import { showTracks } from './tracks.ts';
 import { air, showAir } from './air.ts';
 import { dustAt, flareAt } from './storms.ts';
 import { metalAt, showerAt } from './falling.ts';
-import { weather, dimOutside, goBelow, light, mist, paintNebula, scene } from './world.ts';
+import { weather, dimOutside, goBelow, light, mist, paintNebula, scene, sunShadowNow } from './world.ts';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 export const renderer = new T.WebGLRenderer({ canvas: el<HTMLCanvasElement>('view'), antialias: false, powerPreference: 'high-performance' });
@@ -152,7 +153,7 @@ export function aimGameCamera(g: Game, d: number): void {
   showDetail(far < 30, smooth(20, 34, far));
   showRubble(centre, g.cutscene ? 40 : far, g.s.buildings, g.s.roads);
   showTracks(far, centre);
-  showLevel(scene, g.cutscene ? 0 : levelFor(far));
+  showLevel(scene, g.cutscene ? 0 : levelFor(far), 3);
   goBelow(below ? lampHere(focus) : null);
   if (below) seeThrough.value.set(camera.position.distanceTo(focus), focus.y - 1.2);
   const calm = g.cutscene || below;
@@ -161,13 +162,28 @@ export function aimGameCamera(g: Game, d: number): void {
   showAir(centre, far, mist.day, mist.colour, below ? 0 : 1 - dimNow, g.s.buildings);
 }
 
+/** Draw a speck of everything once, before play begins: see ready.ts. extra: what is not in the scene yet. */
+export function drawAllOnce(extra: T.Object3D[]): void {
+  const patch = new T.Mesh(new T.PlaneGeometry(1, 1), cutMaterial); // the ground around a room, see cutGround in world.ts
+  patch.geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(12), 3));
+  patch.receiveShadow = patch.castShadow = true;
+  const tinted = new T.InstancedMesh(patch.geometry, kitMaterial, 1), outline = new T.Mesh(patch.geometry, new T.MeshBasicMaterial({ transparent: true })); // for machines that carry coloured rock, and the outline while placing
+  tinted.setColorAt(0, new T.Color());
+  drawOnce(scene, [...extra, patch, tinted, outline], () => prepare(renderer, scene, camera), () => { bending.value = FALL; sunShadowNow(); drawPicture(renderer, scene, camera, true, true, mist); });
+  patch.geometry.dispose();
+  tinted.dispose();
+}
 /** other: a scene to show in place of the planet's surface. */
 export const draw = (other: T.Scene | null = null) => { bending.value = other ? 0 : FALL; drawPicture(renderer, other ?? scene, camera, QUALITY[quality].glow, QUALITY[quality].contact, other ? null : mist); bending.value = FALL; };
 
 /* ---------- Sharpness ---------- */
 // Start at full quality. If the device cannot keep up, step down a little at a time rather than let the frame rate fall.
 const QUALITY = [{ sharp: 1, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: true }, { sharp: 0.85, glow: true, contact: false }, { sharp: 0.85, glow: false, contact: false }, { sharp: 0.7, glow: false, contact: false }, { sharp: 0.6, glow: false, contact: false }];
-let quality = 0, frames = 0, spent = 0, slowBefore = 0, zoomThen = 0, waitUntil = 0, easy = 0, firmUntil = 0;
+let quality = 0, slowBefore = 0, zoomThen = 0, waitUntil = 0, easy = 0, firmUntil = 0, settling = 0;
+/** How long to leave it alone after a change that did not work out, in milliseconds. Twice as long each time: every change makes all the pictures the frame is built from anew, which can be felt. */
+let rest = 30000, firm = 90000;
+const times: number[] = [], HITCHES = 4; // so many of the longest frames in each stretch say nothing about the picture
+let spent = 0;
 export let fps = 0;
 
 export function fitScreen(): void {
@@ -183,23 +199,25 @@ function lens(): void {
   if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); }
 }
 
-const change = (by: 1 | -1) => { quality += by; fitScreen(); easy = 0; };
+const change = (by: 1 | -1) => { const was = QUALITY[quality].sharp; quality += by; if (QUALITY[quality].sharp !== was) fitScreen(); easy = 0; settling = 5; };
 export function watchFrameRate(d: number): void {
-  if (d > 0.2) { frames = spent = 0; return; } // came back from the background
-  frames++;
+  if (d > 0.2) { times.length = spent = 0; return; } // came back from the background
+  if (settling) { settling--; return; } // the change itself takes a moment
+  times.push(d);
   spent += d;
   if (spent < 1.5) return;
-  const average = spent / frames, now = performance.now();
-  fps = Math.round(1 / average);
-  frames = spent = 0;
+  fps = Math.round(times.length / spent);
+  // A single hitch must not change the sharpness: that would be a second hitch, and going back a third.
+  const steady = times.sort((a, b) => a - b).slice(0, Math.max(1, times.length - HITCHES)), average = steady.reduce((n, t) => n + t, 0) / steady.length, now = performance.now();
+  times.length = spent = 0;
   const moved = Math.abs(zoomNow / zoomThen - 1) > 0.15; // the picture itself got easier or harder, so old results say nothing
   zoomThen = zoomNow;
-  if (moved) { slowBefore = waitUntil = 0; return; }
-  if (slowBefore && average > slowBefore * 0.97) { change(-1); slowBefore = 0; waitUntil = now + 30000; return; } // it did not help, so put it back and leave it for a while
+  if (moved) { slowBefore = 0; waitUntil = min(waitUntil, now + 10000); return; }
+  if (slowBefore && average > slowBefore * 0.97) { change(-1); slowBefore = 0; waitUntil = now + rest; rest = min(rest * 2, 480000); return; } // it did not help, so put it back and leave it for a while
   slowBefore = 0;
   if (average > 1 / 54) {
     if (now < waitUntil || quality === QUALITY.length - 1) return;
-    if (easy < 0) firmUntil = now + 90000; // the sharper picture was too much after all
+    if (easy < 0) { firmUntil = now + firm; firm = min(firm * 2, 720000); } // the sharper picture was too much after all
     slowBefore = average;
     change(1);
   } else if (quality && average < 1 / 58 && now > firmUntil && ++easy > 6) { change(-1); easy = -3; } // smooth for ten seconds, so try a sharper picture

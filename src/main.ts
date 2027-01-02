@@ -25,7 +25,7 @@ import { placeOf } from './places.ts';
 import { showRelics } from './relics.ts';
 import { showCaches } from './caches.ts';
 import { openLoot } from './lootpage.ts';
-import { showCabin, viewCabin } from './cabin.ts';
+import { cabinMade, showCabin, viewCabin } from './cabin.ts';
 import { openShipStation } from './shippages.ts';
 import { openCommander, showLeads } from './commander.ts';
 import { drawFrame } from './frame.ts';
@@ -43,7 +43,7 @@ import { binShare, rigWorking, seamOf, type Machine } from './underground.ts';
 import { direction, hurrying, holdingAction, letGo, listen, pointing, readController, type Controls } from './input.ts';
 import { setHand, small } from './layout.ts';
 import { LOOK, applyPageColours } from './look.ts';
-import { moveDoors, resetInside, showRoom, viewRoom } from './inside.ts';
+import { moveDoors, resetInside, roomsMade, showRoom, viewRoom } from './inside.ts';
 import { setUpOffline } from './offline.ts';
 import { isChest } from './chests.ts';
 import { openStorage } from './storage.ts';
@@ -51,6 +51,7 @@ import { isBelow } from './mines.ts';
 import { el, show } from './page.ts';
 import { resetRoads, showRoads } from './paths.ts';
 import { scan } from './finding.ts';
+import { readyAll, readyMore } from './ready.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { homeward, newCourse } from './round.ts';
 import { openSaves, readSettings, readTracks, writeSettings, writeSave, writeTracks, type Settings } from './save.ts';
@@ -60,7 +61,7 @@ import { showWalls } from './fencing.ts';
 import { showPosts, turretShot } from './guard.ts';
 import { doomedRoad, drawRoad, moveRoading, nextTool, pressRoad, setUpRoading } from './roading.ts';
 import { closeSheet, openBuild, openFinding, openLog, openMenu, openSettings, refreshSheet, setTabs, sheetOpen, sheetRuns, type Tab } from './sheets.ts';
-import { moveStage, readyStage } from './stage.ts';
+import { drawStageOnce, moveStage, readyStage } from './stage.ts';
 import { TICK, begin, catchUp, finishLog, pressAction, pressSecond, rotatePlacing, skipArrival, startPlacing, tick, tickBase } from './simulation.ts';
 import { carryOn, loadSounds, play, restSound, setSound, settleHums, wakeSound } from './sound.ts';
 import type { State } from './state.ts';
@@ -75,7 +76,7 @@ import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
-import { aimGameCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
+import { aimGameCamera, camera, draw, drawAllOnce, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
 import { wearSmoke } from './worn.ts';
 import { movePuffs, puff, shiftPuffs, showCrags, showDigging, showDeposits } from './world.ts';
 
@@ -85,9 +86,20 @@ let slot = 0;
 let before: Before | null = null;
 let settings: Settings;
 let saveFailed = false;
+/** A game has just been opened, and nothing of it has been drawn yet. */
+let fresh = false;
 
 /* ---------- Starting, saving, leaving ---------- */
 
+/** Opening takes a moment, so say so first. */
+let opening = false;
+function openGame(into: number, s: State): void {
+  if (opening) return;
+  opening = true;
+  const state = el('appState'), said = state.textContent;
+  state.textContent = s.played ? 'Opening your base...' : 'Getting ready to launch...';
+  requestAnimationFrame(() => setTimeout(() => { opening = false; startGame(into, s); if (state.textContent?.endsWith('...')) state.textContent = said; }));
+}
 function startGame(into: number, s: State): void {
   slot = into;
   saveFailed = false;
@@ -106,6 +118,8 @@ function startGame(into: number, s: State): void {
   whileAway(s.savedAt);
   showActors(game, before, 0, 0);
   resetCamera();
+  readyAll(game);
+  fresh = true;
   show(el('title'), false);
   show(el('hud'), true);
 }
@@ -325,7 +339,10 @@ function frame(now: number): void {
     const aboard = isAboard(g) && !g.cutscene;
     showCabin(g.ship.heading, aboard, g.s.stores, !!g.sleep);
     showActors(g, before!, Math.min(1, owed / TICK), playing ? d : 0);
+    if (fresh) drawStageOnce(draw);
     aimGameCamera(g, d);
+    if (fresh) { fresh = false; drawAllOnce([...roomsMade(), ...cabinMade()]); }
+    else if (playing && !g.cutscene) readyMore(g);
     viewRoom(here, camera.position);
     landerShip().open(aboard ? viewCabin(g.ship.heading, camera.position, dozing(g)) : 0);
     if (playing) showHud(g, d);
@@ -390,7 +407,7 @@ async function boot(): Promise<void> {
   el('goal').addEventListener('click', () => { if (!small()) controls.missions(); }); // on the small screens a tap unfolds the words instead
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));
-  setUpTitle(startGame, () => { if (!game && !onCover()) dress(); }, titleSettings);
+  setUpTitle(openGame, () => { if (!game && !onCover()) dress(); }, titleSettings);
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });

@@ -97,7 +97,7 @@ function arrange(all: Building[], inside: Building | null): void {
   const key = all.length + ':' + all.reduce((n, b) => n + b.built + doorOpen(b) + levelOf(b) * 7, 0) + ':' + (inside ? all.indexOf(inside) : '');
   if (key === shown) return;
   shown = key;
-  const plot = all.length + ':' + all.reduce((n, b) => n + b.built, 0), grown = plot !== plotted;
+  const plot = all.map(b => b.id + (b.built >= 1 ? '+' : '')).join(), grown = plot !== plotted; // not at every step of the work: laying all the light out again cost time in every frame while something was being built
   plotted = plot;
   if (grown) {  showPools(all.filter(b => b.built >= 1 && POOL[b.kind]).map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 2.1, colour: POOL[b.kind]! })),
     all.map(b => ({ x: b.x, z: b.z, radius: BLD[b.kind].radius * 1.7, colour: '#000' })));

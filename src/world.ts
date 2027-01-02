@@ -716,6 +716,8 @@ function storm(day: number, across: number): void {
   }
 }
 
+/** Draw the shadows with the next picture, whether it is their turn or not. */
+export const sunShadowNow = (): void => { sun.shadow.needsUpdate = true; };
 /** Set the sky and light for a time of day, centred on what the camera looks at. */
 export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpness: number, coverYaw: number | null = null, across = 46, reach = 500, seen: T.PerspectiveCamera | null = null): void {
   keepNear(centre.x, centre.z, reach, seen);

@@ -65,7 +65,7 @@ function sheetAt(l: Lines, u: number, v: number): HTMLCanvasElement {
 /** Every sheet that shows, around where you are. */
 function drawLines(p: { x: number; z: number }, scale: number): void {
   const l = range === 3 ? WHOLE : CLOSE, far = OUTER / scale, from = (v: number) => Math.floor((v - far + HALF) / l.wide), to = (v: number) => Math.floor((v + far + HALF) / l.wide);
-  rows = 48;
+  rows = 16; // more at once would hold up the picture each time new ground comes onto the map
   c.save();
   c.scale(scale / l.dots, scale / l.dots);
   for (let v = from(p.z); v <= to(p.z); v++) for (let u = from(p.x); u <= to(p.x); u++) c.drawImage(sheetAt(l, u, v), (u * l.wide - HALF - p.x) * l.dots, (v * l.wide - HALF - p.z) * l.dots);

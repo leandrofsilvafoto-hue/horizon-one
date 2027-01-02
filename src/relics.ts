@@ -281,6 +281,20 @@ const SHOWN = 260; // metres: beyond this the haze hides them
 const made = new Map<PlaceId, Relic>(), woken = new Map<PlaceId, number>();
 let time = 0, dream: ReturnType<typeof vision> | null = null, lamps = '';
 /** Show what is near. eye: the commander or the vehicle. */
+/** Make one of them where it stands. */
+function settle(p: (typeof PLACES)[number]): Relic {
+  const y = groundAt(p.x, p.z), r = make(p.id, (x, z) => groundAt(p.x + x, p.z + z) - y);
+  made.set(p.id, r);
+  scene.add(r.group);
+  if (p.id === 'gate') r.group.add((dream = vision()).group);
+  return r;
+}
+/** Make one before somebody comes near. Returns it, or null when all are there. */
+export function readyRelic(): T.Object3D | null {
+  const p = PLACES.find(p => !made.has(p.id)), r = p && settle(p);
+  if (r) r.group.visible = false;
+  return r?.group ?? null;
+}
 export function showRelics(g: Game | null, eye: Point, d: number): void {
   time += d;
   if (!g) { woken.clear(); for (const r of made.values()) r.group.visible = false; lamps = ''; showLamplight('relics', []); return; }
@@ -290,12 +304,12 @@ export function showRelics(g: Game | null, eye: Point, d: number): void {
     let r = made.get(p.id);
     if (r) r.group.visible = on;
     if (!on) { woken.delete(p.id); continue; }
-    if (!r) { const y = groundAt(p.x, p.z); made.set(p.id, r = make(p.id, (x, z) => groundAt(p.x + x, p.z + z) - y)); scene.add(r.group); }
+    r ??= settle(p);
     const at = thisSide(eye, p), busy = g.study?.id === p.id && p.verb === 'Wake' ? 1 - g.study.left / p.seconds : 0, want = isStudied(g, p.id) ? 1 : busy * 0.9, was = woken.get(p.id) ?? want, now = was + clamp(want - was, -d * 0.5, d * 0.25);
     woken.set(p.id, now);
     r.group.position.set(at.x, groundAt(p.x, p.z), at.z);
     if (far < 160) r.shine(s => bright(p.id, s, time, { x: eye.x - at.x, z: eye.z - at.z }, now));
-    if (p.id === 'gate') { if (!dream) r.group.add((dream = vision()).group); dream.turn(time, smooth(0.9, 1, now)); }
+    if (p.id === 'gate') { dream!.turn(time, smooth(0.9, 1, now)); }
     if (p.id === 'grove') glow += `${p.id} ${at.x} ${at.z};`;
     else if (p.id === 'gate' && now > 0.5) glow += `${p.id} ${at.x} ${at.z};`;
   }

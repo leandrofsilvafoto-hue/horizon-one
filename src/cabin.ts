@@ -6,7 +6,7 @@ import { ITEMS, type Stock } from './data.ts';
 import { LOOK } from './look.ts';
 import { plant } from './garden.ts';
 import { clamp } from './maths.ts';
-import { as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, pipe, tube, type Decal, type Part } from './models.ts';
+import { as, ball, box, decal, hoop, housing, limbShape, lit, meshes, model, pipe, tube, type Decal, type Part } from './models.ts';
 import { groundAt } from './planet.ts';
 import { filmLamp, scene } from './world.ts';
 
@@ -128,9 +128,13 @@ function build(): NonNullable<typeof cabin> {
 }
 const NOSE_WIDE = SIDES[SIDES.length - 1][1];
 
+/** Make the inside of the ship before somebody walks in. Returns it, or null when it is there. It is kept from then on. */
+export function readyCabin(): T.Object3D | null { return cabin ? null : (cabin = build()).group; }
+/** The inside of the ship, for drawing it once. */
+export const cabinMade = (): T.Object3D[] => cabin ? [cabin.group] : [];
 /** Show the inside of the ship, or put it away. */
 export function showCabin(heading: number, on: boolean, hold: Readonly<Stock>, asleep: boolean): void {
-  if (!on) { if (cabin) { discard(cabin.group); cabin = null; } return; }
+  if (!on) { cabin?.group.removeFromParent(); return; }
   cabin ??= build();
   const { group, crates, blanket } = cabin;
   if (!group.parent) scene.add(group);

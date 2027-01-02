@@ -4,14 +4,14 @@ import type { BuildingKind } from './data.ts';
 import type { WeaponId } from './data.ts';
 import { plainParts } from './guns.ts';
 import { LOOK } from './look.ts';
-import { around, as, ball, box, decal, discard, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
+import { around, as, ball, box, decal, hoop, housing, limbShape, lit, meshes, model, part, pipe, tube, turned, type Decal, type Part } from './models.ts';
 import { WALL, planOf } from './plans.ts';
 import { garden, plant, sector } from './garden.ts';
 import { strut } from './structures.ts';
 
 const { PI, sin, cos } = Math;
 const C = LOOK.model;
-export type Room = { group: T.Group; walls: { mesh: T.Object3D; x: number; z: number }[]; discard(): void };
+export type Room = { group: T.Group; walls: { mesh: T.Object3D; x: number; z: number }[] };
 type Inside = { floor: Part[]; decals?: Decal[]; /** Things that hang on a wall and go away with it. */ back?: Part[]; left?: Part[]; right?: Part[] };
 
 /* ---------- Furniture ---------- */
@@ -250,7 +250,7 @@ export function makeRoom(kind: BuildingKind, level = 1): Room {
       walls.push({ mesh, x: -sin(a), z: -cos(a) });
     }
     group.userData.floor = floor;
-    return { group, walls, discard: () => discard(group) };
+    return { group, walls };
   }
   // The floor: dark plates with thin gaps, and the cut edge of the walls all round.
   const plates: Part[] = [box(w + 0.1, 0.2, d + 0.1, C.dark, mx, -0.12, mz)], nx = Math.round(w / 1.25), nz = Math.round(d / 1.25);
@@ -266,5 +266,5 @@ export function makeRoom(kind: BuildingKind, level = 1): Room {
   add([...wall(d, high), ...inside.right ?? []], x1, mz, -PI / 2);
   group.children.forEach(c => { c.position.y = 0; });
   group.userData.floor = floor;
-  return { group, walls, discard: () => discard(group) };
+  return { group, walls };
 }

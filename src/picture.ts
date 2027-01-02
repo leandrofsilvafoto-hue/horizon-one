@@ -90,6 +90,12 @@ const last = pass(`uniform sampler2D glowMap, nearMap; uniform float closeIn, li
     gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + time) - .5) * grain, 1.);
   }`, { map, px, glowMap: { value: null }, nearMap: { value: near[1].texture }, closeIn: { value: 0 }, mistColour: { value: new T.Color() }, sunAt: { value: new T.Vector3() }, sunColour: { value: new T.Color() }, lit: { value: LOOK.mist.lit }, lens, stand: { value: new T.Matrix4() }, exposure: { value: P.exposure }, contrast: { value: P.contrast }, glow: { value: P.glow }, vignette: { value: P.vignette }, grain: { value: P.grain }, time: { value: 0 }, rays: { value: 0 } });
 
+/** Start on the programs of everything in a scene at the same time, which takes much less time than one after the other when each is first drawn. */
+export function prepare(renderer: T.WebGLRenderer, scene: T.Scene, view: T.Camera): void {
+  renderer.setRenderTarget(full);
+  renderer.compile(scene, view);
+  renderer.setRenderTarget(null);
+}
 const size = new T.Vector2();
 let blown = 0, drawnAt = 0;
 export function drawPicture(renderer: T.WebGLRenderer, scene: T.Scene, view: T.PerspectiveCamera, glowing: boolean, touching: boolean, mist: { colour: T.Color; thick: number; shade: number; centre: T.Vector3; sunAt: T.Vector3; sun: T.Color; near: number; wind: number; rays: number } | null = null): void {

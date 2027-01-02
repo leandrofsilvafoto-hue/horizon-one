@@ -18,10 +18,22 @@ export type Part = { shape: T.BufferGeometry; colour: string; at: Spot; turn: Sp
 export type Rest = [colour: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number];
 export const part = (shape: T.BufferGeometry, [colour, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0]: Rest): Part => ({ shape, colour, at: [x, y, z], turn: [rx, ry, rz] });
 
+/** One block with cut edges, taken apart once: which corner of the block each point belongs to, and which way it is pushed out from there. */
+const block = (() => { const b = new RoundedBoxGeometry(4, 4, 4, 1, 1), at = b.attributes.position.array, n = b.attributes.normal.array.slice(); return { side: at.map((v, i) => Math.sign(v - n[i])), round: n, crisp: toCreasedNormals(b, 0.3).attributes.normal.array }; })();
+/** The same shape as RoundedBoxGeometry makes with one step, several times as fast. A single room has hundreds of them, and making them one by one froze the game for a moment. */
+function cutBlock(w: number, h: number, d: number, r: number, crisp: boolean): T.BufferGeometry {
+  const { side, round } = block, g = new T.BufferGeometry(), at = new Float32Array(side.length);
+  r = min(r, w / 2, h / 2, d / 2);
+  const half = [w / 2 - r, h / 2 - r, d / 2 - r];
+  for (let i = 0; i < at.length; i++) at[i] = half[i % 3] * side[i] + r * round[i];
+  g.setAttribute('position', new T.BufferAttribute(at, 3));
+  g.setAttribute('normal', new T.BufferAttribute((crisp ? block.crisp : round).slice(), 3));
+  return g;
+}
 /** A block with bevelled edges, so every edge catches the light. */
 export const box = (w: number, h: number, d: number, ...r: Rest) => {
   const thin = min(w, h, d);
-  return part(thin < 0.14 ? new T.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, min(0.09, thin * 0.24)), r);
+  return part(thin < 0.14 ? new T.BoxGeometry(w, h, d) : cutBlock(w, h, d, min(0.09, thin * 0.24), false), r);
 };
 /** A shape turned on a lathe, from [radius, height] points listed bottom to top. */
 export const turned = (points: [number, number][], sides: number, ...[colour, x, y, z, rx, ry, rz, sweep]: [...Rest, sweep?: number]) =>
@@ -42,7 +54,7 @@ export const around = (n: number, make: (a: number, x: number, z: number, i: num
   Array.from({ length: n }, (_, i) => { const a = from + i / n * PI * 2; return make(a, sin(a), cos(a), i); }).flat();
 
 /** A plate or housing with a crisp cut edge of width r. */
-export const housing = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(toCreasedNormals(new RoundedBoxGeometry(w, h, d, 1, r), 0.3), rest);
+export const housing = (w: number, h: number, d: number, r: number, ...rest: Rest): Part => part(cutBlock(w, h, d, r, true), rest);
 /** An arched shell lying along z: half as wide as a, b high, t thick, d long. from and to pick part of the arch, 0 and 1 being its feet. */
 export function arch(a: number, b: number, t: number, d: number, [colour, x, y, z, rx, ry, rz]: Rest, from = 0, to = 1, soft = 0.07): Part {
   const edge = (inset: number, n = 28) => Array.from({ length: n + 1 }, (_, i) => {
@@ -90,7 +102,7 @@ const FINISH: Record<string, Finish> = {
 const PAINT: Finish = [0.25, 0.42, 0.7, 0];
 
 /** Where each corner sits on the sheet of panelling, in metres. Panels wrap around round shapes and lie flat on the faces of blocks. */
-function panelling(shape: T.BufferGeometry, round: number | undefined, out: number[]): void {
+function panelling(shape: T.BufferGeometry, round: number | undefined, out: Float32Array, o: number): void { // o: where to begin
   const a = shape.attributes.position.array, n = shape.attributes.normal.array, turns = round ? Math.max(1, Math.round(round * 2 * PI / 4)) * 4 / (2 * PI) : 0;
   for (let i = 0; i < a.length; i += 9) {
     const nx = Math.abs(n[i] + n[i + 3] + n[i + 6]), ny = Math.abs(n[i + 1] + n[i + 4] + n[i + 7]), nz = Math.abs(n[i + 2] + n[i + 5] + n[i + 8]);
@@ -99,40 +111,44 @@ function panelling(shape: T.BufferGeometry, round: number | undefined, out: numb
       for (let k = i; k < i + 9; k += 3) {
         let angle = hypot(a[k], a[k + 2]) < 1e-4 ? middle : Math.atan2(a[k], a[k + 2]);
         if (angle - middle > PI) angle -= 2 * PI; else if (middle - angle > PI) angle += 2 * PI;
-        out.push(angle * turns, a[k + 1]);
+        out[o++] = angle * turns; out[o++] = a[k + 1];
       }
     } else for (let k = i; k < i + 9; k += 3) {
-      if (nx > ny && nx > nz) out.push(a[k + 2], a[k + 1]); else if (ny > nz) out.push(a[k], a[k + 2]); else out.push(a[k], a[k + 1]);
+      const along = nx > ny && nx > nz; out[o++] = along ? a[k + 2] : a[k]; out[o++] = !along && ny > nz ? a[k + 2] : a[k + 1];
     }
   }
 }
 
 /** grime: darken towards the ground over this many metres. */
 function merge(parts: Part[], grime = 0, small = false): T.BufferGeometry {
-  const places: number[] = [], normals: number[] = [], colours: number[] = [], finishes: number[] = [], panels: number[] = [];
+  const n3 = parts.reduce((n, p) => n + (p.shape.index ?? p.shape.attributes.position).count, 0) * 3;
+  const places = new Float32Array(n3), normals = new Float32Array(n3), colours = new Float32Array(n3), finishes = new Float32Array(n3 / 3 * 4), panels = new Float32Array(n3 / 3 * 2);
   const colour = new T.Color(), m = new T.Matrix4();
+  let o = 0;
   for (const p of parts) {
     const shape = p.shape.index ? p.shape.toNonIndexed() : p.shape.clone();
-    panelling(shape, p.round, panels);
+    panelling(shape, p.round, panels, o / 3 * 2);
     shape.applyMatrix4(m.makeRotationFromEuler(new T.Euler(...p.turn)).setPosition(...p.at));
     const a = shape.attributes.position.array, n = shape.attributes.normal.array, f = p.finish ?? FINISH[p.colour] ?? PAINT;
     colour.set(p.colour);
-    for (let i = 0; i < a.length; i += 3) {
+    places.set(a, o);
+    normals.set(n, o);
+    const plating = small && f[2] > 0 ? f[2] * 0.6 + 2 : f[2];
+    for (let i = 0; i < a.length; i += 3, o += 3) {
       const k = grime && !f[3] ? 0.45 + 0.55 * min(1, Math.max(0, a[i + 1]) / grime) : 1;
-      places.push(a[i], a[i + 1], a[i + 2]);
-      normals.push(n[i], n[i + 1], n[i + 2]);
-      colours.push(colour.r * k, colour.g * k, colour.b * k);
-      finishes.push(f[0], f[1], small && f[2] > 0 ? f[2] * 0.6 + 2 : f[2], f[3]);
+      colours[o] = colour.r * k; colours[o + 1] = colour.g * k; colours[o + 2] = colour.b * k;
+      const q = o / 3 * 4;
+      finishes[q] = f[0]; finishes[q + 1] = f[1]; finishes[q + 2] = plating; finishes[q + 3] = f[3];
     }
     shape.dispose();
     p.shape.dispose();
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(places, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
-  g.setAttribute('panel', new T.Float32BufferAttribute(panels, 2));
-  g.setAttribute('finish', new T.Float32BufferAttribute(finishes, 4));
+  g.setAttribute('position', new T.BufferAttribute(places, 3));
+  g.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  g.setAttribute('color', new T.BufferAttribute(colours, 3));
+  g.setAttribute('panel', new T.BufferAttribute(panels, 2));
+  g.setAttribute('finish', new T.BufferAttribute(finishes, 4));
   return g;
 }
 export const model = (parts: Part[], decals: Decal[] = [], grime = 0, small = false): Model => ({ solid: merge(parts, grime, small), decals });

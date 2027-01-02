@@ -7,6 +7,21 @@ import { hasRoom, makeRoom, type Room } from './rooms.ts';
 import { levelOf, type Building } from './state.ts';
 import { cutGround, filmLamp, scene } from './world.ts';
 
+/** Rooms are kept once they are made. Crew open doors all day, and making a room anew each time stopped the game for a moment. */
+const made = new Map<string, Room>();
+function roomOf(b: Building): Room {
+  const key = b.kind + levelOf(b);
+  let room = made.get(key);
+  if (!room) made.set(key, room = makeRoom(b.kind, levelOf(b)));
+  return room;
+}
+/** All rooms there are so far, for drawing each of them once. */
+export const roomsMade = (): T.Object3D[] => [...made.values()].map(r => r.group);
+/** Make one room that will be needed, before its door opens. Returns it, or null when all are there. */
+export function readyRoom(all: Building[]): T.Object3D | null {
+  const b = all.find(b => hasRoom(b.kind) && !made.has(b.kind + levelOf(b)));
+  return b ? roomOf(b).group : null;
+}
 let shown: { b: Building; room: Room } | null = null;
 const opened = new WeakMap<Building, number>();
 /** How far open a building's door is, 0 to 1. */
@@ -30,9 +45,9 @@ export function moveDoors(all: Building[], people: (Point & { reach: number })[]
 export function showRoom(all: Building[], here: Building | null, near: Point): void {
   const open = here ?? all.filter(b => hasRoom(b.kind) && doorOpen(b) > 0).sort((a, b) => distance(a, near) - distance(b, near))[0] ?? null;
   if (open === (shown?.b ?? null)) return;
-  if (shown) { shown.room.discard(); shown = null; cutGround(null); }
+  if (shown) { shown.room.group.removeFromParent(); shown = null; cutGround(null); }
   if (!open || !hasRoom(open.kind)) return;
-  const room = makeRoom(open.kind, levelOf(open));
+  const room = roomOf(open);
   room.group.position.set(open.x, groundAt(open.x, open.z) + planOf(open)!.floor, open.z);
   room.group.rotation.y = open.angle;
   scene.add(room.group);
@@ -40,7 +55,7 @@ export function showRoom(all: Building[], here: Building | null, near: Point): v
   const { room: r, round } = planOf(open)!;
   cutGround(open, round ? [round.wall + 0.1, -1, 0, 0] : [r![0] - 0.1, r![1] + 0.1, r![2] - 0.1, r![3] + 0.1]);
 }
-export function resetInside(): void { shown?.room.discard(); shown = null; cutGround(null); }
+export function resetInside(): void { shown?.room.group.removeFromParent(); shown = null; cutGround(null); }
 
 const ROOM_LIGHT: Partial<Record<Building['kind'], string>> = { foundry: '#ffc79a', hydro: '#fff0f4' };
 const lampAt = new T.Vector3();
