@@ -156,6 +156,7 @@ async function quit(): Promise<void> {
   showQuarries([], {}, { x: 0, z: 0 }, 0);
   resetHud();
   show(el('hud'), false);
+  dress(); // the cover starts with the next frame, on clear ground
   await showTitle();
 }
 
