@@ -628,7 +628,8 @@ function lightCover(centre: T.Vector3): void {
   sunAt.value.set(0.585, 0.185, -0.9).normalize().applyQuaternion(coverTurn);
   sunColour.value.set(C.star).multiplyScalar(0.3);
   fill.intensity = C.fill;
-  lamp.intensity = torch.intensity = 0;
+  lamp.intensity = 0;
+  dustMaterial.color.setScalar(0.75);
 }
 
 /** Keep the sky centred on a camera that is somewhere else than the game's. */
@@ -752,7 +753,7 @@ export function light(time: number, centre: T.Vector3, camera: T.Vector3, sharpn
   storm(day, across);
   poolMaterial.opacity = lerp(L.poolGlow, 0.01, day);
   lampPower.value = L.lampOnGround * (1 - day) * (1 - indoors);
-  for (const sheet of lampSheets.values()) sheet.visible = (sheet !== beams || beamCount > 0) && day < 0.97 && !below && coverYaw === null;
+  for (const sheet of lampSheets.values()) sheet.visible = (sheet !== beams || beamCount > 0) && day < 0.97 && !below;
   dustMaterial.color.setScalar(lerp(0.25, 1.1, day));
   if (coverYaw !== coverNow) hangGiant(coverYaw);
   if (coverYaw !== null) lightCover(centre);

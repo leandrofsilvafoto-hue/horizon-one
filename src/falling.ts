@@ -30,7 +30,7 @@ export const FALLING = {
   mends: 1.5 * 3600, // seconds a wounded one of the crew stays in bed
 };
 /** A meteorite on its way down. left: seconds to go. */
-export type Fall = Point & { size: number; left: number };
+export type Fall = Point & { size: number; left: number; quiet?: true }; // quiet: no ring on the ground, on the cover of the game
 /** Where one came down, for the crater. */
 export type Scar = [x: number, z: number, size: number];
 

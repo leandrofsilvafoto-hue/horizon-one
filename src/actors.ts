@@ -73,11 +73,7 @@ export function settleShip(heading = parked): void {
 
 /** The hill the commander stands on behind the main menu, looking over the lander to the giant. */
 export const HILL = { x: 62, z: 120 };
-export function poseForTitle(): void {
-  man.group.position.set(HILL.x, groundAt(HILL.x, HILL.z), HILL.z);
-  man.group.rotation.y = atan2(-HILL.x, -HILL.z) - 0.25;
-  man.rest(performance.now() / 1000);
-}
+export const leadMan = (): Man => man;
 
 /** Finer bodies when the camera is close. */
 export function showDetail(near: boolean, ring: number): void {

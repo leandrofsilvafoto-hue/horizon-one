@@ -9,8 +9,9 @@ import './style.css';
 import './hud.css';
 import './layout.css';
 import './console.css';
-import { actorDust, breakLoose, drillPush, fired, focus, landerShip, poseForTitle, remember, resetActors, showActors, type Before } from './actors.ts';
+import { actorDust, breakLoose, drillPush, fired, focus, landerShip, remember, resetActors, showActors, type Before } from './actors.ts';
 import { showArrival } from './arrival.ts';
+import { coverAt, coverGame, onCover, showCover, strikeCover } from './cover.ts';
 import { buildingDust, resetBuildings, showBuildings, showPlacing } from './buildings.ts';
 import { atDoors, crewFires, layDown } from './crew.ts';
 import { hasLanded } from './port.ts';
@@ -74,7 +75,7 @@ import { showTimers } from './timers.ts';
 import { drawThumbs } from './thumbs.ts';
 import { setUpTitle, showTitle } from './title.ts';
 import { setTracks, tracksToSave } from './tracks.ts';
-import { aimGameCamera, aimTitleCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
+import { aimGameCamera, camera, draw, fitScreen, fps, look, passThrough, resetCamera, shiftCamera, watchFrameRate } from './view.ts';
 import { wearSmoke } from './worn.ts';
 import { movePuffs, puff, shiftPuffs, showCrags, showDigging, showDeposits } from './world.ts';
 
@@ -109,8 +110,9 @@ function startGame(into: number, s: State): void {
   show(el('hud'), true);
 }
 
-/** Clear away the last game's vehicles and buildings. */
+/** Clear away the last game's vehicles and buildings, and the cover. */
 function dress(): void {
+  strikeCover();
   resetShots();
   resetActors();
   resetBuildings();
@@ -154,6 +156,7 @@ async function quit(): Promise<void> {
   showQuarries([], {}, { x: 0, z: 0 }, 0);
   resetHud();
   show(el('hud'), false);
+  dress(); // the cover starts with the next frame, on clear ground
   await showTitle();
 }
 
@@ -275,7 +278,7 @@ function frame(now: number): void {
   watchFrameRate(real);
   readController(controls, d);
   const g = game;
-  if (!g) { poseForTitle(); aimTitleCamera(); stopScore(2); playMood('title'); }
+  if (!g) { showCover(d); stopScore(2); playMood('title'); }
   else {
     if (g.s.toured === false && !g.cutscene && !stopped()) showTour(g);
     const playing = !stopped();
@@ -338,8 +341,8 @@ function frame(now: number): void {
   settleHums(d);
   const film = showArrival(g, g?.cutscene ? g.cutscene.t + Math.min(1, owed / TICK) / 60 : 0);
   if (g && !g.cutscene && el('hud').classList.contains('hide')) { show(el('hud'), true); drawFrame(); }
-  showMeteors(g, !g || stopped() ? 0 : d);
-  showShots(g, !g || stopped() ? 0 : d, camera.quaternion);
+  showMeteors(g ?? coverGame(), g && stopped() ? 0 : d);
+  showShots(g, g && stopped() ? 0 : d, camera.quaternion);
   movePuffs(d, camera.quaternion);
   const room = moveStage(d);
   if (room) showLeads();
@@ -387,11 +390,11 @@ async function boot(): Promise<void> {
   el('goal').addEventListener('click', () => { if (!small()) controls.missions(); }); // on the small screens a tap unfolds the words instead
   el('skip').onclick = () => { if (game) skipArrival(game); };
   showDeposits(depositSpots.map(d => ({ ...d, amount: d.bare ? 0 : d.full })));
-  setUpTitle(startGame, () => { if (!game) dress(); }, titleSettings);
+  setUpTitle(startGame, () => { if (!game && !onCover()) dress(); }, titleSettings);
   await showTitle();
   focus.set(0, 3, 0);
   requestAnimationFrame(t => { last = t; frame(t); });
-  Object.assign(window, { horizon: { hand: setHand, get game() { return game; }, get fps() { return fps; }, get push() { return drillPush(); }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
+  Object.assign(window, { horizon: { hand: setHand, get game() { return game; }, get fps() { return fps; }, cover: coverAt, get push() { return drillPush(); }, onScreen: (p: { x: number; z: number }) => { const o = onScreen(p, 0); return [(o.x + 1) / 2 * innerWidth, (1 - o.y) / 2 * innerHeight]; } } }); // for tests and poking around
   if (early) {
     el('appState').textContent = 'Loading the finer detail of the ground. You can start playing.';
     await surfacesReady;

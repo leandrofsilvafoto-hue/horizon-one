@@ -54,6 +54,10 @@ export function roofAt(kind: BuildingKind, x: number, z: number, level = 1): num
 }
 function dropBatch(b: Batch): void { for (const m of b.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } }
 
+/** For the cover of the game: which kinds are in the picture, and whether any of them is close enough for its shadow to count. */
+export function inPicture(seen: (kind: string) => boolean, shadows: boolean): void {
+  for (const [name, { meshes }] of batches) meshes.forEach(m => { m.visible = seen(name.slice(0, -1)); if (m.material === kitMaterial) m.castShadow = shadows; });
+}
 export function resetBuildings(): void {
   batches.forEach(dropBatch);
   batches = new Map();
