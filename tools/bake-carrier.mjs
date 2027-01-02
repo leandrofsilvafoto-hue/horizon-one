@@ -11,7 +11,7 @@ const python = process.argv[2] ?? 'python3', folder = mkdtempSync(join(tmpdir(),
 const server = await createServer({ server: { port: 5207 }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome' }), page = await browser.newPage();
-await page.goto('http://localhost:5207/icon-180.png');
+await page.goto('http://localhost:5207/logo-180.png');
 const names = await page.evaluate(async () => {
   const { sections } = await import('/src/carrier.ts');
   window.shapes = sections();
