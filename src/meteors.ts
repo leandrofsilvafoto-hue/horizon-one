@@ -100,11 +100,11 @@ export function showMeteors(g: Game | null, d: number): void {
     kickDust(f.x, y + 1, f.z, 3, 7, 8, 2.5);
     far.splice(i, 1);
   }
-  const all = calm ? [] : [...g.falls.map(f => ({ ...near(g.s, f), size: f.size, left: f.left, ring: true })), ...far.map(f => ({ ...f, ring: false }))].slice(0, MOST);
+  const all = calm ? [] : [...g.falls.map(f => ({ ...near(g.s, f), size: f.size, left: f.left, ring: !f.quiet, slow: false })), ...far.map(f => ({ ...f, ring: false, slow: true }))].slice(0, MOST);
   let circles = 0;
   all.forEach((f, i) => {
-    const y = groundAt(f.x, f.z), s = f.size / 4 * (f.ring ? 1 : 1.5);
-    helper.position.set(f.x, y, f.z).addScaledVector(WAY, max(0, f.left) * (f.ring ? FAST : SLOW));
+    const y = groundAt(f.x, f.z), s = f.size / 4 * (f.slow ? 1.5 : 1);
+    helper.position.set(f.x, y, f.z).addScaledVector(WAY, max(0, f.left) * (f.slow ? SLOW : FAST));
     helper.quaternion.copy(AIM);
     helper.scale.set(s * (0.92 + random() * 0.16), s * (0.9 + random() * 0.2), s * (0.92 + random() * 0.16));
     helper.updateMatrix();

@@ -10,7 +10,7 @@ import { mineAt, type Mine } from './mines.ts';
 import { groundAt } from './planet.ts';
 import { lampHere, showTunnels } from './tunnels.ts';
 import type { Building } from './state.ts';
-import { HILL, focus, showDetail } from './actors.ts';
+import { focus, showDetail } from './actors.ts';
 import { drawPicture } from './picture.ts';
 import { reflections, seeThrough } from './surfaces.ts';
 import { levelFor, showLevel } from './far.ts';
@@ -97,28 +97,12 @@ function clearDistance(g: Game, wanted: number): number {
   return distanceNow = clear < distanceNow ? clear : lerp(distanceNow, clear, 0.06);
 }
 
-/** The cover: behind the commander on a hill, looking past the lander at the giant. */
-export function aimTitleCamera(): void {
-  lens(true);
-  const t = performance.now() / 1000, tall = innerWidth < innerHeight, yaw = Math.atan2(HILL.x, HILL.z), ahead = { x: -sin(yaw), z: -cos(yaw) }, side = { x: -ahead.z, z: ahead.x };
-  const back = tall ? 9.5 : 9, across = (tall ? -1.3 : -1.7) + sin(t * 0.11) * 0.22, y = groundAt(HILL.x, HILL.z);
-  camera.position.set(HILL.x - ahead.x * back + side.x * across, y + 1.75 + sin(t * 0.17) * 0.06, HILL.z - ahead.z * back + side.z * across);
-  camera.position.y = max(camera.position.y, groundAt(camera.position.x, camera.position.z) + 0.7);
-  const aside = tall ? 2.4 : 0.2, up = tall ? 3.4 : 3.7;
-  camera.lookAt(camera.position.x + ahead.x * 20 + side.x * aside, camera.position.y + up, camera.position.z + ahead.z * 20 + side.z * aside);
-  showDetail(true, 0);
-  showRubble(camera.position, 20, [], []);
-  air.visible = false; // the cover stays clear
-  showLevel(scene, 0);
-  light(300, centre.set(HILL.x, y + 1, HILL.z), camera.position, renderer.getPixelRatio(), yaw);
-}
-
 /** Something heavy has hit the ground. k: 1 is right beside it. */
 let shock = 0;
 export function jolt(k: number): void { shock = max(shock, min(1, k)); }
 
 export function aimGameCamera(g: Game, d: number): void {
-  lens(false);
+  lens();
   const watching = g.cutscene?.kind === 'crew', r = g.s.rover;
   if (g.s.inRover && r && performance.now() - look.draggedAt > 1800 && g.speed > 1.5) look.yaw = turn(look.yaw, r.heading + PI, min(1, d * 0.9));
   // Indoors it comes close and looks down into the room, and goes back out afterwards.
@@ -192,10 +176,10 @@ export function fitScreen(): void {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
-/** The cover is a wide shot. The game looks through a longer lens, which keeps buildings upright and calm. */
+/** The game looks through a long lens, which keeps buildings upright and calm. */
 export const gameLens = (): number => innerWidth < innerHeight ? 44 : 34;
-function lens(cover: boolean): void {
-  const wide = !cover ? gameLens() : innerWidth < innerHeight ? 62 : 52;
+function lens(): void {
+  const wide = gameLens();
   if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); }
 }
 
