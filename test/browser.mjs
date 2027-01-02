@@ -150,19 +150,18 @@ async function savesAndOffline() {
   const { files, open, errors, outside } = await device();
   let { context, page } = await open();
   await page.waitForFunction(() => /Ready to play offline/.test(document.querySelector('#appState').textContent), null, { timeout: 30000 });
-  // The prototype's save goes into slot 2, and bad text is refused.
+  // The prototype's save is added, and bad text is refused.
   await page.tap('[data-id=load]');
   await page.tap('[data-id=import]');
   await page.fill('textarea', 'nonsense');
-  await page.tap('[data-id=put1]');
+  await page.tap('[data-id=add]');
   assert.match(await page.textContent('#sheet [role=status]'), /not a Horizon One save/);
   await page.fill('textarea', old);
   await shot(page, '7-import');
-  await page.tap('[data-id=put1]');
-  await page.waitForFunction(() => /foundry/.test(document.querySelector('[data-slot="1"]')?.textContent));
-  await shot(page, '8-slots');
-  await page.tap('[data-slot="1"]');
-  await page.tap('[data-id=continue]');
+  await page.tap('[data-id=add]');
+  await page.waitForFunction(() => /foundry/.test(document.querySelector('[data-save="0"]')?.textContent));
+  await shot(page, '8-load');
+  await page.tap('[data-save="0"]');
   await page.waitForTimeout(3500);
   await shot(page, '9-base');
 
@@ -275,8 +274,7 @@ async function savesAndOffline() {
   ({ context, page } = await open());
   await page.waitForTimeout(500);
   await page.tap('[data-id=load]');
-  await page.tap('[data-slot="1"]');
-  await page.tap('[data-id=continue]');
+  await page.tap('[data-save="0"]');
   await page.waitForTimeout(2500);
   const after = await state(page);
   assert.equal(after.stores.iron, 77, 'the save survives a force quit');
@@ -285,34 +283,75 @@ async function savesAndOffline() {
   assert.ok(await page.evaluate(() => document.fonts.check('40px Michroma') && [...document.fonts].some(f => f.status === 'loaded')), 'fonts work offline');
   await shot(page, '13-offline');
 
-  // Backup out, erase, backup in.
+  // Managing saves: backup out, delete, backup in.
   await page.tap('#menu');
   await page.tap('[data-id=quit]');
   await page.waitForSelector('#title:not(.hide)');
-  await page.tap('[data-id=load]');
-  await page.tap('[data-slot="1"]');
+  await page.tap('[data-id=manage]');
+  await shot(page, '13b-manage');
   await page.evaluate(() => { navigator.canShare = () => false; });
   const [file] = await Promise.all([page.waitForEvent('download'), page.tap('[data-id=file]')]);
-  const text = readFileSync(await file.path(), 'utf8');
-  await page.tap('[data-id=erase]');
-  await page.tap('[data-id=yes]');
-  await page.waitForFunction(() => /Empty/.test(document.querySelector('[data-slot="1"]')?.textContent));
-  await page.tap('[data-id=import]');
-  await page.fill('textarea', text);
-  await page.tap('[data-id=put2]');
-  await page.waitForFunction(() => /played/.test(document.querySelector('[data-slot="2"]')?.textContent));
+  const text = readFileSync(await file.path(), 'utf8'), saved = () => page.locator('#choices [data-save]').count();
+  await page.tap('[data-id=delete]');
+  await shot(page, '13c-delete');
+  await page.tap('[data-id=no]');
+  assert.match(await page.textContent('.chosen h3'), /^Game 1$/, 'cancel deletes nothing');
+  await page.tap('[data-id=delete]');
+  await page.tap('[data-id=deleteYes]');
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+  assert.equal(await page.locator('[data-id=manage], [data-id=resume]').count(), 0, 'nothing left to manage');
+  await page.tap('[data-id=load]');
+  assert.match(await page.textContent('#choices'), /No saved games/);
+  for (let n = 1; n <= 5; n++) { await page.tap('[data-id=import]'); await page.fill('textarea', text); await page.tap('[data-id=add]'); await page.waitForFunction(n => document.querySelectorAll('#choices [data-save]').length === n, n); }
+  await shot(page, '13d-five');
 
-  // With every slot full, a new game asks before replacing one, twice.
-  for (const n of [0, 1]) { await page.tap('[data-id=import]'); await page.fill('textarea', text); await page.tap(`[data-id=put${n}]`); await page.waitForFunction(n => /played/.test(document.querySelector(`[data-slot="${n}"]`)?.textContent), n); }
+  // A name is shown as it was typed, also one that looks like code.
+  await page.tap('[data-id=back]');
+  await page.tap('[data-id=manage]');
+  await page.tap('[data-id="see:1"]');
+  await page.tap('[data-id=rename]');
+  await page.fill('.typed', '<i>Mara</i> & "co"');
+  await shot(page, '13e-rename');
+  await page.press('.typed', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.chosen h3').textContent === '<i>Mara</i> & "co"');
+
+  // Starting one over touches no other, and is stored before the landing is seen.
+  await page.tap('[data-id=over]');
+  await page.tap('[data-id=overYes]');
+  await page.waitForFunction(() => window.horizon.game?.cutscene?.kind === 'landing');
+  assert.equal((await state(page)).buildings.length, 0);
+  await context.close();
+  ({ context, page } = await open());
+  await page.tap('[data-id=load]');
+  assert.equal(await saved(), 5);
+  assert.match(await page.textContent('[data-save="1"]'), /Mara/);
+  assert.doesNotMatch(await page.textContent('[data-save="1"]'), /foundry/, 'back at the first objective');
+  assert.match(await page.textContent('[data-save="2"]'), /foundry/);
+
+  // A new game asks nothing and replaces nothing.
   await page.tap('[data-id=back]');
   await page.tap('[data-id=new]');
-  await shot(page, '13b-full');
-  await page.tap('[data-id=over0]');
-  assert.match(await page.textContent('[data-id=over0]'), /Yes, erase/);
-  assert.equal(await page.evaluate(() => window.horizon.game), null, 'one tap erases nothing');
-  await page.tap('[data-id=no]');
+  await page.tap('#skip');
+  await page.waitForFunction(() => window.horizon.game.cutscene === null, null, { timeout: 60000 });
+  await page.tap('#tourSkip');
+  await page.tap('#menu');
+  await page.tap('[data-id=quit]');
+  await page.waitForFunction(() => /Game 6/.test(document.querySelector('[data-id=resume]')?.textContent));
+  await page.tap('[data-id=manage]');
+  await page.evaluate(() => { navigator.canShare = () => false; });
+  const [every] = await Promise.all([page.waitForEvent('download'), page.tap('[data-id=fileAll]')]);
+  await page.tap('[data-id=all]');
+  await page.tap('[data-id=allYes]');
+  await page.waitForSelector('#sheet', { state: 'hidden' });
   await page.tap('[data-id=load]');
-  assert.match(await page.textContent('[data-slot="0"]'), /played/, 'keeping them all keeps the old save');
+  assert.equal(await saved(), 0);
+  // One file brings them all back, names included.
+  await page.tap('[data-id=import]');
+  await page.setInputFiles('#sheet input[type=file]', await every.path());
+  await page.waitForFunction(() => /is ready/.test(document.querySelector('#sheet [role=status]').textContent));
+  await page.tap('[data-id=add]');
+  await page.waitForFunction(() => document.querySelectorAll('#choices [data-save]').length === 6);
+  assert.match(await page.textContent('[data-save="1"]'), /Mara/);
 
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, [], 'nothing loads from another site');
@@ -327,8 +366,8 @@ async function otherScreens() {
   await page.tap('[data-id=load]');
   await page.tap('[data-id=import]');
   await page.fill('textarea', old);
-  await page.tap('[data-id=put2]');
-  await page.waitForSelector('[data-slot="2"]:has-text("foundry")');
+  await page.tap('[data-id=add]');
+  await page.waitForSelector('[data-save="0"]:has-text("foundry")');
   // Portrait and phone.
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.tap('[data-id=back]');
@@ -337,8 +376,7 @@ async function otherScreens() {
   for (const [name, width, height] of [['14b-phone-title', 390, 844], ['14c-phone-landscape-title', 844, 390]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(700); await shot(page, name); }
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.tap('[data-id=load]');
-  await page.tap('[data-slot="2"]');
-  await page.tap('[data-id=continue]');
+  await page.tap('[data-save="0"]');
   await page.waitForTimeout(2000);
   await shot(page, '15-portrait');
   await page.setViewportSize({ width: 390, height: 844 });

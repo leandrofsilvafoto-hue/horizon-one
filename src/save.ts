@@ -1,7 +1,6 @@
-// Three save slots and the settings, kept on the device in IndexedDB. Backups are plain JSON files.
+// The saved games and the settings, kept on the device in IndexedDB. Backups are plain JSON files.
 import { readSave, type State } from './state.ts';
 
-export const SLOTS = 3;
 export type Settings = { muted: boolean; music: boolean; showFps: boolean; stores: boolean };
 
 let db: IDBDatabase | null = null;
@@ -31,18 +30,34 @@ async function write(store: string, change: (s: IDBObjectStore) => void): Promis
   }
 }
 
-export type Slot = { state: State | null; damaged: boolean };
-export async function readSlots(): Promise<Slot[]> {
-  const slots: Slot[] = [];
-  for (let i = 0; i < SLOTS; i++) {
-    let raw: unknown = null;
-    try { raw = db && await finished(db.transaction('slots').objectStore('slots').get(i)); } catch { /* shown as empty */ }
-    try { slots.push({ state: raw ? readSave(raw) : null, damaged: false }); } catch { slots.push({ state: null, damaged: true }); }
+/** One saved game. id: its key in the store, which never changes. Damaged: state is null. */
+export type Saved = { id: number; state: State | null };
+/** Every saved game, the one played last first. */
+export async function readSaves(): Promise<Saved[]> {
+  let keys: number[] = [], raws: unknown[] = [];
+  freeKey = Date.now(); // if reading fails, a new game must not land on top of one that is there
+  for (let attempt = 0; ; attempt++) {
+    try {
+      if (!db && !await openSaves()) return [];
+      const store = db!.transaction('slots').objectStore('slots');
+      [keys, raws] = await Promise.all([finished(store.getAllKeys()), finished(store.getAll())]) as [number[], unknown[]];
+      break;
+    } catch { db = null; if (attempt) return []; }
   }
-  return slots;
+  freeKey = Math.max(-1, ...keys) + 1;
+  return keys.map((id, i) => { try { return { id, state: readSave(raws[i]) }; } catch { return { id, state: null }; } })
+    .sort((a, b) => (b.state?.savedAt ?? -1) - (a.state?.savedAt ?? -1) || b.id - a.id);
 }
-export const writeSlot = (slot: number, s: State) => write('slots', store => store.put(s, slot));
-export const eraseSlot = (slot: number) => write('slots', store => store.delete(slot));
+let freeKey = 0;
+/** Where a new game goes: a place of its own. Ask after readSaves. */
+export const newKey = (): number => freeKey;
+export const writeSave = (id: number, s: State) => write('slots', store => store.put(s, id));
+/** Put these beside the saves that are there: all of them, or none if it goes wrong. */
+export const addSaves = (all: State[]) => write('slots', store => all.forEach((s, i) => store.put(s, freeKey + i)));
+export async function eraseSaves(ids: number[]): Promise<void> {
+  await write('slots', store => ids.forEach(id => store.delete(id)));
+  await write('settings', store => ids.forEach(id => store.delete('tracks' + id))).catch(() => {});
+}
 
 export async function readSettings(): Promise<Settings> {
   let saved: Partial<Settings> = {};
@@ -51,26 +66,29 @@ export async function readSettings(): Promise<Settings> {
 }
 export const writeSettings = (s: Settings) => write('settings', store => store.put({ ...s }, 'all')).catch(() => {});
 
-/** Tracks on the ground, kept beside the save. played ties them to that save, so another game in the same slot never gets them. */
-export const writeTracks = (slot: number, played: number, tracks: unknown) => write('settings', store => store.put({ played, tracks }, 'tracks' + slot)).catch(() => {});
-export async function readTracks(slot: number, played: number): Promise<any> {
-  try { const kept: any = db && await finished(db.transaction('settings').objectStore('settings').get('tracks' + slot)); return kept?.played === played ? kept.tracks : null; } catch { return null; }
+/** Tracks on the ground, kept beside the save. played ties them to that save, so another game in the same place never gets them. */
+export const writeTracks = (id: number, played: number, tracks: unknown) => write('settings', store => store.put({ played, tracks }, 'tracks' + id)).catch(() => {});
+export async function readTracks(id: number, played: number): Promise<any> {
+  try { const kept: any = db && await finished(db.transaction('settings').objectStore('settings').get('tracks' + id)); return kept?.played === played ? kept.tracks : null; } catch { return null; }
 }
 
 /* ---------- Backups ---------- */
 
 export const backupText = (s: State) => JSON.stringify(s);
-export function readBackup(text: string): State {
-  let raw: unknown = null;
+/** Every game in one file, to move them to another device or home screen icon. */
+export const allBackupText = (all: State[]) => JSON.stringify({ horizonOne: 'saves', saves: all });
+/** The games in a backup: one, or all that a file of every game holds. */
+export function readBackup(text: string): State[] {
+  let raw: any = null;
   try { raw = JSON.parse(text); } catch { /* readSave explains */ }
-  const s = readSave(raw);
-  s.savedAt ||= 1; // never replay the landing for an imported game
-  return s;
+  const all = (raw?.horizonOne === 'saves' && Array.isArray(raw.saves) && raw.saves.length ? raw.saves : [raw]).map(readSave) as State[];
+  for (const s of all) s.savedAt ||= 1; // never replay the landing for an imported game
+  return all;
 }
 
 /** Offer the backup through the share sheet on iPad, or as a download elsewhere. */
-export async function shareBackup(s: State, slot: number): Promise<void> {
-  const file = new File([backupText(s)], `horizon-one-slot-${slot + 1}.json`, { type: 'application/json' });
+export async function shareBackup(text: string, name: string): Promise<void> {
+  const file = new File([text], `horizon-one-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'save'}.json`, { type: 'application/json' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try { return await navigator.share({ files: [file] }); } catch (e) { if ((e as Error).name === 'AbortError') return; }
   }

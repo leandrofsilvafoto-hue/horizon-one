@@ -217,3 +217,8 @@ figcaption { font-size: 13px; color: var(--muted); padding-top: 8px; }
 @media (max-width: 600px) { .skills .mid { order: 1; display: block; } .skills .mid .tree { max-height: none; margin-top: 10px; } .skills > .side:first-child { order: 0; } .skills > .detail { order: 2; } }
 #sheetBody > .rank { display: none; } @media (max-width: 600px) { #sheetBody > .rank { display: block; } .side > .rank { display: none; } }
 @media (min-width: 601px) and (max-width: 999px) and (min-height: 481px) { .skills .mid { grid-area: 1 / 1 / 2 / 3; } }
+/* Managing the saved games. */
+@media (min-width: 640px) { .saves { grid-template-columns: minmax(0, 420px) minmax(0, 480px); } } .saves .row { margin-top: 18px; } .saves .row button { min-height: 48px; }
+#sheet .saves .risky { color: var(--action); border-color: color-mix(in srgb, var(--action) 55%, transparent); } .saves .apart { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--hair); }
+/* Over the title the big menu behind would show through the words. */
+#title:not(.hide) ~ #sheet { background: color-mix(in srgb, var(--shade) 96%, transparent); }

@@ -52,7 +52,7 @@ import { resetRoads, showRoads } from './paths.ts';
 import { scan } from './finding.ts';
 import { depositSpots, groundAt } from './planet.ts';
 import { homeward, newCourse } from './round.ts';
-import { openSaves, readSettings, readTracks, writeSettings, writeSlot, writeTracks, type Settings } from './save.ts';
+import { openSaves, readSettings, readTracks, writeSettings, writeSave, writeTracks, type Settings } from './save.ts';
 import { drawWall, moveWalling, nextWallTool, pickedWall, pressWall, setUpWalling } from './walling.ts';
 import { openWall } from './wallpage.ts';
 import { showWalls } from './fencing.ts';
@@ -131,7 +131,7 @@ async function saveGame(): Promise<void> {
   // During a cutscene the last save already holds the moment before it.
   if (!game || game.cutscene) return;
   const s = stateToSave(game);
-  try { await writeSlot(slot, s); saveFailed = false; void writeTracks(slot, s.played, tracksToSave()); }
+  try { await writeSave(slot, s); saveFailed = false; void writeTracks(slot, s.played, tracksToSave()); }
   catch { if (!saveFailed) toast('Saving is not working on this device. Make a backup from the title screen.', 8); saveFailed = true; }
 }
 

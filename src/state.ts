@@ -60,8 +60,10 @@ export type Wild = { met?: true; killed: number; raids: number; cleared: Record<
 export type BigKind = 'solar' | 'dust' | 'attack' | 'meteors' | 'metal' | 'drop';
 /** now: what is coming or on. Its times are on the clock of State.time: from: the warning, start and end: of the thing itself, end null while nobody knows. strength: 0 to 1. next: when the next may come. alarm: it sounds over the base. seen: how many there have been. */
 export type Big = { now?: { kind: BigKind; from: number; start: number; end: number | null; strength: number; on?: true }; next?: number; last?: BigKind; alarm?: true; seen?: Partial<Record<BigKind, number>> };
+export const NAME_LENGTH = 24;
 export type State = {
   version: number;
+  name?: string; // what the player calls this game. Missing: it goes by its number
   corp: CorpId;
   time: number; // seconds on Veyra, sets day and night
   played: number; // seconds the player has spent
@@ -234,6 +236,7 @@ function check(s: State): void {
   const number = (...v: unknown[]) => need(v.every(n => typeof n === 'number' && Number.isFinite(n)));
   const items = (m: Stock) => { number(...ITEMS.map(k => m[k])); need(ITEMS.every(k => m[k] >= 0)); };
   need(Object.hasOwn(CORPS, s.corp));
+  need(s.name === undefined || (typeof s.name === 'string' && s.name.length <= NAME_LENGTH));
   number(s.time, s.played, s.savedAt, s.x, s.z, s.heading, s.oxygen, s.power, s.reserve, s.crew, s.nextId, s.mealTimer);
   need(STEP_IDS.includes(s.step));
   need(typeof s.inRover === 'boolean' && typeof s.foundZero === 'boolean' && typeof s.called === 'boolean' && typeof s.hungry === 'boolean');
